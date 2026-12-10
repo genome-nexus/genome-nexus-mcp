@@ -8,6 +8,7 @@ Node 22.13 or later, but not 23 or 25 (the toolchain's range is `engines` in `pa
 
 - `npm run check`: typecheck, lint and unit tests. The Stop hook runs it when `src/` or `test/` changed since its last pass.
 - `npm run build`: compiles `src/` to `dist/`.
+- `npm run fixtures:record`: re-records the upstream fixtures in `test/fixtures/` against the live API (`test/fixtures/README.md`).
 - `node --test .claude/hooks/*.test.mjs`: hook tests; run them when you change a hook.
 
 The PR that adds or changes a command updates this section in the same PR.
