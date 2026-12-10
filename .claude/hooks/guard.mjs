@@ -3,6 +3,8 @@
 // It matches command patterns, so it is a speed bump against mistakes and injection, not a security boundary.
 // Known gaps, inherent to pattern matching: commands run by other interpreters (python -c, node -e),
 // commands named through variables ($GH), find -exec, process substitution, git aliases already in config,
+// pushes run in another repository (git -C, --git-dir, GIT_DIR, a fresh clone) whose origin is elsewhere,
+// config keys that run a command other than those in PROTECTED_CONFIG (core.pager, credential.helper, ...),
 // and shell syntax this tokenizer doesn't model. Four review rounds kept finding new forms; the ruleset on
 // main is the real backstop for pushes. Add a regression test for each bypass found in practice.
 // Decisions: "deny" blocks, "ask" raises a permission prompt, null leaves the normal permission flow.
@@ -189,7 +191,9 @@ function checkGitPush(args, ctx, gitDir) {
     const a = args[i];
     if (isForbiddenPushOption(a)) return deny(`git push ${a} is not allowed (AGENTS.md: Never)`);
     if (['-o', '--push-option', '--receive-pack', '--exec'].includes(a)) { i++; continue; }
-    if (a.split('=')[0] === '--repo') return deny('git push --repo is not allowed; push to origin');
+    const name = a.split('=')[0];
+    // git accepts any unambiguous prefix of a long option, down to --rep
+    if (name.length >= 5 && '--repo'.startsWith(name)) return deny('git push --repo is not allowed; push to origin');
     if (a.startsWith('-')) continue;
     positional.push(a);
   }
@@ -216,8 +220,9 @@ function checkGitPush(args, ctx, gitDir) {
 }
 
 // Config keys an agent must not set: identity, aliases (which can hide a push), push targets (including the
-// ones a bare `git push` reads, which may hold a URL), and keys that run commands.
-const PROTECTED_CONFIG = /^(user\.|alias\.|core\.(hookspath|sshcommand|fsmonitor)$|push\.default$|remote\.pushdefault$|remote\.[^.]+\.(push|mirror|url|pushurl)$|branch\..+\.(remote|pushremote)$|url\.)/i;
+// ones a bare `git push` reads, which may hold a URL), includes (which can set any of these from a file),
+// and the hook, ssh and fsmonitor commands. Other command-running keys are a known gap (header).
+const PROTECTED_CONFIG = /^(user\.|alias\.|include\.path$|includeif\..+\.path$|core\.(hookspath|sshcommand|fsmonitor)$|push\.default$|remote\.pushdefault$|remote\.[^.]+\.(push|mirror|url|pushurl)$|branch\..+\.(remote|pushremote)$|url\.)/i;
 
 function checkGit(args, ctx, env = []) {
   if (env.some((a) => /^GIT_CONFIG/.test(a))) return deny('set git config through files reviewed in a PR, not GIT_CONFIG_* variables');
@@ -460,8 +465,10 @@ export function decide(command, ctx, depth = 0) {
 // allowlist: reads pass; writes pass only where the Bash guard would allow the equivalent gh api call.
 const MCP_READ = /^(get|list|search)_/;
 const MCP_PASS = new Set(['create_issue', 'add_issue_comment', 'create_pull_request']);
-// Parses owner/repo from a GitHub remote URL (https or ssh), lowercased; '' if it isn't one.
-export const repoFromUrl = (url) => (String(url).trim().match(/github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?\/?$/i)?.[1] ?? '').toLowerCase();
+// Parses owner/repo from a GitHub remote URL (https, ssh, or a cloud session's git proxy, .../git/<owner>/<repo>),
+// lowercased; '' if it is none of these, and MCP file and branch writes are then denied.
+export const repoFromUrl = (url) =>
+  (String(url).trim().match(/(?:github\.com(?::443)?[:/]|^https?:\/\/[^/]+\/git\/)([^/]+\/[^/]+?)(?:\.git)?\/?$/i)?.[1] ?? '').toLowerCase();
 export function decideMcp(toolName, input, ctx) {
   const m = String(toolName).match(/^mcp__[^]*?github[^]*?__(.+)$/i);
   if (!m) return null;

