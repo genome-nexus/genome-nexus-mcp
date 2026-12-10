@@ -10,12 +10,12 @@ Vertical slices: something usable after M2, then one slice per milestone.
 
 | Task | Criteria | Notes |
 |---|---|---|
-| T2.1 Scaffolding | C2 | Node 22 LTS, TypeScript (strict, ESM), the official MCP SDK, zod; Vitest; ESLint with `max-lines` 400 and no `.skip`/`.only`; `npm run check` (typecheck, lint, test); CI on `pull_request` with `contents: read`; the Stop hook and dependency install in the SessionStart hook (`docs/process.md` §5); `AGENTS.md` Commands section. |
+| T2.1 Scaffolding | C2 | Node 22 LTS, TypeScript (strict, ESM), the official MCP SDK, zod; Vitest; ESLint with `max-lines` 400 and no `.skip`/`.only`; CI fails on any skipped test; `npm run check` (typecheck, lint, test); CI on `pull_request` with `contents: read`; the Stop hook and dependency install in the SessionStart hook (`docs/process.md` §5); `AGENTS.md` Commands section. |
 | T2.2 Config and upstream client | C1, B1, B9, E5, E5a, E5b, E6, U1, U2, X1 | Build→URL map, timeouts, one retry, JSON guard, error mapping, `/version` cache. Fixtures recorded through the real client (record/replay), re-recordable with one script. |
 | T2.3 `annotate_variant`, genomic HGVS and chr/start/end/ref/alt | B2, B4–B8, I1, A1–A4, A6–A9, E1–E4, E7, E8, X2–X5 | stdio server with server instructions. The CI items from `docs/process.md` §5 that need a server: behaviour snapshots in `test/behavior/` regenerated and compared in CI, the MCP Inspector `tools/list --strict` and `tools/call` smoke test, and the consistency tests. |
 | T2.4 Eval harness, `eval-run` and `milestone` skills | — | Isolated `claude -p` runs, the comparison report for PRs (`docs/process.md` §8). From here on, every PR carries an eval report. The `milestone` skill (`docs/process.md` §7), the standard loop for each milestone, is used from M3 on. |
 
-Evals answerable after M2 (the first milestone whose tools can answer them; a question's `criteria` can include criteria from later milestones that it also exercises): `pr` q01, q10, q14, q21; `weekly` q02, q03, q18, q19.
+Evals answerable after M2 (the first milestone whose tools are meant to answer them, though an agent may find an earlier route, e.g. q04 through `annotate_variant` on GRCh38; a question's `criteria` can include criteria from later milestones that it also exercises): `pr` q01, q10, q14, q21; `weekly` q02, q03, q18, q19.
 
 ### M3 — the other inputs
 

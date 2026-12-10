@@ -22,6 +22,13 @@ export default tseslint.config(
         'error',
         { object: 'process', property: 'stdout', message: 'stdout is for MCP protocol messages only (spec C2).' },
       ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "MemberExpression[property.name='stdout'][object.property.name='process']",
+          message: 'stdout is for MCP protocol messages only (spec C2).',
+        },
+      ],
       'no-restricted-imports': [
         'error',
         ...['process', 'node:process'].map((name) => ({

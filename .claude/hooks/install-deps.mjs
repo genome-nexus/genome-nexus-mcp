@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SessionStart hook (docs/process.md §5): installs dependencies with `npm ci` when package-lock.json
-// changed since the last install, or node_modules is missing. Prints one line either way.
+// changed since the last install, or node_modules is missing. Prints one line when there is a lockfile.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';

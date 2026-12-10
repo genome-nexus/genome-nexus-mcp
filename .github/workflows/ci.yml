@@ -20,4 +20,7 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run build
-      - run: node --test .claude/hooks/stop-check.test.mjs .claude/hooks/install-deps.test.mjs
+      - name: Hook tests (fail on any skipped or todo test)
+        run: |
+          node --test .claude/hooks/stop-check.test.mjs .claude/hooks/install-deps.test.mjs | tee hook-tests.txt
+          grep -qx '# skipped 0' hook-tests.txt && grep -qx '# todo 0' hook-tests.txt
