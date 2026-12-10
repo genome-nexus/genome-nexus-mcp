@@ -58,7 +58,7 @@ Rules for PRs at G3 (evidence before claims, small PRs, listing changed expected
 
 **What the agent never does** is listed under "Never" in `AGENTS.md`, which every session loads even when hooks don't. Because the token has admin rights, the guard and the ruleset back those rules up where they can.
 
-**Guard (PreToolUse hook)**, an allowlist rather than a list of blocked commands. Allowed: read-only `gh api` calls; creating and editing issues, PRs and comments, and adding labels other than `ready`; marking its own PRs ready for review; non-force pushes to the agent's own `claude/*` branches. Merge and publish calls raise a permission prompt (§3, §12). Every other `gh` command, `gh api` write and `git push` is blocked, as is `npm publish`. It matches command patterns, so it is a speed bump against mistakes and injection, not a security boundary.
+**Guard (PreToolUse hook)**, an allowlist rather than a list of blocked commands. Allowed: read-only `gh api` calls; creating issues, PRs and comments, and editing its own, and adding labels other than `ready`; marking its own PRs ready for review; non-force pushes to the agent's own `claude/*` branches. Merge and publish calls raise a permission prompt (§3, §12). Every other `gh` command, `gh api` write and `git push` is blocked, as is `npm publish`. It matches command patterns, so it is a speed bump against mistakes and injection, not a security boundary.
 
 **Ruleset on `main`**, set by maintainers before the scaffolding PR merges (that PR adds CI):
 - require a pull request
@@ -102,7 +102,7 @@ This section covers the development workflow. How the server itself handles untr
 ## 7. Skills and reviewer agent
 
 **`milestone`** — the standard loop for each milestone:
-1. Confirm the issue is `ready` (§6); plan tasks from criterion IDs.
+1. Confirm the task came from the session or from a `ready` issue (`AGENTS.md`); plan tasks from criterion IDs.
 2. Write tests and evals first.
 3. Implement.
 4. Run `npm run check`.
@@ -110,7 +110,7 @@ This section covers the development workflow. How the server itself handles untr
 6. Run `spec-reviewer`.
 7. Open a draft PR with the template's evidence.
 8. Subscribe to PR activity; fix CI failures and act on maintainers' comments (§6).
-9. **Lessons:** before the PR is ready, note in its "Lessons" section any mistake of its own that GitHub doesn't show (a wrong assumption, a dead end, a check it skipped).
+9. **Lessons:** fill in the PR's "Lessons" section (`AGENTS.md`).
 
 **`eval-run`** — runs the eval comparison and writes the report for the PR (§8).
 
@@ -155,7 +155,7 @@ Evals for `retro` itself are deferred; notes are in #1.
 - **Trusted reviewers:** all maintainers (§6).
 - **Ruleset on `main`:** later; set before the scaffolding PR merges (§5).
 - **Merging and publishing:** the agent does either only when a maintainer asks for that PR or release in the session (§3).
-- **Instructions:** shared rules in `AGENTS.md` for any coding agent; `CLAUDE.md` imports it and adds Claude-specific notes. The agent decides routine choices itself and asks only at gates, for product or security questions, or before anything hard to undo.
+- **Instructions:** shared rules in `AGENTS.md`, imported by `CLAUDE.md`; the agent asks only at gates (see "How work flows" in `AGENTS.md`).
 - **Spec location:** Markdown in the repo (`docs/spec.md`), discussed as PR line comments.
 - **Eval credentials:** no repo secret for now; evals run in the agent's session and the report is attached to each PR. Revisit if in-session runs prove unreliable or before the first release (G4); a secret would also enable the `@claude` GitHub Action.
 
