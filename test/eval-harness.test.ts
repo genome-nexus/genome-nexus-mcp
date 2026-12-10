@@ -33,11 +33,12 @@ describe('selectQuestions', () => {
   it('filters by IDs and tier together', () => {
     expect(selectQuestions(QUESTIONS, {}).map((q) => q.id)).toEqual(['q01', 'q02', 'q03']);
     expect(selectQuestions(QUESTIONS, { tier: 'pr' }).map((q) => q.id)).toEqual(['q01', 'q03']);
-    expect(selectQuestions(QUESTIONS, { ids: ['q02', 'q03'], tier: 'pr' }).map((q) => q.id)).toEqual(['q03']);
+    expect(selectQuestions(QUESTIONS, { ids: ['q01', 'q03'], tier: 'pr' }).map((q) => q.id)).toEqual(['q01', 'q03']);
   });
 
-  it('refuses an unknown ID rather than running fewer questions', () => {
+  it('refuses an unknown ID, or one the tier would drop, rather than running fewer questions', () => {
     expect(() => selectQuestions(QUESTIONS, { ids: ['q01', 'q99'] })).toThrow('Unknown question ID: q99');
+    expect(() => selectQuestions(QUESTIONS, { ids: ['q01', 'q02'], tier: 'pr' })).toThrow('Not in the pr tier: q02');
   });
 });
 
@@ -109,6 +110,15 @@ describe('scoreQuestion', () => {
     expect(r).toMatchObject({ passed: false, error: 'the server did not connect' });
   });
 
+  it("fails a run whose tool list it can't check, or that lacks the server's tools", () => {
+    const noList = JSON.stringify({ type: 'system', subtype: 'init', mcp_servers: [{ name: 'genome-nexus', status: 'connected' }] });
+    expect(scoreQuestion(q, parseStream([noList, toolUse(), result('ANSWER: p.V600E')]), 1000)).toMatchObject({
+      passed: false,
+      error: "claude -p did not list the eval agent's tools",
+    });
+    expect(scoreQuestion(q, parseStream([init([]), result('ANSWER: p.V600E')]), 1000).error).toBe("the eval agent had none of the server's tools");
+  });
+
   it('fails a correct answer when the eval agent had other tools, such as web fetch', () => {
     const r = scoreQuestion(q, parseStream([init(['mcp__genome-nexus__annotate_variant', 'WebFetch']), result('ANSWER: p.V600E')]), 1000);
     expect(r).toMatchObject({ passed: false, error: "the eval agent had tools other than the server's: WebFetch" });
@@ -161,10 +171,10 @@ describe('compareReports', () => {
     expect(md).toContain('| Passed | 1/3 | 3/3 |');
     expect(md).toContain('| Tool calls | 2 | 5 |');
     expect(md).toContain('| Model | opus (claude-opus-5-5) | opus (claude-opus-5-5) |');
-    expect(md).toContain('| q10 | `GRCh38` | fail, 1 calls, 1 errors | pass, 3 calls |');
+    expect(md).toContain('| q10 | `GRCh38` | fail (got `other`), 1 calls, 1 errors | pass, 3 calls |');
     expect(md).toContain('New questions: q21.');
     expect(md).toContain('Removed questions: q14.');
-    expect(md).toContain('Changed expected answers: q10 (`GRCh37` → `GRCh38`).');
+    expect(md).toContain('Changed expected answers: q10: `GRCh37` → `GRCh38`.');
     expect(md).not.toContain('Warning');
   });
 
@@ -177,6 +187,20 @@ describe('compareReports', () => {
     expect(md).toContain('| q01 | `p.V600E` | — | pass, 1 calls |');
     expect(md).toContain('| q14 | `no` | pass, 1 calls | — |');
     expect(md).toContain("Warning: the two runs answered different questions; run both with the head's question file.");
+  });
+
+  it("marks new and changed questions the head run didn't answer", () => {
+    const md = compareReports(report('main', []), report('head', [row('q01', 'p.V600E', true)]), { base: mainQuestions, head: headQuestions });
+    expect(md).toContain('New questions: q21 (not run).');
+    expect(md).toContain('Changed expected answers: q10 (not run): `GRCh37` → `GRCh38`.');
+  });
+
+  it("shows a failing run's answer, escaped for the table, or that it had none", () => {
+    const md = compareReports(
+      report('main', [{ ...row('q01', 'p.V600E', false), got: 'a | `b`' }]),
+      report('head', [{ ...row('q01', 'p.V600E', false), got: null }]),
+    );
+    expect(md).toContain("| q01 | `p.V600E` | fail (got `a \\| 'b'`), 1 calls, 1 errors | fail (no ANSWER line), 1 calls, 1 errors |");
   });
 
   it('marks a correct answer given without calling the server', () => {
