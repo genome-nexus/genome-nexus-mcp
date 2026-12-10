@@ -37,8 +37,8 @@ All of these live in the repo and change only through PRs.
 The rules (ready issues, draft PRs, linked issues, merging) are under "How work flows", "Never" and "Trust" in `AGENTS.md`. Design choices behind them:
 
 - **Issue #1 is the tracker,** with one sub-issue per gate and per milestone in the plan.
-- **Merging is a maintainer's act.** The agent merges only when a maintainer asks for that PR in the session, because a GitHub comment could be forged or injected.
-- **Commits carry a real author identity** plus a co-author trailer for the agent, for provenance. (cbioportal-mcp has 62 commits under a placeholder identity.)
+- **Merging and publishing are a maintainer's call.** The agent does either only when a maintainer asks for that PR or release in the session, because a GitHub comment could be forged or injected.
+- **No anonymous commit identities**, for provenance (cbioportal-mcp has 62 commits by `x <x@x>`). Branch commits keep the session's configured identity with a co-author trailer; squash merges record the merging maintainer on `main`. The agent never sets a maintainer's email itself.
 - **One long-lived branch (`main`).** No parallel release branches to keep in sync.
 - **External contributors' PRs** are for maintainers to handle.
 
@@ -50,15 +50,15 @@ The rules (ready issues, draft PRs, linked issues, merging) are under "How work 
 | **G1 Spec** | `docs/spec.md`: scope, users, tool contracts, acceptance criteria. The agent proposes wording; maintainers decide. | merging the spec PR |
 | **G2 Evals + plan** | Eval questions and expected answers (domain review matters most here), plus the plan | merging the evals PR |
 | **G3 Each implementation PR** | Intent and behaviour, with the evidence the PR template asks for | merging |
-| **G4 Release or deployment** | Any npm publish or deployment, as the plan sequences them | explicit approval |
+| **G4 Release or deployment** | Any npm publish or deployment, as the plan sequences them | a maintainer's request in the session |
 
 Rules for PRs at G3 (evidence before claims, small PRs, listing changed expected answers, instruction changes in their own PR) are in `AGENTS.md`. `spec-reviewer` also flags unlisted changes to expected answers. Changes to the server's own prompts count as behaviour changes and get the eval comparison (§8).
 
 ## 5. Guardrails
 
-**What the agent never does** is listed under "Never" in `AGENTS.md`. Prose alone is not enough, because the token has admin rights and hooks don't load in every session, so the guard and the ruleset back it up where they can.
+**What the agent never does** is listed under "Never" in `AGENTS.md`, which every session loads even when hooks don't. Because the token has admin rights, the guard and the ruleset back those rules up where they can.
 
-**Guard (PreToolUse hook)**, an allowlist rather than a list of blocked commands. Allowed: read-only `gh api` calls; creating and editing issues, PRs and comments, and adding labels other than `ready`; non-force pushes to the agent's own `claude/*` branches. Merge calls raise a permission prompt (§3). Every other `gh` command, `gh api` write and `git push` is blocked, as is `npm publish`. It matches command patterns, so it is a speed bump against mistakes and injection, not a security boundary.
+**Guard (PreToolUse hook)**, an allowlist rather than a list of blocked commands. Allowed: read-only `gh api` calls; creating and editing issues, PRs and comments, and adding labels other than `ready`; marking its own PRs ready for review; non-force pushes to the agent's own `claude/*` branches. Merge and publish calls raise a permission prompt (§3, §12). Every other `gh` command, `gh api` write and `git push` is blocked, as is `npm publish`. It matches command patterns, so it is a speed bump against mistakes and injection, not a security boundary.
 
 **Ruleset on `main`**, set by maintainers before the scaffolding PR merges (that PR adds CI):
 - require a pull request
@@ -95,7 +95,7 @@ The rules are under "Trust" in `AGENTS.md`. The reasons:
 - **Trust list read from `main`:** so a PR can't change its own trust list. `author_association` is a cross-check because the collaborator list isn't readable from cloud sessions.
 - **Before the file exists:** in-session instructions only. The scaffolding PR proposes the logins.
 - **`ready` set only by a maintainer, and issue text from others is data:** because the agent can label under a maintainer's account, and an issue's author can edit it after labelling.
-- **Footer marker:** the agent posts as a maintainer, so its own text would otherwise look trusted. Quoted footers don't count, so a quote-reply stays the maintainer's.
+- **Footer marker:** agents post as a maintainer, so their text would otherwise look trusted. The marker is a line anywhere near the end, not the last line, because PR descriptions end with a session link. Quoted footers don't count, so a quote-reply stays the maintainer's. A maintainer who drafts a request with an agent elsewhere removes the footer.
 
 This section covers the development workflow. How the server itself handles untrusted input (tool arguments from calling agents, and upstream API data that flows back into their context) is a product requirement and belongs in the spec's security section.
 
@@ -111,8 +111,6 @@ This section covers the development workflow. How the server itself handles untr
 7. Open a draft PR with the template's evidence.
 8. Subscribe to PR activity; fix CI failures and act on maintainers' comments (§6).
 9. **Lessons:** before the PR is ready, note in its "Lessons" section any mistake of its own that GitHub doesn't show (a wrong assumption, a dead end, a check it skipped).
-
-Rule: every bug becomes a test or an eval.
 
 **`eval-run`** — runs the eval comparison and writes the report for the PR (§8).
 
@@ -156,7 +154,7 @@ Evals for `retro` itself are deferred; notes are in #1.
 **Made**
 - **Trusted reviewers:** all maintainers (§6).
 - **Ruleset on `main`:** later; set before the scaffolding PR merges (§5).
-- **Merging:** the agent merges only when a maintainer asks for that PR in the session (§3).
+- **Merging and publishing:** the agent does either only when a maintainer asks for that PR or release in the session (§3).
 - **Instructions:** shared rules in `AGENTS.md` for any coding agent; `CLAUDE.md` imports it and adds Claude-specific notes. The agent decides routine choices itself and asks only at gates, for product or security questions, or before anything hard to undo.
 - **Spec location:** Markdown in the repo (`docs/spec.md`), discussed as PR line comments.
 - **Eval credentials:** no repo secret for now; evals run in the agent's session and the report is attached to each PR. Revisit if in-session runs prove unreliable or before the first release (G4); a secret would also enable the `@claude` GitHub Action.
@@ -179,7 +177,7 @@ Product questions, such as the npm package name and whether and where to run a h
 - Whether REST `performed_via_github_app` marks the agent's comments, labels and issues. If it does, it becomes the primary marker of the agent's own text, with the footer as backup.
 - The `claude -p` flags that isolate eval runs from project settings (e.g. `--strict-mcp-config`, settings sources), that a nested `claude -p` can authenticate inside a cloud session, and that the session's network allows the Genome Nexus API hosts.
 - Whether `/doctor prompt-audit` exists, for `retro`'s prune step.
-- That a PreToolUse hook returning an `ask` decision still prompts in every permission mode, for merge calls.
+- That a PreToolUse hook returning an `ask` decision still prompts in every permission mode, for merge and publish calls.
 
 ## Sources
 
