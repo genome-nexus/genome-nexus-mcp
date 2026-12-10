@@ -4,14 +4,14 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { describe, expect, it } from 'vitest';
-import type * as z from 'zod';
+import * as z from 'zod';
 import { annotateVariant, type AnnotateArgs, type Annotation } from '../src/annotate.js';
 import { GenomeNexusClient, callDeadline, type FetchLike } from '../src/client.js';
 import { loadConfig } from '../src/config.js';
 import { GnError } from '../src/errors.js';
 import { start } from '../src/main.js';
-import { annotateVariantOutput } from '../src/schemas.js';
-import { ANNOTATE_VARIANT_DESCRIPTION, SERVER_INSTRUCTIONS, createServer, failure } from '../src/server.js';
+import { annotateVariantInput, annotateVariantOutput } from '../src/schemas.js';
+import { ANNOTATE_VARIANT_DESCRIPTION, createServer, failure, serverInstructions } from '../src/server.js';
 import { replayFetch } from './support/replay.js';
 
 async function connect(env: Record<string, string> = {}, fetch: FetchLike = replayFetch()) {
@@ -37,18 +37,24 @@ const noUpstream: FetchLike = () => Promise.reject(new Error('upstream was calle
 describe('server', () => {
   it('states research use and the wrong-build risk in its instructions and the tool description (E8, B7)', async () => {
     const client = await connect({}, noUpstream);
-    expect(client.getInstructions()).toBe(SERVER_INSTRUCTIONS);
+    const instructions = serverInstructions(loadConfig({}));
+    expect(client.getInstructions()).toBe(instructions);
+    expect(instructions).toMatch(/^genome-nexus-mcp annotates human variants with the Genome Nexus API, on GRCh37 \(www\.genomenexus\.org\) and GRCh38 \(grch38\.genomenexus\.org\)\.\n/);
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name)).toEqual(['annotate_variant']);
     const tool = tools[0];
     expect(tool?.description).toBe(ANNOTATE_VARIANT_DESCRIPTION);
-    for (const text of [SERVER_INSTRUCTIONS, ANNOTATE_VARIANT_DESCRIPTION]) {
+    for (const text of [instructions, ANNOTATE_VARIANT_DESCRIPTION]) {
       expect(text).toContain('For research use only; not a diagnostic device.');
       expect(text).toContain('a wrong build can annotate silently when the reference base happens to match');
     }
     expect(tool?.annotations).toMatchObject({ readOnlyHint: true, idempotentHint: true, destructiveHint: false });
+    // The advertised schema is the one the handler validates with.
+    const withoutDialect = (schema: object) => Object.fromEntries(Object.entries(schema).filter(([key]) => key !== '$schema'));
+    expect(withoutDialect(tool?.inputSchema ?? {})).toEqual(withoutDialect(z.toJSONSchema(annotateVariantInput, { io: 'input' })));
     expect(tool?.inputSchema.properties?.['genome_build']).toMatchObject({ enum: ['GRCh37', 'GRCh38'] });
     expect(tool?.inputSchema.required).toEqual(['variant']);
+    expect(tool?.inputSchema['additionalProperties']).toBe(false);
     expect(tool?.outputSchema?.required).toEqual(expect.arrayContaining(['status', 'variant', 'warnings', 'provenance']));
   });
 
@@ -63,7 +69,15 @@ describe('server', () => {
     expect(JSON.parse(json ?? '')).toEqual(s);
   });
 
-  it('lists warnings and data notes on GRCh38 (q10)', async () => {
+  it('names the configured hosts and a turned-off build in the instructions (B9)', async () => {
+    const client = await connect({ GENOME_NEXUS_BASE_URL_GRCH37: 'https://gn.example.org/api', GENOME_NEXUS_BASE_URL_GRCH38: 'disabled' }, noUpstream);
+    expect(client.getInstructions()).toMatch(
+      /^genome-nexus-mcp annotates human variants with the Genome Nexus API, on GRCh37 \(gn\.example\.org\)\. GRCh38 is turned off on this server\.\n/,
+    );
+    expect(client.getInstructions()).not.toContain('genomenexus.org');
+  });
+
+  it('gives the GRCh38 data note on GRCh38 (B8, q02)', async () => {
     const r = await call({ variant: '7:g.140753336A>T', genome_build: 'GRCh38' });
     const s = r.structuredContent as unknown as Annotation;
     expect(s.provenance.data_notes.join(' ')).toContain('GRCh38 results come from older');
@@ -77,7 +91,16 @@ describe('server', () => {
     for (const w of s.warnings) expect(texts(r)[0]).toContain(`Warning: ${w}`);
   });
 
-  it('returns REF_MISMATCH with the build and the diagnosis (E4, B4, B6)', async () => {
+  it('says "The variant" in the summary when upstream gives no location', async () => {
+    const fetch: FetchLike = (url) =>
+      Promise.resolve(
+        new Response(JSON.stringify(new URL(url).pathname === '/version' ? {} : { successfully_annotated: true, annotation_summary: {} }), { status: 200 }),
+      );
+    const r = await call({ variant: '7:g.140453136A>T', genome_build: 'GRCh37' }, {}, fetch);
+    expect(texts(r)[0]).toMatch(/^The variant on GRCh37: no protein change, consequence unknown, on no transcript\.\n/);
+  });
+
+  it('returns REF_MISMATCH with the build and the diagnosis (E4, B4, B6, q10)', async () => {
     const r = await call({ variant: '7:g.140753336A>T', genome_build: 'GRCh37' });
     expect(r.isError).toBe(true);
     expect(r.structuredContent).toBeUndefined();
@@ -96,15 +119,22 @@ describe('server', () => {
 
   it.each([
     [{ variant: '7:g.140453136A>T', genome_build: 'hg19' }, 'INVALID_INPUT: genome_build must be "GRCh37" or "GRCh38".'],
-    [{ variant: '7:g.140453136A>T', genome_build: 'GRCh37', isoform_source: 'ensembl' }, 'INVALID_INPUT: isoform_source must be'],
-    [{ variant: '7:g.140453136A>T', genome_build: 'GRCh37', transcripts: 'some' }, 'INVALID_INPUT: transcripts must be'],
-    [{ variant: 7 }, 'INVALID_INPUT: variant must be a string'],
-    [{}, 'INVALID_INPUT: variant must be a string'],
-    [{ variant: '7:g.140453136A>T', genome_build: 'GRCh37', include: ['clinvar'] }, 'INVALID_INPUT: unknown argument "include"'],
+    [{ variant: '7:g.140453136A>T', genome_build: 'GRCh37', isoform_source: 'ensembl' }, 'INVALID_INPUT: isoform_source must be "mskcc" or "uniprot".'],
+    [{ variant: '7:g.140453136A>T', genome_build: 'GRCh37', transcripts: 'some' }, 'INVALID_INPUT: transcripts must be "selected" or "all".'],
+    [{ variant: 7 }, 'INVALID_INPUT: variant must be a string, e.g. "7:g.140453136A>T".'],
+    [{}, 'INVALID_INPUT: variant must be a string, e.g. "7:g.140453136A>T".'],
+    [
+      { variant: '7:g.140453136A>T', genome_build: 'GRCh37', include: ['clinvar'] },
+      'INVALID_INPUT: unknown argument "include"; this version takes variant, genome_build, isoform_source and transcripts.',
+    ],
+    [
+      { variant: 7, genome_build: 'hg19' },
+      'INVALID_INPUT: variant must be a string, e.g. "7:g.140453136A>T". genome_build must be "GRCh37" or "GRCh38".',
+    ],
   ])('rejects invalid arguments with INVALID_INPUT, without calling upstream (X1, E4): %j', async (args, message) => {
     const r = await call(args, {}, noUpstream);
     expect(r.isError).toBe(true);
-    expect(texts(r)[0]).toContain(message);
+    expect(texts(r)).toEqual([message]);
   });
 
   it('reports an upstream status and Retry-After (E4, E5a)', async () => {
@@ -142,6 +172,19 @@ describe('failure', () => {
       console.error = original;
     }
     expect(logged).toEqual(['genome-nexus-mcp: unexpected TypeError in a tool call']);
+  });
+
+  it('gives the chosen build with an unexpected error (B4)', () => {
+    const original = console.error;
+    console.error = () => undefined;
+    try {
+      const r = failure(new Error('x'), { build: 'GRCh37', buildDefaulted: true });
+      expect(texts(r)[0]).toBe(
+        'UPSTREAM_ERROR: The server failed unexpectedly. Try again; if it fails again, the server has a bug.\nBuild: GRCh37 (the configured default).',
+      );
+    } finally {
+      console.error = original;
+    }
   });
 });
 

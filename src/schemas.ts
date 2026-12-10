@@ -1,45 +1,54 @@
-// Input and output schemas of annotate_variant (spec §5, X1, X2). Input errors are worded as
-// INVALID_INPUT (E4), since the SDK returns a schema failure to the caller as its message.
+// Input and output schemas of annotate_variant (spec §5, X1, X2).
 import * as z from 'zod';
 import { BUILDS, ISOFORMS } from './config.js';
 
-const invalid = (message: string) => `INVALID_INPUT: ${message}`;
-
 const BUILD = z
-  .enum(BUILDS, { error: invalid('genome_build must be "GRCh37" or "GRCh38".') })
+  .enum(BUILDS, { error: 'genome_build must be "GRCh37" or "GRCh38".' })
   .describe(
     'Genome build of the coordinates: "GRCh37" (hg19) or "GRCh38" (hg38). Required for genomic HGVS and chromosome,start,end,ref,alt input. Confirm it with the user when the variant\'s source does not state it.',
   );
 
 const ISOFORM = z
-  .enum(ISOFORMS, { error: invalid('isoform_source must be "mskcc" or "uniprot".') })
+  .enum(ISOFORMS, { error: 'isoform_source must be "mskcc" or "uniprot".' })
   .describe(
-    'Which transcript defines the protein change: "mskcc" (default unless configured otherwise) or "uniprot". Protein numbering can differ between them, e.g. BRAF V600E is V640E on the GRCh38 uniprot transcript.',
+    'Which transcript defines the protein change: "mskcc" (default unless configured otherwise) or "uniprot". Protein numbering can differ between transcripts: on GRCh38, BRAF V600E on the mskcc transcript is V640E on ENST00000288602.',
   );
 
 export const annotateVariantInput = z.strictObject(
   {
     variant: z
-      .string({ error: invalid('variant must be a string, e.g. "7:g.140453136A>T".') })
+      .string({ error: 'variant must be a string, e.g. "7:g.140453136A>T".' })
       .describe(
         'One variant, as genomic HGVS (7:g.140453136A>T; a chr prefix is allowed) or chromosome,start,end,ref,alt (7,140453136,140453136,A,T or 7:140453136 A>T; - for an empty allele).',
       ),
     genome_build: BUILD.optional(),
     isoform_source: ISOFORM.optional(),
     transcripts: z
-      .enum(['selected', 'all'], { error: invalid('transcripts must be "selected" or "all".') })
+      .enum(['selected', 'all'], { error: 'transcripts must be "selected" or "all".' })
       .optional()
       .describe('"selected" (default) returns the selected transcript only; "all" adds one row per transcript.'),
   },
   {
     error: (issue) =>
       issue.code === 'unrecognized_keys'
-        ? invalid(
-            `unknown argument ${issue.keys.map((key) => JSON.stringify(key)).join(', ')}; this version takes variant, genome_build, isoform_source and transcripts.`,
-          )
+        ? `unknown argument ${issue.keys.map((key) => JSON.stringify(key)).join(', ')}; this version takes variant, genome_build, isoform_source and transcripts.`
         : undefined,
   },
 );
+
+/**
+ * What the tool registers: the JSON Schema of `annotateVariantInput` for `tools/list`, over a
+ * schema that accepts any object. The handler then validates with `annotateVariantInput`, so a bad
+ * argument comes back as the server's own `INVALID_INPUT` error, code first (E4), rather than
+ * wrapped in the SDK's validation message.
+ */
+export const annotateVariantAdvertisedInput = z.looseObject({}).meta(withoutDialect(z.toJSONSchema(annotateVariantInput, { io: 'input' })));
+
+function withoutDialect(schema: Record<string, unknown>): Record<string, unknown> {
+  const rest = { ...schema };
+  delete rest['$schema'];
+  return rest;
+}
 
 const nullableString = z.string().nullable();
 const prediction = z.object({ score: z.number().nullable(), prediction: nullableString });

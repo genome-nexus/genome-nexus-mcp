@@ -170,6 +170,19 @@ describe('annotateVariant input and errors', () => {
     expect(urls.every((u) => u.startsWith('https://www.genomenexus.org/'))).toBe(true);
   });
 
+  it("maps upstream's other mismatch wording, used for deletions and dups that give bases (B6, E7)", async () => {
+    // Live wording on both builds for 7,140453136,140453137,CC,- and 7:g.140453136_140453137delCC.
+    const errorMessage = 'Reference allele extracted from response (AC) does not match given reference allele (CC)';
+    const { fetch, urls } = fake(() => ({ successfully_annotated: false, errorMessage }));
+    const e = await failure(annotate({ variant: '7,140453136,140453137,CC,-', genome_build: 'GRCh37' }, {}, fetch));
+    expect(e.code).toBe('REF_MISMATCH');
+    expect(e.message).toContain("doesn't match GRCh38 either");
+    expect(urls.filter((u) => u.includes('/annotation/genomic/')).map((u) => new URL(u).host)).toEqual([
+      'www.genomenexus.org',
+      'grch38.genomenexus.org',
+    ]);
+  });
+
   it('says when the other build does not match either (B6)', async () => {
     const { fetch, urls } = fake(() => ({ successfully_annotated: false, errorMessage: 'Reference allele extracted from 7:1-1 (T) does not match given reference allele (A)' }));
     const e = await failure(annotate({ variant: '7,1,1,A,T', genome_build: 'GRCh38' }, {}, fetch));
