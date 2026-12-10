@@ -12,6 +12,11 @@ export function upstreamFields(includes: readonly Include[]): string {
   return ['annotation_summary', ...includes.map((i) => UPSTREAM_FIELD[i])].join(',');
 }
 
+/** The requested enrichments upstream sent a block for: only their sources are in the response (E2). */
+export function sentBlocks(body: Record<string, unknown>, includes: readonly Include[]): Include[] {
+  return includes.filter((i) => UPSTREAM_FIELD[i] in body);
+}
+
 export type ClinvarEnrichment =
   | {
       readonly status: 'found';
@@ -161,10 +166,11 @@ export interface Carried {
 }
 
 /**
- * E2: every source whose data the response carries, with upstream's version for it (null if unknown).
+ * E2: every source whose data the response carries, with upstream's version for it (null if unknown). An
+ * enrichment's source is listed only when upstream sent its block, even if that block holds no record.
  * Hotspot hits carry their own data version, which wins over /version's when they agree.
  */
-export function dataSources(carried: Carried, enriched: Enrichments | null, includes: readonly Include[], versionBody: unknown): DataSource[] {
+export function dataSources(carried: Carried, enriched: Enrichments | null, sent: readonly Include[], versionBody: unknown): DataSource[] {
   const v = record(versionBody);
   const info = new Map<string, string | null>();
   for (const s of Array.isArray(v['annotationSourcesInfo']) ? v['annotationSourcesInfo'] : []) {
@@ -183,7 +189,7 @@ export function dataSources(carried: Carried, enriched: Enrichments | null, incl
     ...(carried.sift ? (['sift'] as const) : []),
     ...(carried.polyphen ? (['polyphen'] as const) : []),
     ...(carried.alphamissense ? (['alphamissense'] as const) : []),
-    ...includes,
+    ...sent,
     ...(hits.some((h) => h.type === '3d') ? (['hotspots3d'] as const) : []),
   ];
   return keys.map((k) => {

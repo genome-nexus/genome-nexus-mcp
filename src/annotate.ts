@@ -6,7 +6,7 @@ import { path, type Deadline, type GenomeNexusClient, type UpstreamPath } from '
 import type { Build, Config, IsoformSource } from './config.js';
 import { GnError } from './errors.js';
 import { isCoordinateInput, parseVariant, type VariantInput } from './input.js';
-import { dataSources, enrichments, upstreamFields, type DataSource, type Enrichments, type Include } from './enrich.js';
+import { dataSources, enrichments, sentBlocks, upstreamFields, type DataSource, type Enrichments, type Include } from './enrich.js';
 import { num, record, text } from './fields.js';
 
 export interface AnnotateArgs {
@@ -221,12 +221,12 @@ async function annotate(
       data_notes: build === 'GRCh38' ? [GRCH38_NOTE, ALPHAMISSENSE_NOTE] : [],
       data_sources: dataSources(
         {
-          sift: selected['siftScore'] !== undefined || selected['siftPrediction'] !== undefined,
-          polyphen: selected['polyphenScore'] !== undefined || selected['polyphenPrediction'] !== undefined,
+          sift: num(selected['siftScore']) !== null || text(selected['siftPrediction']) !== null,
+          polyphen: num(selected['polyphenScore']) !== null || text(selected['polyphenPrediction']) !== null,
           alphamissense: num(alphaMissense['score']) !== null || text(alphaMissense['pathogenicity']) !== null,
         },
         enriched,
-        includes,
+        sentBlocks(body, includes),
         versionBody,
       ),
     },
@@ -333,7 +333,7 @@ async function annotationError(
     diagnosis = `${other} is turned off on this server, so it was not checked.`;
   } else {
     // B6: the one request sent to the other build's URL. A failure here is reported, not thrown.
-    const there = await client.request(other, { path: target, query }, deadline).then(
+    const there = await client.request(other, { path: target, query: { ...query, fields: 'annotation_summary' } }, deadline).then(
       (r) => record(r),
       (err: unknown) => {
         if (deadline.signal.aborted) throw err; // E5b counts this request too.

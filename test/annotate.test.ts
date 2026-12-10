@@ -161,15 +161,17 @@ describe('annotateVariant on recorded responses', () => {
     const a = await annotate({ variant: '7:g.140753336A>T', genome_build: 'GRCh38', include: ['clinvar', 'hotspots'] });
     expect(a.enrichments?.clinvar).toMatchObject({ status: 'found', variation_id: '13961' });
     if (a.enrichments?.clinvar?.status === 'found') expect(a.enrichments.clinvar.conflicting_classifications).toMatch(/Pathogenic\(\d+\)/);
-    expect(a.enrichments?.hotspots).toEqual({ status: 'none_found' });
-    expect(a.warnings.join(' ')).toContain('known to miss hotspots');
+    // Upstream misses BRAF V600E on GRCh38 (genome-nexus/genome-nexus#898); the warning goes with "none found".
+    if (a.enrichments?.hotspots?.status === 'none_found') expect(a.warnings.join(' ')).toContain('known to miss hotspots');
+    else expect(a.enrichments?.hotspots?.status).toBe('found');
     expect(a.provenance.data_sources.map((d) => d.source)).not.toContain('AlphaMissense');
   });
 
-  it('gives no record of ClinVar or hotspots for an intergenic variant, and lists VEP alone (A3, E2)', async () => {
+  it('gives no record of ClinVar or hotspots for an intergenic variant, and lists only ClinVar beside VEP (A3, E2)', async () => {
     const a = await annotate({ variant: '13:g.55000000G>A', genome_build: 'GRCh37', include: ['clinvar', 'hotspots'] });
     expect(a.enrichments).toEqual({ clinvar: { status: 'none_found' }, hotspots: { status: 'none_found' } });
-    expect(a.provenance.data_sources.map((d) => d.source)).toEqual(['Ensembl VEP', 'ClinVar', 'Cancer Hotspots']);
+    // Upstream sends no hotspots block for it, so Cancer Hotspots isn't a source of this response.
+    expect(a.provenance.data_sources.map((d) => d.source)).toEqual(['Ensembl VEP', 'ClinVar']);
   });
 
   it('adds no enrichment unless asked (A1)', async () => {
@@ -249,6 +251,13 @@ describe('annotateVariant input and errors', () => {
       'grch38.genomenexus.org',
       'www.genomenexus.org',
     ]);
+  });
+
+  it('asks the other build for the summary only, whatever include asks for (B6)', async () => {
+    const { fetch, urls } = fake(() => ({ successfully_annotated: false, errorMessage: 'Reference allele extracted from 7:1-1 (T) does not match given reference allele (A)' }));
+    await failure(annotate({ variant: '7,1,1,A,T', genome_build: 'GRCh38', include: ['clinvar'] }, {}, fetch));
+    const fields = urls.filter((u) => u.includes('/annotation/genomic/')).map((u) => new URL(u).searchParams.get('fields'));
+    expect(fields).toEqual(['annotation_summary,clinvar', 'annotation_summary']);
   });
 
   it('times out the call if the deadline passes during the diagnostic call (B6, E5b)', async () => {
@@ -454,6 +463,7 @@ describe('annotateVariant input and errors', () => {
     const { fetch } = withEnrichment({});
     const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['clinvar', 'hotspots'] }, {}, fetch);
     expect(a.enrichments).toEqual({ clinvar: { status: 'unavailable' }, hotspots: { status: 'unavailable' } });
+    expect(a.provenance.data_sources.map((d) => d.source)).toEqual(['Ensembl VEP']);
     expect(a.warnings).toEqual([
       'Upstream sent no ClinVar data for this call, so it is unavailable here; that does not mean there is no record.',
       'Upstream sent no Cancer hotspot data for this call, so it is unavailable here; that does not mean there is no record.',
@@ -472,6 +482,23 @@ describe('annotateVariant input and errors', () => {
     expect(a.warnings).toEqual([
       "Hotspot residues use the numbering of the transcript each hit is keyed to (ENST2), which can differ from the selected transcript's protein change, notably on GRCh38.",
     ]);
+  });
+
+  it('warns about hotspot numbering on GRCh38 even on the selected transcript (A3, F17)', async () => {
+    const { fetch } = withEnrichment({ hotspots: { annotation: [[{ transcriptId: 'ENST1', residue: 'V600', type: 'single residue', tumorCount: 1 }]] } });
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh38', include: ['hotspots'] }, {}, fetch);
+    expect(a.warnings).toContain(
+      "Hotspot residues use the numbering of the transcript each hit is keyed to (ENST1), which can differ from the selected transcript's protein change, notably on GRCh38.",
+    );
+  });
+
+  it('lists SIFT and PolyPhen-2 only when they have a value, not for null fields (E2)', async () => {
+    const { fetch } = fake(() => ({
+      successfully_annotated: true,
+      annotation_summary: { transcriptConsequenceSummary: { transcriptId: 'ENST1', siftScore: null, polyphenPrediction: null } },
+    }));
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37' }, {}, fetch);
+    expect(a.provenance.data_sources.map((d) => d.source)).toEqual(['Ensembl VEP']);
   });
 
   it('gives each data source the version /version reports, or null (E2)', async () => {

@@ -4,7 +4,7 @@
     {
       "name": "annotate_variant",
       "title": "Annotate a variant",
-      "description": "Annotate one human variant: gene, transcript and RefSeq ID, HGVS c. and p., consequence, variant classification, exon, SIFT, PolyPhen and AlphaMissense, with provenance and warnings. For research use only; not a diagnostic device. Do not use its output for clinical decisions. This version accepts genomic HGVS and chromosome,start,end,ref,alt input, and needs genome_build for them. Coordinates mean different variants on GRCh37 and GRCh38, and a wrong build can annotate silently when the reference base happens to match, so confirm the build with the user when the variant's source does not state it. A REF_MISMATCH error says whether the reference allele matches on the other build, when that build is turned on; call again with that genome_build only if the variant's source supports it. Extra data comes only when asked for with include: \"clinvar\" answers \"what does ClinVar record for it?\" and \"hotspots\" answers \"is it a cancer hotspot?\". Read warnings[] before interpreting the result.",
+      "description": "Annotate one human variant: gene, transcript and RefSeq ID, HGVS c. and p., consequence, variant classification, exon, SIFT, PolyPhen and AlphaMissense, with provenance and warnings. For research use only; not a diagnostic device. Do not use its output for clinical decisions. This version accepts genomic HGVS and chromosome,start,end,ref,alt input, and needs genome_build for them. Coordinates mean different variants on GRCh37 and GRCh38, and a wrong build can annotate silently when the reference base happens to match, so confirm the build with the user when the variant's source does not state it. A REF_MISMATCH error says whether the reference allele matches on the other build, when that build is turned on; call again with that genome_build only if the variant's source supports it. Extra data comes only when asked for with include: \"clinvar\" answers \"what clinical significance (e.g. pathogenic) has ClinVar recorded for it?\" and \"hotspots\" answers \"is it a cancer hotspot?\". Read warnings[] before interpreting the result.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -37,7 +37,7 @@
             ]
           },
           "include": {
-            "description": "Extra data to add, none by default. \"clinvar\": what does ClinVar record for it? (clinical significance, conflicting classifications, variation ID and a link to its ClinVar page). \"hotspots\": is it a cancer hotspot? (hotspot residue, type and tumour count).",
+            "description": "Extra data to add, none by default. \"clinvar\": what clinical significance (e.g. pathogenic) has ClinVar recorded for it? (clinical significance, conflicting classifications, variation ID and a link to its ClinVar page). \"hotspots\": is it a cancer hotspot? (hotspot residue, type and tumour count).",
             "type": "array",
             "items": {
               "type": "string",
