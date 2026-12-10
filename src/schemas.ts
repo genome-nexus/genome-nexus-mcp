@@ -159,6 +159,7 @@ export const annotateVariantOutput = z.object({
             ),
           }),
           z.object({ status: z.literal('none_found') }),
+          unavailable,
         ])
         .optional()
         .describe('Post-translational modifications at the affected residue only.'),

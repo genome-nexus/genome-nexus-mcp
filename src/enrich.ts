@@ -71,7 +71,7 @@ export interface Ptm {
   readonly pubmed_ids: readonly string[];
 }
 
-export type PtmsEnrichment = { readonly status: 'found'; readonly ptms: readonly Ptm[] } | { readonly status: 'none_found' };
+export type PtmsEnrichment = { readonly status: 'found'; readonly ptms: readonly Ptm[] } | { readonly status: 'none_found' } | Unavailable;
 
 export type MutationAssessor =
   | { readonly status: 'found'; readonly score: number | null; readonly impact: string | null; readonly protein_change: string | null }
@@ -108,13 +108,16 @@ export function enrichments(
     ptms?: PtmsEnrichment;
     mutation_assessor?: MutationAssessor;
   } = {};
-  // Upstream sends no ptms or mutation_assessor block when it has no record, and no hotspots block when
-  // there is no transcript to key a hit to (intergenic); for the rest, a missing block means unavailable.
+  // Upstream sends no hotspots or ptms block when there is nothing to key a record to (no transcript, or
+  // for PTMs no protein position), and no mutation_assessor block when it has no score. Otherwise a
+  // missing block means unavailable: upstream sends one for every coding variant, empty lists included.
+  const selected = record(record(body['annotation_summary'])['transcriptConsequenceSummary']);
+  const noProtein = selectedTranscript === null || num(record(selected['proteinPosition'])['start']) === null;
   const sent = (include: Include) =>
     UPSTREAM_FIELD[include] in body ||
-    include === 'ptms' ||
     include === 'mutation_assessor' ||
-    (include === 'hotspots' && selectedTranscript === null);
+    (include === 'hotspots' && selectedTranscript === null) ||
+    (include === 'ptms' && noProtein);
   for (const include of includes) {
     if (sent(include)) continue;
     warnings.push(`Upstream sent no ${NAMES[include]} data for this call, so it is unavailable here; that does not mean there is no record.`);
@@ -137,8 +140,7 @@ export function enrichments(
   if (includes.includes('population_frequency')) {
     out.population_frequency = sent('population_frequency') ? frequency(record(record(body['my_variant_info'])['annotation'])) : { status: 'unavailable' };
   }
-  const selected = record(record(body['annotation_summary'])['transcriptConsequenceSummary']);
-  if (includes.includes('ptms')) out.ptms = ptms(record(body['ptms'])['annotation'], selected, warnings);
+  if (includes.includes('ptms')) out.ptms = sent('ptms') ? ptms(record(body['ptms'])['annotation'], selected, warnings) : { status: 'unavailable' };
   if (includes.includes('mutation_assessor')) {
     out.mutation_assessor = mutationAssessor(body['mutation_assessor']);
     const ours = text(selected['hgvspShort']);
@@ -184,17 +186,19 @@ function ptms(value: unknown, selected: Record<string, unknown>, warnings: strin
   const ref = text(selected['aminoAcidRef']);
   const seen = new Set<string>();
   const found: Ptm[] = [];
-  if (transcript === null || start === null || end === null) return { status: 'none_found' };
+  // An insertion (reference "-") changes no existing residue.
+  if (transcript === null || start === null || end === null || ref?.includes('-') === true) return { status: 'none_found' };
   for (const list of Array.isArray(value) ? value : []) {
     for (const item of Array.isArray(list) ? list : []) {
       const r = record(item);
       const at = num(r['position']);
       const ids = Array.isArray(r['ensemblTranscriptIds']) ? r['ensemblTranscriptIds'].flatMap((id) => text(id) ?? []) : [];
-      // An unversioned ID on either side matches on the ID alone.
-      const same = (id: string) => id === versioned || (id.split('.')[0] === transcript && (!id.includes('.') || versioned === transcript));
+      // An unversioned PTM ID matches on the ID alone; a versioned one needs the selected transcript's version.
+      const same = (id: string) => id === versioned || (id === transcript);
       for (const id of ids) if (!same(id) && id.split('.')[0] === transcript) otherVersions.add(id);
+      // dbPTM's window is 21 residues centred on the PTM; a shorter one can't be read from its centre.
       const window = typeof r['sequence'] === 'string' ? r['sequence'] : '';
-      const residue = window.length % 2 === 1 ? window[(window.length - 1) / 2] : undefined;
+      const residue = window.length === 21 ? window[10] : undefined;
       if (at === null || at < start || at > end || !ids.some(same)) continue;
       const expected = ref !== null && ref.length === end - start + 1 ? ref[at - start] : undefined;
       if (expected !== undefined && residue !== undefined && residue !== expected) continue;

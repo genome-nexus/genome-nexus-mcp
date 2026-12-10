@@ -176,6 +176,11 @@ async function annotate(
   const enriched = includes.length > 0 ? enrichments(body, build, includes, transcriptId, warnings) : null;
   const numberingNote = await numbering;
   if (numberingNote !== null) warnings.push(numberingNote);
+  if (enriched?.mutation_assessor?.status === 'none_found' && numberingNote?.startsWith('Protein numbering differs') === true) {
+    warnings.push(
+      'Mutation Assessor returned no score, but it scores changes in UniProt numbering, and the numbering differs between isoforms here; it may hold a score for this change at another position.',
+    );
+  }
 
   return {
     status: 'annotated',
