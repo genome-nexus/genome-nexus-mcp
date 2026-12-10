@@ -78,6 +78,7 @@ describe('path (X1, U1)', () => {
     for (const forged of ['/annotation//summary/x', '/annotation/./summary', '//annotation/summary/x', '/x/../annotation/summary', '/annotation/%73ummary', '/Annotation/Summary/x']) {
       expect(() => path([forged] as unknown as TemplateStringsArray), forged).toThrow(/U1/);
     }
+    expect(() => path`/annotation/summary;x/${'v'}`).toThrow(/U1/);
     expect(path`/annotation/${'summary;x'}`.value).toBe('/annotation/summary%3Bx');
   });
 
@@ -156,7 +157,7 @@ describe('GenomeNexusClient', () => {
       const { fn, calls } = fakeFetch(new Response('Service Unavailable', { status: 503 }));
       const e = await failure(client(fn).request('GRCh37', { path: path`/version` }, call()));
       expect(e.code).toBe('UPSTREAM_ERROR');
-      expect(e.message).toContain('try again later');
+      expect(e.message).toBe('Genome Nexus (GRCh37) failed with HTTP 503. It may be overloaded or down; try again later.');
       expect(e.details).toEqual({ status: 503, upstreamText: 'Service Unavailable' });
       expect(calls).toHaveLength(2);
     });
@@ -202,6 +203,14 @@ describe('GenomeNexusClient', () => {
   });
 
   describe('does not retry (E5a)', () => {
+    it('HTTP 429 reads an HTTP-date Retry-After against the current time', async () => {
+      const at = new Date(Date.now() + 30_000).toUTCString();
+      const { fn } = fakeFetch(json({}, 429, { 'retry-after': at }));
+      const e = await failure(client(fn).request('GRCh37', { path: path`/version` }, call()));
+      expect(e.details.retryAfterSeconds).toBeGreaterThanOrEqual(28);
+      expect(e.details.retryAfterSeconds).toBeLessThanOrEqual(31);
+    });
+
     it('HTTP 429 gives RATE_LIMITED with Retry-After', async () => {
       const { fn, calls } = fakeFetch(json({}, 429, { 'retry-after': '7' }));
       const e = await failure(client(fn).request('GRCh37', { path: path`/version` }, call()));
@@ -214,6 +223,7 @@ describe('GenomeNexusClient', () => {
       const { fn, calls } = fakeFetch(new Response(`{"message":"bad\u0007 ${'x'.repeat(600)}"}`, { status }));
       const e = await failure(client(fn).request('GRCh37', { path: path`/version` }, call()));
       expect(e.code).toBe('UPSTREAM_ERROR');
+      expect(e.message).toBe(`Genome Nexus (GRCh37) failed with HTTP ${status}. Check the input; if it looks right, try again later.`);
       expect(e.details.status).toBe(status);
       expect(Array.from(e.details.upstreamText ?? '')).toHaveLength(500);
       expect(e.details.upstreamText).not.toMatch(/\p{Cc}/u);
@@ -257,6 +267,22 @@ describe('GenomeNexusClient', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('leaves no timer behind when the deadline cuts the pause short (E5b)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const { fn } = fakeFetch(new Response('', { status: 503 }));
+      const deadline = new AbortController();
+      const pending = failure(client(fn, {}, undefined, 10_000).request('GRCh37', { path: path`/version` }, { signal: deadline.signal, ms: 60_000 }));
+      await vi.advanceTimersByTimeAsync(1);
+      expect(vi.getTimerCount()).toBe(1); // the pause
+      deadline.abort();
+      expect((await pending).code).toBe('UPSTREAM_TIMEOUT');
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('refuses to start a request once the call deadline has passed (E5b)', async () => {
     const { fn, calls } = fakeFetch(json({}));
     const done = new AbortController();
@@ -294,6 +320,14 @@ describe('GenomeNexusClient', () => {
       expect(calls).toHaveLength(3);
     });
 
+    it('hands out copies, so a caller cannot change the cache', async () => {
+      const { fn } = fakeFetch(json({ v: 1 }));
+      const c = client(fn);
+      const first = (await c.version('GRCh37', call())) as { v: number };
+      first.v = 2;
+      expect(await c.version('GRCh37', call())).toEqual({ v: 1 });
+    });
+
     it('caches nothing else', async () => {
       const { fn, calls } = fakeFetch(json({}));
       const c = client(fn);
@@ -321,6 +355,7 @@ describe('retryAfterSeconds', () => {
     expect(retryAfterSeconds('Thu, 10 Dec 2026 00:00:30 GMT', now)).toBe(30);
     expect(retryAfterSeconds('Wed, 09 Dec 2026 00:00:00 GMT', now)).toBe(0);
     expect(retryAfterSeconds('soon', now)).toBeUndefined();
+    for (const loose of ['Retry 5', '1.5', '-1', '2026-12-10T00:00:30Z']) expect(retryAfterSeconds(loose, now), loose).toBeUndefined();
     expect(retryAfterSeconds(null, now)).toBeUndefined();
   });
 });
