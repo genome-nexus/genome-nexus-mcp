@@ -1,0 +1,72 @@
+{
+  "arguments": {
+    "variant": "7:g.140453136A>T",
+    "genome_build": "GRCh37"
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "7:g.140453136A>T on GRCh37: BRAF p.V600E, missense_variant, on ENST00000288602 (mskcc)."
+      },
+      {
+        "type": "text",
+        "text": "{\"status\":\"annotated\",\"variant\":{\"hgvsg\":\"7:g.140453136A>T\",\"chromosome\":\"7\",\"start\":140453136,\"end\":140453136,\"ref\":\"A\",\"alt\":\"T\",\"type\":\"SNP\"},\"gene\":{\"symbol\":\"BRAF\",\"entrez_id\":\"673\"},\"transcript\":{\"transcript_id\":\"ENST00000288602\",\"refseq_id\":\"NM_004333.4\",\"hgvsc\":\"ENST00000288602.6:c.1799T>A\",\"hgvsp\":\"p.Val600Glu\",\"protein_change\":\"p.V600E\",\"consequence\":\"missense_variant\",\"variant_classification\":\"Missense_Mutation\",\"exon\":\"15/18\"},\"predictions\":{\"sift\":{\"score\":0,\"prediction\":\"deleterious\"},\"polyphen\":{\"score\":0.963,\"prediction\":\"probably_damaging\"},\"alphamissense\":{\"score\":0.9927,\"prediction\":\"pathogenic\"}},\"oncokb_link\":{\"url\":\"https://www.oncokb.org/gene/BRAF/V600E\",\"label\":\"External link: BRAF V600E on oncokb.org. No OncoKB data is included in this response.\"},\"warnings\":[],\"provenance\":{\"build\":\"GRCh37\",\"build_defaulted\":false,\"upstream_host\":\"www.genomenexus.org\",\"genome_nexus_version\":\"2.2.3\",\"transcript_id\":\"ENST00000288602\",\"isoform_source\":\"mskcc\",\"data_notes\":[]}}"
+      }
+    ],
+    "structuredContent": {
+      "status": "annotated",
+      "variant": {
+        "hgvsg": "7:g.140453136A>T",
+        "chromosome": "7",
+        "start": 140453136,
+        "end": 140453136,
+        "ref": "A",
+        "alt": "T",
+        "type": "SNP"
+      },
+      "gene": {
+        "symbol": "BRAF",
+        "entrez_id": "673"
+      },
+      "transcript": {
+        "transcript_id": "ENST00000288602",
+        "refseq_id": "NM_004333.4",
+        "hgvsc": "ENST00000288602.6:c.1799T>A",
+        "hgvsp": "p.Val600Glu",
+        "protein_change": "p.V600E",
+        "consequence": "missense_variant",
+        "variant_classification": "Missense_Mutation",
+        "exon": "15/18"
+      },
+      "predictions": {
+        "sift": {
+          "score": 0,
+          "prediction": "deleterious"
+        },
+        "polyphen": {
+          "score": 0.963,
+          "prediction": "probably_damaging"
+        },
+        "alphamissense": {
+          "score": 0.9927,
+          "prediction": "pathogenic"
+        }
+      },
+      "oncokb_link": {
+        "url": "https://www.oncokb.org/gene/BRAF/V600E",
+        "label": "External link: BRAF V600E on oncokb.org. No OncoKB data is included in this response."
+      },
+      "warnings": [],
+      "provenance": {
+        "build": "GRCh37",
+        "build_defaulted": false,
+        "upstream_host": "www.genomenexus.org",
+        "genome_nexus_version": "2.2.3",
+        "transcript_id": "ENST00000288602",
+        "isoform_source": "mskcc",
+        "data_notes": []
+      }
+    }
+  }
+}

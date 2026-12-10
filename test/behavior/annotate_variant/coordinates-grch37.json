@@ -1,0 +1,72 @@
+{
+  "arguments": {
+    "variant": "17,7577120,7577120,C,T",
+    "genome_build": "GRCh37"
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "17:g.7577120C>T on GRCh37: TP53 p.R273H, missense_variant, on ENST00000269305 (mskcc)."
+      },
+      {
+        "type": "text",
+        "text": "{\"status\":\"annotated\",\"variant\":{\"hgvsg\":\"17:g.7577120C>T\",\"chromosome\":\"17\",\"start\":7577120,\"end\":7577120,\"ref\":\"C\",\"alt\":\"T\",\"type\":\"SNP\"},\"gene\":{\"symbol\":\"TP53\",\"entrez_id\":\"7157\"},\"transcript\":{\"transcript_id\":\"ENST00000269305\",\"refseq_id\":\"NM_001126112.2\",\"hgvsc\":\"ENST00000269305.4:c.818G>A\",\"hgvsp\":\"p.Arg273His\",\"protein_change\":\"p.R273H\",\"consequence\":\"missense_variant\",\"variant_classification\":\"Missense_Mutation\",\"exon\":\"8/11\"},\"predictions\":{\"sift\":{\"score\":0.13,\"prediction\":\"tolerated\"},\"polyphen\":{\"score\":0.643,\"prediction\":\"possibly_damaging\"},\"alphamissense\":{\"score\":0.9889,\"prediction\":\"pathogenic\"}},\"oncokb_link\":{\"url\":\"https://www.oncokb.org/gene/TP53/R273H\",\"label\":\"External link: TP53 R273H on oncokb.org. No OncoKB data is included in this response.\"},\"warnings\":[],\"provenance\":{\"build\":\"GRCh37\",\"build_defaulted\":false,\"upstream_host\":\"www.genomenexus.org\",\"genome_nexus_version\":\"2.2.3\",\"transcript_id\":\"ENST00000269305\",\"isoform_source\":\"mskcc\",\"data_notes\":[]}}"
+      }
+    ],
+    "structuredContent": {
+      "status": "annotated",
+      "variant": {
+        "hgvsg": "17:g.7577120C>T",
+        "chromosome": "17",
+        "start": 7577120,
+        "end": 7577120,
+        "ref": "C",
+        "alt": "T",
+        "type": "SNP"
+      },
+      "gene": {
+        "symbol": "TP53",
+        "entrez_id": "7157"
+      },
+      "transcript": {
+        "transcript_id": "ENST00000269305",
+        "refseq_id": "NM_001126112.2",
+        "hgvsc": "ENST00000269305.4:c.818G>A",
+        "hgvsp": "p.Arg273His",
+        "protein_change": "p.R273H",
+        "consequence": "missense_variant",
+        "variant_classification": "Missense_Mutation",
+        "exon": "8/11"
+      },
+      "predictions": {
+        "sift": {
+          "score": 0.13,
+          "prediction": "tolerated"
+        },
+        "polyphen": {
+          "score": 0.643,
+          "prediction": "possibly_damaging"
+        },
+        "alphamissense": {
+          "score": 0.9889,
+          "prediction": "pathogenic"
+        }
+      },
+      "oncokb_link": {
+        "url": "https://www.oncokb.org/gene/TP53/R273H",
+        "label": "External link: TP53 R273H on oncokb.org. No OncoKB data is included in this response."
+      },
+      "warnings": [],
+      "provenance": {
+        "build": "GRCh37",
+        "build_defaulted": false,
+        "upstream_host": "www.genomenexus.org",
+        "genome_nexus_version": "2.2.3",
+        "transcript_id": "ENST00000269305",
+        "isoform_source": "mskcc",
+        "data_notes": []
+      }
+    }
+  }
+}

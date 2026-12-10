@@ -1,0 +1,75 @@
+{
+  "arguments": {
+    "variant": "7:g.140753336A>T",
+    "genome_build": "GRCh38"
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "7:g.140753336A>T on GRCh38: BRAF p.V600E, missense_variant, on ENST00000646891 (mskcc)."
+      },
+      {
+        "type": "text",
+        "text": "{\"status\":\"annotated\",\"variant\":{\"hgvsg\":\"7:g.140753336A>T\",\"chromosome\":\"7\",\"start\":140753336,\"end\":140753336,\"ref\":\"A\",\"alt\":\"T\",\"type\":\"SNP\"},\"gene\":{\"symbol\":\"BRAF\",\"entrez_id\":\"673\"},\"transcript\":{\"transcript_id\":\"ENST00000646891\",\"refseq_id\":\"NM_001378474.1\",\"hgvsc\":\"ENST00000646891.2:c.1799T>A\",\"hgvsp\":\"p.Val600Glu\",\"protein_change\":\"p.V600E\",\"consequence\":\"missense_variant\",\"variant_classification\":\"Missense_Mutation\",\"exon\":\"15/18\"},\"predictions\":{\"sift\":{\"score\":0,\"prediction\":\"deleterious_low_confidence\"},\"polyphen\":{\"score\":0.935,\"prediction\":\"probably_damaging\"},\"alphamissense\":{\"score\":null,\"prediction\":null}},\"oncokb_link\":{\"url\":\"https://www.oncokb.org/gene/BRAF/V600E\",\"label\":\"External link: BRAF V600E on oncokb.org. No OncoKB data is included in this response.\"},\"warnings\":[],\"provenance\":{\"build\":\"GRCh38\",\"build_defaulted\":false,\"upstream_host\":\"grch38.genomenexus.org\",\"genome_nexus_version\":\"1.4.1\",\"transcript_id\":\"ENST00000646891\",\"isoform_source\":\"mskcc\",\"data_notes\":[\"GRCh38 results come from older Genome Nexus server software and data, with VEP taken live from Ensembl, so they can change without notice.\",\"AlphaMissense is not available on GRCh38, so its fields are null there, which does not mean \\\"no score\\\".\"]}}"
+      }
+    ],
+    "structuredContent": {
+      "status": "annotated",
+      "variant": {
+        "hgvsg": "7:g.140753336A>T",
+        "chromosome": "7",
+        "start": 140753336,
+        "end": 140753336,
+        "ref": "A",
+        "alt": "T",
+        "type": "SNP"
+      },
+      "gene": {
+        "symbol": "BRAF",
+        "entrez_id": "673"
+      },
+      "transcript": {
+        "transcript_id": "ENST00000646891",
+        "refseq_id": "NM_001378474.1",
+        "hgvsc": "ENST00000646891.2:c.1799T>A",
+        "hgvsp": "p.Val600Glu",
+        "protein_change": "p.V600E",
+        "consequence": "missense_variant",
+        "variant_classification": "Missense_Mutation",
+        "exon": "15/18"
+      },
+      "predictions": {
+        "sift": {
+          "score": 0,
+          "prediction": "deleterious_low_confidence"
+        },
+        "polyphen": {
+          "score": 0.935,
+          "prediction": "probably_damaging"
+        },
+        "alphamissense": {
+          "score": null,
+          "prediction": null
+        }
+      },
+      "oncokb_link": {
+        "url": "https://www.oncokb.org/gene/BRAF/V600E",
+        "label": "External link: BRAF V600E on oncokb.org. No OncoKB data is included in this response."
+      },
+      "warnings": [],
+      "provenance": {
+        "build": "GRCh38",
+        "build_defaulted": false,
+        "upstream_host": "grch38.genomenexus.org",
+        "genome_nexus_version": "1.4.1",
+        "transcript_id": "ENST00000646891",
+        "isoform_source": "mskcc",
+        "data_notes": [
+          "GRCh38 results come from older Genome Nexus server software and data, with VEP taken live from Ensembl, so they can change without notice.",
+          "AlphaMissense is not available on GRCh38, so its fields are null there, which does not mean \"no score\"."
+        ]
+      }
+    }
+  }
+}

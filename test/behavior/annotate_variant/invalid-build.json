@@ -1,0 +1,15 @@
+{
+  "arguments": {
+    "variant": "7:g.140453136A>T",
+    "genome_build": "hg19"
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "INVALID_INPUT: genome_build must be \"GRCh37\" or \"GRCh38\"."
+      }
+    ],
+    "isError": true
+  }
+}
