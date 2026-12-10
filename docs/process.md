@@ -1,6 +1,6 @@
 # genome-nexus-mcp — Development Process
 
-Status: **proposal under review (gate G0), revision 3.** Comment inline on the PR; merging it means the process is approved. Nothing described here exists yet: the scaffolding (`CLAUDE.md`, skills, reviewer agent, hooks, PR template) follows in a separate PR once this is agreed. Recommendations marked *[judgment]* are the author's rather than taken from a source. Tracking issue: #1.
+Status: **proposal under review (gate G0), revision 4.** Comment inline on the PR; merging it means the process is approved. Nothing described here exists yet: the scaffolding (`CLAUDE.md`, skills, reviewer agent, hooks, PR template) follows in a separate PR once this is agreed. Recommendations marked *[judgment]* are the author's rather than taken from a source. Tracking issue: #1.
 
 ## 1. Goals
 
@@ -24,7 +24,7 @@ All of these live in the repo and change only through PRs.
 | `.claude/agents/spec-reviewer.md` | Read-only reviewer subagent (§7). |
 | `.claude/settings.json` | Stop and SessionStart hooks (§5). |
 | `.claude/trusted-reviewers` | GitHub logins whose comments the agent may act on (§6). A file, because the collaborator API is not readable from cloud sessions. |
-| `.github/pull_request_template.md` | Linked issue; criteria covered; commands run with output; eval report vs baseline; reviewer findings; changed expected answers; instruction changes. |
+| `.github/pull_request_template.md` | Linked issue; criteria covered; commands run with output; eval report vs baseline; evidence for any claimed improvement; behaviour diff (§5); reviewer findings; changed expected answers; instruction changes. |
 | `docs/learnings/` | One short entry per lesson, linked to the PR or comment that motivated it, plus the signals table from each retro (§9). |
 
 **Spec location** *[judgment]*: Markdown in the repo, reviewed as a PR, rather than a shared document. Line-by-line PR comments are the discussion. The spec is versioned with the code and read by every session. A shared document is friendlier for non-developers but sits outside the repo.
@@ -35,6 +35,8 @@ All of these live in the repo and change only through PRs.
 - **Issue #1 is the tracker,** with one sub-issue per gate and milestone (G0, G1, G2, M2, M3, …).
 - **The agent starts work only on issues opened by, or labelled `ready` by, a trusted reviewer.** The repo is public, so an issue's existence is never an instruction.
 - **The agent opens draft PRs and never merges.** Only the maintainer merges.
+- **Commits carry a real author identity** plus a co-author trailer for the agent. No anonymous or placeholder identities, which would break provenance.
+- **One long-lived branch (`main`).** No parallel release branches to keep in sync.
 
 ## 4. Human gates
 
@@ -47,7 +49,9 @@ All of these live in the repo and change only through PRs.
 | **G4 Release or deployment** | Any npm publish or deployment, as the plan sequences them | explicit approval |
 
 - **Instruction changes:** edits to `CLAUDE.md` or `.claude/**` always come as their own small PR.
-- **Evals may change inside implementation PRs.** Any change to an existing **expected answer** must be listed in the PR description.
+- **Evals may change inside implementation PRs.** Any change to an existing **expected answer** must be listed in the PR description. The behaviour diff (§5) enforces this mechanically.
+- **Evidence before merge:** a PR that claims a quality or performance gain carries eval or benchmark results showing it. Unmeasured "improvements" are not merged.
+- **Small PRs:** a soft cap of about 400 changed lines, excluding fixtures and lockfiles. Larger PRs are split, or the description explains why not.
 
 *[judgment]* Long agent-written specs are tedious to review, so G1 and G2 documents stay short. G2 is where the maintainer's review adds the most value.
 
@@ -69,8 +73,16 @@ All of these live in the repo and change only through PRs.
 - **Where hooks load:** repo hooks load only in a cloud session with **one** repository that is not a thread inside a Claude project. Development sessions therefore attach only this repo. At session start the agent checks that the hooks are active; if they aren't, it runs the checks by hand and says so in the PR.
 
 **CI on every PR**
-- typecheck, lint, unit tests on recorded fixtures, build
+- typecheck, lint, unit tests on recorded fixtures, build. Every check that is configured runs in CI.
+- **No silent skips:** a test that cannot run fails, or its skip is reported in the CI summary.
 - MCP Inspector CLI: `tools/list --strict` (schema portability) and a `tools/call` smoke test against fixtures
+- **Behaviour diff:** snapshot `tools/list` (names, descriptions, schemas) and the outputs of a fixed set of tool calls on fixtures, and diff them against the last release (against `main` until a release exists). Any difference fails the check unless the PR has the `behavior-change` label, in which case the diff is posted as a report.
+- **Consistency tests**, so docs can't drift from code:
+  - every path named in `CLAUDE.md` and the skills exists
+  - every configuration variable is documented in the README
+  - every error code is documented
+  - server instructions and tool descriptions name only tools that exist
+- **File-size budget:** a source file over about 400 lines fails a check unless it is listed as an explicit exception.
 
 **Weekly live check** (scheduled workflow)
 - Re-runs a small set against the live API. Any drift opens an issue for the maintainer.
@@ -106,7 +118,7 @@ Rule: every bug becomes a test or an eval.
 1. **Collect:** trusted reviewers' comments, CI failures, the agent's own mistakes.
 2. **Classify each:** one-off; automate it (test, lint rule, hook — preferred); or instruction (path-scoped rule first, then `CLAUDE.md`).
 3. **Propose small, itemized edits** with provenance links, as an instruction PR plus a `docs/learnings/` entry. Never rewrite a whole file.
-4. **Prune:** check the size budget, duplicates, contradictions and stale rules; propose deletions. Use `/doctor prompt-audit` where available.
+4. **Prune:** check the size budget, duplicates, contradictions and stale rules; propose deletions. Use `/doctor prompt-audit` where available. This covers the agent's instructions (`CLAUDE.md`, rules, skills) **and the product's prompts** (server instructions, tool descriptions), which also grow by accretion.
 5. **Spec drift:** compare the implementation with the acceptance criteria; propose spec amendments as a PR, never silently.
 6. **Record the signals** (§9).
 
@@ -134,6 +146,8 @@ Rule: every bug becomes a test or an eval.
   - Every PR: fixture-based tests in CI, and the eval set run by the agent in its session, with the report attached to the PR.
   - Weekly: the live set.
   - Multiple trials, a holdout set and "graduating" saturated tasks are deferred. A holdout can't be hidden in a public repo the agent reads.
+- **Comparisons:** results are compared against the last release's baseline, not absolute scores. A comparison is refused when the model, the question set, or the hash of the tool descriptions and server instructions differs, so like is compared with like.
+- **Small model:** at least one run per milestone uses a small model, because unclear tool descriptions hurt weak models most.
 - **Credentials:** running evals in CI needs an Anthropic API key or Claude OAuth token stored as a repo secret (§10).
 
 ## 9. Learning loop
@@ -185,3 +199,4 @@ Product questions, such as the npm package name and whether and where to run a h
 - GitHub Spec Kit (github.blog); Kiro specs (kiro.dev); Böckeler, "Exploring SDD tools" (martinfowler.com)
 - Every, "Compound engineering"; ACE (arXiv 2510.04618) on incremental context updates
 - Willison, "The lethal trifecta" and the GitHub MCP exploit write-up
+- Lessons from cBioPortal/cbioportal-mcp (commit 84713b7 and history): behaviour-diff CI with a `mcp-behavior-change` label; doc-consistency tests; features rolled back for lack of benchmarks (f336211, b3b1339, d4178d5, 85d324d); prompt accretion; a stale agent guide
