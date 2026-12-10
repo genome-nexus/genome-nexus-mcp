@@ -45,6 +45,8 @@ export interface StreamSummary {
   /** Tools the eval agent had, from the init event: only this server's, or the run is invalid. */
   readonly tools: readonly string[];
   readonly serverConnected: boolean;
+  /** Whether the init event listed the agent's tools; without the list, isolation can't be checked. */
+  readonly toolsReported: boolean;
   /** Whether claude -p started a session (its init event). */
   readonly started: boolean;
   readonly failed: boolean;
@@ -92,6 +94,8 @@ export function sha256(value: unknown): string {
 export function selectQuestions(all: readonly Question[], selection: Selection): Question[] {
   const unknown = (selection.ids ?? []).filter((id) => !all.some((q) => q.id === id));
   if (unknown.length > 0) throw new Error(`Unknown question ID: ${unknown.join(', ')}`);
+  const otherTier = all.filter((q) => selection.ids?.includes(q.id) === true && selection.tier !== undefined && q.tier !== selection.tier);
+  if (otherTier.length > 0) throw new Error(`Not in the ${selection.tier ?? ''} tier: ${otherTier.map((q) => q.id).join(', ')}`);
   return all.filter(
     (q) =>
       (selection.ids === undefined || selection.ids.includes(q.id)) &&
@@ -123,6 +127,7 @@ export function parseStream(lines: readonly string[]): StreamSummary {
   let turns: number | null = null;
   let costUsd: number | null = null;
   let tools: string[] = [];
+  let toolsReported = false;
   let serverConnected = false;
   let started = false;
   let failed = true;
@@ -137,6 +142,7 @@ export function parseStream(lines: readonly string[]): StreamSummary {
     }
     if (event['type'] === 'system' && event['subtype'] === 'init') {
       started = true;
+      toolsReported = Array.isArray(event['tools']);
       tools = asArray(event['tools']).filter((t): t is string => typeof t === 'string');
       serverConnected = asArray(event['mcp_servers']).some((s) => asRecord(s)['name'] === SERVER_NAME && asRecord(s)['status'] === 'connected');
     } else if (event['type'] === 'assistant' || event['type'] === 'user') {
@@ -153,7 +159,7 @@ export function parseStream(lines: readonly string[]): StreamSummary {
       failed = event['is_error'] === true || event['subtype'] !== 'success';
     }
   }
-  return { toolCalls, toolErrors, finalText, turns, costUsd, models: [...models], tools, serverConnected, started, failed };
+  return { toolCalls, toolErrors, finalText, turns, costUsd, models: [...models], tools, toolsReported, serverConnected, started, failed };
 }
 
 const NOT_STARTED = 'claude -p did not start a session';
@@ -163,8 +169,10 @@ const RUN_ENDED_WITH_ERROR = 'claude -p ended with an error';
 export function runProblem(s: StreamSummary): string | null {
   if (!s.started) return NOT_STARTED;
   if (!s.serverConnected) return 'the server did not connect';
+  if (!s.toolsReported) return "claude -p did not list the eval agent's tools";
   const others = s.tools.filter((t) => !t.startsWith(TOOL_PREFIX));
   if (others.length > 0) return `the eval agent had tools other than the server's: ${others.join(', ')}`;
+  if (s.tools.length === 0) return "the eval agent had none of the server's tools";
   if (s.failed) return RUN_ENDED_WITH_ERROR;
   return null;
 }
@@ -191,10 +199,12 @@ export function scoreQuestion(q: Question, s: StreamSummary, durationMs: number)
 const passRate = (results: readonly QuestionResult[]) =>
   results.length === 0 ? 'n/a' : `${results.filter((r) => r.passed).length}/${results.length}`;
 const sum = (results: readonly QuestionResult[], key: 'toolCalls' | 'toolErrors') => results.reduce((n, r) => n + r[key], 0);
+const escapeCell = (text: string) => text.replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ');
 function why(r: QuestionResult): string {
-  if (r.error !== null) return ` (${r.error})`;
-  if (!r.passed && r.toolCalls === 0 && isCorrect(r.got, r.expected)) return ' (answered without calling the server)';
-  return '';
+  if (r.error !== null) return ` (${escapeCell(r.error)})`;
+  if (r.passed) return '';
+  if (r.toolCalls === 0 && isCorrect(r.got, r.expected)) return ' (answered without calling the server)';
+  return r.got === null ? ' (no ANSWER line)' : ` (got \`${escapeCell(r.got).replace(/`/g, "'")}\`)`;
 }
 const cell = (r: QuestionResult | undefined) =>
   r === undefined ? '—' : `${r.passed ? 'pass' : 'fail'}${why(r)}, ${r.toolCalls} calls${r.toolErrors > 0 ? `, ${r.toolErrors} errors` : ''}`;
@@ -230,7 +240,7 @@ export function compareReports(
       return `| ${id} | \`${r?.expected ?? ''}\` | ${cell(baseById.get(id))} | ${cell(headById.get(id))} |`;
     }),
     '',
-    ...questionChanges(questions),
+    ...questionChanges(questions, headIds),
   ];
   if (base.model !== head.model) lines.push('', `Warning: the two runs used different models (${base.model}, ${head.model}).`);
   if (base.questionsSha256 !== head.questionsSha256) {
@@ -239,18 +249,23 @@ export function compareReports(
   return `${lines.join('\n')}\n`;
 }
 
-function questionChanges(questions: { readonly base: readonly Question[]; readonly head: readonly Question[] } | null): string[] {
+/** New, removed and changed questions between the two files; IDs the head run didn't answer are marked. */
+function questionChanges(
+  questions: { readonly base: readonly Question[]; readonly head: readonly Question[] } | null,
+  ran: ReadonlySet<string>,
+): string[] {
   if (questions === null) return ["New, removed and changed questions: not checked (give compare main's questions.json with --base-questions)."];
   const base = new Map(questions.base.map((q) => [q.id, q]));
   const headIds = new Set(questions.head.map((q) => q.id));
+  const mark = (id: string) => (ran.has(id) ? id : `${id} (not run)`);
   const list = (items: readonly string[]) => (items.length === 0 ? 'none' : items.join(', '));
   return [
-    `New questions: ${list(questions.head.filter((q) => !base.has(q.id)).map((q) => q.id))}.`,
+    `New questions: ${list(questions.head.filter((q) => !base.has(q.id)).map((q) => mark(q.id)))}.`,
     `Removed questions: ${list(questions.base.filter((q) => !headIds.has(q.id)).map((q) => q.id))}.`,
     `Changed expected answers: ${list(
       questions.head.flatMap((q) => {
         const b = base.get(q.id);
-        return b !== undefined && b.answer !== q.answer ? [`${q.id} (\`${b.answer}\` → \`${q.answer}\`)`] : [];
+        return b !== undefined && b.answer !== q.answer ? [`${mark(q.id)}: \`${b.answer}\` → \`${q.answer}\``] : [];
       }),
     )}.`,
   ];
@@ -293,10 +308,13 @@ function askOne(q: Question, server: string, model: string, env: Record<string, 
   ];
   const started = Date.now();
   return new Promise((done) => {
-    const child = spawn('claude', args, { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'], timeout: QUESTION_TIMEOUT_MS });
+    const child = spawn('claude', args, { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'], timeout: QUESTION_TIMEOUT_MS });
     let out = '';
+    let err = '';
     let finished = false;
     child.stdout.on('data', (d: Buffer) => (out += d.toString('utf8')));
+    // Only the tail, to say why claude stopped (e.g. not logged in).
+    child.stderr.on('data', (d: Buffer) => (err = (err + d.toString('utf8')).slice(-200)));
     const finish = (problem: string | null) => {
       if (finished) return;
       finished = true;
@@ -309,7 +327,7 @@ function askOne(q: Question, server: string, model: string, env: Record<string, 
     child.on('error', (err) => finish(`could not run claude: ${err.message}`));
     child.on('close', (code, signal) => {
       const timedOut = signal !== null && Date.now() - started >= QUESTION_TIMEOUT_MS - 1000;
-      finish(timedOut ? `timed out after ${QUESTION_TIMEOUT_MS / 1000} s` : signal !== null ? `stopped by ${signal}` : code === 0 ? null : `claude exited with ${code}`);
+      finish(timedOut ? `timed out after ${QUESTION_TIMEOUT_MS / 1000} s` : signal !== null ? `stopped by ${signal}` : code === 0 ? null : `claude exited with ${code}${err.trim() === '' ? '' : `: ${err.trim().replace(/\s+/g, ' ')}`}`);
     });
   });
 }
@@ -354,6 +372,11 @@ async function run(flags: Map<string, string>): Promise<void> {
   };
   writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`);
   process.stderr.write(`${report.label}: ${passRate(results)} passed; report in ${out}\n`);
+  const invalid = results.filter((r) => r.error !== null).length;
+  if (invalid > 0) {
+    process.stderr.write(`${invalid} of ${results.length} runs are invalid (see their errors); fix the setup and run again.\n`);
+    process.exitCode = 1;
+  }
 }
 
 const OWN_QUESTIONS = fileURLToPath(new URL('./questions.json', import.meta.url));
