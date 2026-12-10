@@ -80,6 +80,24 @@ describe('annotateVariant on recorded responses', () => {
     expect(a.transcript.protein_change).toBe('p.V600E');
     expect(a.provenance.upstream_host).toBe('grch38.genomenexus.org');
     expect(a.provenance.data_notes.join(' ')).toContain('live from Ensembl');
+    // F2: a source missing from a build is unavailable, not "no data".
+    expect(a.predictions.alphamissense).toEqual({ score: null, prediction: null });
+    expect(a.provenance.data_notes.join(' ')).toContain('AlphaMissense is not available on GRCh38');
+  });
+
+  it('gives no protein change, and no OncoKB link, for an intronic variant (A1, A9)', async () => {
+    const a = await annotate({ variant: '17:g.7578600G>A', genome_build: 'GRCh37', transcripts: 'all' });
+    expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000269305', consequence: 'intron_variant', protein_change: null });
+    expect(a.oncokb_link).toBeUndefined();
+    // Upstream's placeholder (p.*126*) must not appear as a protein change anywhere.
+    expect(JSON.stringify(a)).not.toContain('*126*');
+  });
+
+  it('gives the variant-level consequence for an intergenic variant (A1)', async () => {
+    const a = await annotate({ variant: '13:g.55000000G>A', genome_build: 'GRCh37' });
+    expect(a.transcript).toMatchObject({ transcript_id: null, consequence: 'intergenic_variant', protein_change: null });
+    expect(a.gene.symbol).toBeNull();
+    expect(a.warnings.join(' ')).toContain('no transcript for this variant');
   });
 
   it('lists every transcript, marking the selected one (A7)', async () => {
@@ -103,6 +121,7 @@ describe('annotateVariant on recorded responses', () => {
     expect(e.message).toContain('It matches GRCh38');
     expect(e.message).toContain("doesn't switch builds");
     expect(e.details.upstreamText).toMatch(/Reference allele .* does not match/);
+    expect(e.details).toMatchObject({ build: 'GRCh37', buildDefaulted: false });
   });
 });
 
@@ -149,7 +168,24 @@ describe('annotateVariant input and errors', () => {
     const { fetch, urls } = fake(() => ({ successfully_annotated: false, errorMessage: 'Reference allele extracted from 7:1-1 (T) does not match given reference allele (A)' }));
     const e = await failure(annotate({ variant: '7,1,1,A,T', genome_build: 'GRCh38' }, {}, fetch));
     expect(e.message).toContain("doesn't match GRCh37 either");
-    expect(urls.filter((u) => u.includes('/annotation/genomic/7%2C1%2C1%2CA%2CT'))).toHaveLength(2);
+    expect(urls.filter((u) => u.includes('/annotation/genomic/7%2C1%2C1%2CA%2CT')).map((u) => new URL(u).host)).toEqual([
+      'grch38.genomenexus.org',
+      'www.genomenexus.org',
+    ]);
+  });
+
+  it('times out the call if the deadline passes during the diagnostic call (B6, E5b)', async () => {
+    const mismatch = { successfully_annotated: false, errorMessage: 'Reference allele extracted from 7:1-1 (T) does not match given reference allele (A)' };
+    const fetch: FetchLike = (url, init) => {
+      const u = new URL(url);
+      if (u.pathname === '/version') return Promise.resolve(new Response('{}', { status: 200 }));
+      if (u.host === 'www.genomenexus.org') return Promise.resolve(new Response(JSON.stringify(mismatch), { status: 200 }));
+      return new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true }));
+    };
+    const { client, config } = setup({}, fetch);
+    const e = await failure(annotateVariant(client, config, { variant: '7:g.1A>T', genome_build: 'GRCh37' }, callDeadline(100)));
+    expect(e.code).toBe('UPSTREAM_TIMEOUT');
+    expect(e.details).toMatchObject({ build: 'GRCh37', buildDefaulted: false });
   });
 
   it('drops fields it does not declare and gives nulls for missing ones (X2)', async () => {

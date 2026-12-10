@@ -67,6 +67,7 @@ export interface Annotation {
 const GRCH38_NOTE =
   'GRCh38 results come from older Genome Nexus server software and data, with VEP taken live from Ensembl, so they can change without notice.';
 const REF_MISMATCH = /Reference allele extracted from .* does not match/i;
+const ALPHAMISSENSE_NOTE = 'AlphaMissense is not available on GRCh38, so its fields are null there, which does not mean "no score".';
 
 /** Upstream fields are untrusted text: strings are sanitized and capped (X3); anything else is null. */
 function text(value: unknown): string | null {
@@ -115,6 +116,25 @@ export async function annotateVariant(
     );
   }
   const build = args.genome_build ?? config.defaultBuild;
+  const defaulted = args.genome_build === undefined;
+  try {
+    return await annotate(client, config, args, input, build, defaulted, deadline);
+  } catch (err) {
+    // B4: every error after the build was chosen says which build, and whether it was defaulted.
+    if (err instanceof GnError) throw new GnError(err.code, err.message, { ...err.details, build, buildDefaulted: defaulted });
+    throw err;
+  }
+}
+
+async function annotate(
+  client: GenomeNexusClient,
+  config: Config,
+  args: AnnotateArgs,
+  input: VariantInput,
+  build: Build,
+  defaulted: boolean,
+  deadline: Deadline,
+): Promise<Annotation> {
   const isoform = args.isoform_source ?? config.defaultIsoform;
   const query = { isoformOverrideSource: isoform, fields: 'annotation_summary' };
   const target = annotationPath(input);
@@ -136,11 +156,11 @@ export async function annotateVariant(
   const selected = record(summary['transcriptConsequenceSummary']);
   const transcriptId = text(selected['transcriptId']);
   const gene = text(selected['hugoGeneSymbol']);
-  const proteinChange = text(selected['hgvspShort']);
+  const proteinChange = proteinChangeOf(selected);
   const prediction = (score: unknown, label: unknown): Prediction => ({ score: num(score), prediction: text(label) });
   const alphaMissense = record(selected['alphaMissense']);
   const warnings: string[] = [];
-  if (transcriptId === null) warnings.push(`No transcript of the ${isoform} isoform source overlaps this variant, so no transcript-level fields are given.`);
+  if (transcriptId === null) warnings.push('Upstream reports no transcript for this variant (e.g. an intergenic variant), so no transcript-level fields are given.');
 
   return {
     status: 'annotated',
@@ -160,7 +180,8 @@ export async function annotateVariant(
       hgvsc: text(selected['hgvsc']),
       hgvsp: text(selected['hgvsp']),
       protein_change: proteinChange,
-      consequence: text(selected['consequenceTerms']),
+      // With no transcript, the variant-level consequence (e.g. intergenic_variant).
+      consequence: text(selected['consequenceTerms']) ?? (transcriptId === null ? text(body['most_severe_consequence']) : null),
       variant_classification: text(selected['variantClassification']),
       exon: text(selected['exon']),
     },
@@ -174,12 +195,12 @@ export async function annotateVariant(
     warnings,
     provenance: {
       build,
-      build_defaulted: args.genome_build === undefined,
+      build_defaulted: defaulted,
       upstream_host: new URL(config.baseUrls[build] ?? 'http://unavailable').host,
       genome_nexus_version: version,
       transcript_id: transcriptId,
       isoform_source: isoform,
-      data_notes: build === 'GRCh38' ? [GRCH38_NOTE] : [],
+      data_notes: build === 'GRCh38' ? [GRCH38_NOTE, ALPHAMISSENSE_NOTE] : [],
     },
   };
 }
@@ -191,8 +212,18 @@ function transcriptRows(value: unknown, selectedId: string | null): TranscriptRo
     const r = record(row);
     const id = text(r['transcriptId']);
     if (id === null) return [];
-    return [{ transcript_id: id, protein_change: text(r['hgvspShort']), consequence: text(r['consequenceTerms']), selected: id === selectedId }];
+    return [{ transcript_id: id, protein_change: proteinChangeOf(r), consequence: text(r['consequenceTerms']), selected: id === selectedId }];
   });
+}
+
+/**
+ * The short protein change, or null. Upstream fills `hgvspShort` with a placeholder such as
+ * `p.*126*` for intronic and other non-coding variants, with `hgvsp` null; only a splice-site
+ * change (`p.X126_splice`) is real without `hgvsp`.
+ */
+function proteinChangeOf(summary: Record<string, unknown>): string | null {
+  const short = text(summary['hgvspShort']);
+  return text(summary['hgvsp']) !== null || summary['variantClassification'] === 'Splice_Site' ? short : null;
 }
 
 /** A9: a link only, labelled as external, with no OncoKB data. */
