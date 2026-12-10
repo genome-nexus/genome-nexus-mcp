@@ -1,6 +1,6 @@
 # genome-nexus-mcp — Development Process
 
-Status: **proposal under review (gate G0), revision 6.** Comment inline on the PR; merging it means the process is approved. Nothing described here exists yet: the scaffolding (`CLAUDE.md`, skills, reviewer agent, hooks, PR template, CI) follows in a separate PR once this is agreed. Recommendations marked *[judgment]* are the author's rather than taken from a source. Tracking issue: #1.
+Status: **proposal under review (gate G0), revision 7.** Comment inline on the PR; merging it means the process is approved. Nothing described here exists yet: the scaffolding (`CLAUDE.md`, skills, reviewer agent, hooks, PR template, CI) follows in a separate PR once this is agreed. Recommendations marked *[judgment]* are the author's rather than taken from a source. Tracking issue: #1.
 
 **Maintainers** are the Genome Nexus maintainers. Their GitHub logins are listed in `.claude/trusted-reviewers` (§6).
 
@@ -76,7 +76,7 @@ The ruleset stops direct pushes but not merges: the agent acts as a maintainer's
 - **Where hooks load:** repo hooks load only in a cloud session with **one** repository that is not a thread inside a Claude project. Development sessions therefore attach only this repo. If the sentinel is missing at session start, hooks are off: the agent follows the `CLAUDE.md` rules, runs the checks by hand, and says so in the PR.
 
 **CI on every PR**
-- Everything in `npm run check` (typecheck, lint, unit tests on recorded fixtures) plus the build. Evals run in the agent's session, not CI, until the credentials decision (§10).
+- Everything in `npm run check` (typecheck, lint, unit tests on recorded fixtures) plus the build. Evals run in the agent's session, not CI (§10).
 - **Workflow security:** triggers use `pull_request`, never `pull_request_target`; default `permissions: contents: read`, widened per job only where needed (the weekly check needs `issues: write`).
 - **No silent skips:** lint forbids `.skip` and `.only` in tests, and CI fails if the test runner reports any skipped test.
 - MCP Inspector CLI: `tools/list --strict` (schema portability) and a `tools/call` smoke test against fixtures.
@@ -141,7 +141,7 @@ Evals for `retro` itself are deferred; notes are in #1.
 - **Comparison:** each report runs the PR head's question set against the server built from `main` and from the PR head, with the same model in the same session. It records the model and hashes of the question set and of the tool descriptions and server instructions. New questions and questions with changed expected answers are reported separately.
 - **Small model:** when a PR changes tool descriptions or server instructions, one run uses a small model, because unclear descriptions hurt weak models most.
 - **v1 tiers:** every PR gets fixture-based tests in CI and the eval comparison from the agent's session. Multiple trials, a holdout set and "graduating" saturated tasks are deferred. A holdout can't be hidden in a public repo the agent reads.
-- **Credentials:** running evals in CI needs an Anthropic API key or Claude OAuth token stored as a repo secret (§10).
+- **Credentials:** none in the repo for now; evals run in the agent's session (§10). Running them in CI later needs an Anthropic API key or Claude OAuth token as a repo secret, and a spend ceiling.
 
 ## 9. Learning loop
 
@@ -160,10 +160,10 @@ Evals for `retro` itself are deferred; notes are in #1.
 **Made**
 - **Trusted reviewers:** all maintainers (§6).
 - **Ruleset on `main`:** later; set before the scaffolding PR merges (§5).
+- **Spec location:** Markdown in the repo (`docs/spec.md`), discussed as PR line comments.
+- **Eval credentials:** no repo secret for now; evals run in the agent's session and the report is attached to each PR. Revisit if in-session runs prove unreliable or before the first release (G4); a secret would also enable the `@claude` GitHub Action.
 
-**Open, in order**
-1. **Spec location** (before G1): repo Markdown in a PR (recommended) or a shared document. *[judgment]* PR line comments are the discussion, and the spec is versioned with the code and read by every session; a shared document is friendlier for non-developers but sits outside the repo.
-2. **Eval credentials and budget** (before G2): whether to add an Anthropic API key or Claude OAuth token as a repo secret (which enables CI evals and, optionally, the `@claude` GitHub Action), and a monthly spend ceiling.
+No open process decisions remain.
 
 Product questions, such as the npm package name and whether and where to run a hosted instance, are open questions for the spec (G1), not for this process.
 
