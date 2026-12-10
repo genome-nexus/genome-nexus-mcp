@@ -1,7 +1,7 @@
 // annotate_variant on genomic HGVS and chromosome/start/end/ref/alt input (docs/plan.md T2.3):
 // one upstream annotation through /annotation (U1), mapped to the fields of spec A1, with
-// provenance (E1), the reference-mismatch diagnosis (B6) and upstream errors mapped to E4 codes (E7).
-// Enrichments (A2–A4, E2) and the protein-numbering warning (A8) come in later PRs.
+// provenance (E1), the reference-mismatch diagnosis (B6), upstream errors mapped to E4 codes (E7) and
+// the protein-numbering warning (A8). Enrichments (A2–A4, E2) come in a later PR.
 import { path, type Deadline, type GenomeNexusClient, type UpstreamPath } from './client.js';
 import type { Build, Config, IsoformSource } from './config.js';
 import { GnError } from './errors.js';
@@ -168,6 +168,10 @@ async function annotate(
   const alphaMissense = record(selected['alphaMissense']);
   const warnings: string[] = [];
   if (transcriptId === null) warnings.push('Upstream reports no transcript for this variant (e.g. an intergenic variant), so no transcript-level fields are given.');
+  if (proteinChange !== null) {
+    const numbering = await numberingWarning(client, build, target, isoform, { transcriptId, proteinChange }, deadline);
+    if (numbering !== null) warnings.push(numbering);
+  }
 
   return {
     status: 'annotated',
@@ -213,6 +217,39 @@ async function annotate(
       data_notes: build === 'GRCh38' ? [GRCH38_NOTE, ALPHAMISSENSE_NOTE] : [],
     },
   };
+}
+
+/**
+ * A8: compare the selected transcript's protein change with the reference transcript's, which is the
+ * one upstream selects by default (`uniprot`), or the `mskcc` one when `uniprot` is selected. A failed
+ * or late reference request gives a warning and never fails the call (A8 takes precedence over E5b).
+ */
+async function numberingWarning(
+  client: GenomeNexusClient,
+  build: Build,
+  target: UpstreamPath,
+  isoform: IsoformSource,
+  selected: { readonly transcriptId: string | null; readonly proteinChange: string },
+  deadline: Deadline,
+): Promise<string | null> {
+  const reference: IsoformSource = isoform === 'uniprot' ? 'mskcc' : 'uniprot';
+  const named = reference === 'uniprot' ? "the uniprot transcript (upstream's default)" : 'the mskcc transcript';
+  let body: Record<string, unknown>;
+  try {
+    body = record(await client.request(build, { path: target, query: { isoformOverrideSource: reference, fields: 'annotation_summary' } }, deadline));
+  } catch (e) {
+    const why = e instanceof GnError && e.code === 'UPSTREAM_TIMEOUT' ? "that request didn't finish in time" : 'that request failed';
+    return `Protein numbering wasn't checked against ${named}: ${why}.`;
+  }
+  if (body['successfully_annotated'] !== true) return `Protein numbering wasn't checked against ${named}: that request failed.`;
+  const other = record(record(body['annotation_summary'])['transcriptConsequenceSummary']);
+  const otherChange = proteinChangeOf(other);
+  if (otherChange === null || otherChange === selected.proteinChange) return null;
+  const otherId = text(other['transcriptId']) ?? 'its transcript';
+  return (
+    `Protein numbering differs between isoforms: ${selected.proteinChange} on ${selected.transcriptId ?? 'the selected transcript'} (${isoform}) ` +
+    `is ${otherChange} on ${otherId} (${reference}). Use the protein change that matches the transcript your source uses.`
+  );
 }
 
 /** A7: one row per transcript, marking the selected one. */
