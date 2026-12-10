@@ -327,15 +327,42 @@ describe('annotateVariant input and errors', () => {
     expect(a.warnings).toEqual(["Protein numbering wasn't checked against the uniprot transcript (upstream's default): that request didn't finish in time."]);
   });
 
-  it('gives no numbering warning when the reference transcript is in another gene (A8)', async () => {
+  it('warns, naming the other gene, when the reference transcript is in another gene (A8)', async () => {
     const { fetch } = fake((url) => {
       const source = new URL(url).searchParams.get('isoformOverrideSource');
       const gene = source === 'mskcc' ? 'A' : 'B';
       return { successfully_annotated: true, annotation_summary: { transcriptConsequenceSummary: { transcriptId: `ENST-${gene}`, hugoGeneSymbol: gene, hgvspShort: `p.V${source === 'mskcc' ? 1 : 2}E`, hgvsp: 'p.X' } } };
     });
     const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37' }, {}, fetch);
-    expect(a.warnings).toEqual([]);
+    expect(a.warnings).toEqual([
+      'Protein change differs between isoforms: p.V1E on ENST-A (mskcc) is p.V2E on ENST-B, in gene B (uniprot). The two isoform sources pick transcripts in different genes; use the gene and protein change that match your source.',
+    ]);
   });
+
+  it('calls a change that is not only renumbered a different protein change (A8)', async () => {
+    const { fetch } = fake(byIsoform({ mskcc: 'p.R273H', uniprot: 'p.X126_splice' }));
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37' }, {}, fetch);
+    expect(a.warnings).toEqual([
+      'Protein change differs between isoforms: p.R273H on ENST-mskcc (mskcc) is p.X126_splice on ENST-uniprot (uniprot). Use the protein change that matches the transcript your source uses.',
+    ]);
+  });
+
+  it('does not let a slow /version hold up the reference request (A8, E5b)', async () => {
+    const selected = byIsoform({ mskcc: 'p.V600E', uniprot: 'p.V640E' });
+    const sources: string[] = [];
+    const fetch: FetchLike = (url, init) => {
+      const u = new URL(url);
+      if (u.pathname === '/version') {
+        return new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true }));
+      }
+      sources.push(u.searchParams.get('isoformOverrideSource') ?? '');
+      return Promise.resolve(new Response(JSON.stringify(selected(url)), { status: 200 }));
+    };
+    const pending = annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37' }, {}, fetch);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(sources).toEqual(['mskcc', 'uniprot']);
+    expect((await pending).warnings.join(' ')).toContain('Protein numbering differs');
+  }, 15_000);
 
   it('returns the annotation, unchecked, when the deadline passes during the reference request (A8, E5b)', async () => {
     const selected = byIsoform({ mskcc: 'p.V600E' });

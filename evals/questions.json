@@ -202,7 +202,7 @@
     "question": "On GRCh38, 7:g.140753336A>T is p.V600E on the MSK transcript. Which Ensembl transcript, the one the uniprot isoform source selects, numbers the same change differently? Answer with its transcript ID without a version.",
     "answer": "ENST00000288602",
     "tier": "weekly",
-    "criteria": ["A8", "B5"],
+    "criteria": ["B5"],
     "findings": ["F6"],
     "verified": "GRCh38 /annotation/7:g.140753336A>T?isoformOverrideSource=uniprot (recorded fixture, 2026-12-10): p.V640E on ENST00000288602.11; with mskcc, p.V600E on ENST00000646891"
   }
