@@ -22,7 +22,15 @@ The eval agent ends its reply with a line `ANSWER: <answer>`. A question passes 
 
 ## Running
 
-The harness and the `eval-run` skill come in M2 (`docs/plan.md`). The harness runs headless Claude Code (`claude -p`) with only this server configured, from an empty directory with project settings off, so the eval agent doesn't see this repo's instructions.
+`evals/harness.ts` runs each question through headless Claude Code (`claude -p`) with only this server configured. Each run starts from a fresh empty directory, with project settings and every built-in tool off. The eval agent then sees none of this repo's instructions and can reach Genome Nexus only through the server. A run in which the server didn't connect, or in which the agent had any other tool, counts as failed. Node 22.18 or later runs the harness directly:
+
+```bash
+npm run build
+node evals/harness.ts run --server dist/index.js --model opus --label head --ids q01,q10,q21 --out head.json
+node evals/harness.ts compare main.json head.json
+```
+
+`run` also takes `--tier`, `--milestone` and `--concurrency` (default 2), and writes a JSON report. It passes the server the proxy settings and any `GENOME_NEXUS_*` variables from its own environment; behind an HTTPS proxy, set `NODE_USE_ENV_PROXY=1`. `compare` prints the Markdown report for a PR, with both builds, the model, and hashes of the questions and of what the agent was shown. It lists new questions and changed expected answers separately. "Tool errors" counts every `isError` result, including errors a question means to provoke, such as q10's `REF_MISMATCH`. The `eval-run` skill (#34) builds `main` and the PR head and runs both.
 
 - **Every PR:** the `pr` tier answerable at that milestone, against the server built from `main` and from the PR head, with Opus. When a PR changes tool descriptions, server instructions or the skill, Haiku runs too.
 - **Weekly:** both tiers through the same harness, from a scheduled agent session (set up in T4.5). A failing `weekly` question means upstream drift or a bug: open an issue, and change the expected answer only with a new `verified` note. The separate weekly live check (`docs/process.md` §5) calls the tools with no model involved.
