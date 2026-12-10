@@ -1,0 +1,199 @@
+// HTTP client for the Genome Nexus REST API: one base URL per build (B1, B9), one retry on
+// timeouts and transient failures (E5), no retry on other statuses (E5a), a deadline per tool
+// call (E5b), JSON only (E6), never /annotation/summary (U1), a one-hour /version cache (U2),
+// and URLs built only from URL-encoded values (X1). It logs nothing (X5).
+import type { Build, Config } from './config.js';
+import { GnError } from './errors.js';
+import { sanitizeUpstreamText } from './text.js';
+
+export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
+
+/** An upstream path built by `path`, so every interpolated value is URL-encoded (X1). */
+export interface UpstreamPath {
+  readonly value: string;
+}
+
+/** Tagged template for upstream paths: `path\`/annotation/${variant}\`` encodes `variant`. */
+export function path(strings: TemplateStringsArray, ...values: readonly (string | number)[]): UpstreamPath {
+  let value = strings[0] ?? '';
+  values.forEach((v, i) => {
+    value += encodeURIComponent(String(v)) + (strings[i + 1] ?? '');
+  });
+  if (/^\/annotation\/summary(?:[/?]|$)/.test(value)) {
+    // U1: the summary endpoint answers bad input with HTTP 200 and HTML (F3) and fails whole batches (F5).
+    throw new Error('Never call /annotation/summary (spec U1); use /annotation.');
+  }
+  return { value };
+}
+
+export interface UpstreamRequest {
+  readonly method?: 'GET' | 'POST';
+  readonly path: UpstreamPath;
+  readonly query?: Readonly<Record<string, string>>;
+  /** JSON request body, for POST. */
+  readonly body?: unknown;
+  /** Return `null` for an empty 2xx body instead of failing with `UPSTREAM_NON_JSON` (F23). */
+  readonly allowEmpty?: boolean;
+}
+
+export interface ClientOptions {
+  readonly fetch?: FetchLike;
+  readonly now?: () => number;
+  /** Pause before the retry, in milliseconds. */
+  readonly retryDelayMs?: number;
+}
+
+const VERSION_TTL_MS = 3_600_000;
+const RETRY_STATUSES = new Set([502, 503, 504]);
+
+type Failure = { kind: 'timeout' } | { kind: 'network' } | { kind: 'status'; status: number; text: string };
+
+/** A deadline for one tool call, counting every upstream request it makes (E5b). */
+export function callDeadline(timeoutMs: number): AbortSignal {
+  return AbortSignal.timeout(timeoutMs);
+}
+
+export class GenomeNexusClient {
+  private readonly fetch: FetchLike;
+  private readonly now: () => number;
+  private readonly retryDelayMs: number;
+  private readonly versionCache = new Map<Build, { at: number; value: unknown }>();
+
+  constructor(
+    private readonly config: Config,
+    options: ClientOptions = {},
+  ) {
+    this.fetch = options.fetch ?? ((url, init) => fetch(url, init));
+    this.now = options.now ?? Date.now;
+    this.retryDelayMs = options.retryDelayMs ?? 250;
+  }
+
+  /** `GET /version` for a build, cached for at most one hour (U2). */
+  async version(build: Build, call: AbortSignal): Promise<unknown> {
+    const cached = this.versionCache.get(build);
+    if (cached && this.now() - cached.at < VERSION_TTL_MS) return cached.value;
+    const value = await this.request(build, { path: path`/version` }, call);
+    this.versionCache.set(build, { at: this.now(), value });
+    return value;
+  }
+
+  /** Sends one request to the build's own base URL and returns the parsed JSON body. */
+  async request(build: Build, req: UpstreamRequest, call: AbortSignal): Promise<unknown> {
+    const base = this.config.baseUrls[build];
+    if (base === null) {
+      const other = build === 'GRCh37' ? 'GRCh38' : 'GRCh37';
+      throw new GnError(
+        'BUILD_UNAVAILABLE',
+        `${build} is turned off on this server. Only ${other} is available; use it only if the variant is on ${other}.`,
+      );
+    }
+    const query = req.query && Object.keys(req.query).length > 0 ? `?${new URLSearchParams(req.query)}` : '';
+    const url = `${base}${req.path.value}${query}`;
+    const init: RequestInit = {
+      method: req.method ?? 'GET',
+      headers:
+        req.body === undefined
+          ? { accept: 'application/json' }
+          : { accept: 'application/json', 'content-type': 'application/json' },
+      ...(req.body === undefined ? {} : { body: JSON.stringify(req.body) }),
+    };
+
+    let failure: Failure = { kind: 'network' };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt > 0) await this.pause(call);
+      if (call.aborted) throw callTimedOut(this.config);
+      const result = await this.attempt(url, init, call);
+      if (call.aborted) throw callTimedOut(this.config);
+      if ('ok' in result) return parseBody(build, result.text, req.allowEmpty === true);
+      if (result.kind === 'status' && !RETRY_STATUSES.has(result.status)) throw statusError(build, result);
+      failure = result;
+    }
+    if (failure.kind === 'timeout') {
+      throw new GnError(
+        'UPSTREAM_TIMEOUT',
+        `Genome Nexus (${build}) did not answer within ${this.config.timeoutMs / 1000} s, twice. Try again later.`,
+      );
+    }
+    throw failure.kind === 'status'
+      ? statusError(build, failure)
+      : new GnError('UPSTREAM_ERROR', `Genome Nexus (${build}) could not be reached, twice. Try again later.`);
+  }
+
+  private async attempt(url: string, init: RequestInit, call: AbortSignal): Promise<{ ok: true; text: string } | Failure> {
+    const signal = AbortSignal.any([call, AbortSignal.timeout(this.config.timeoutMs)]);
+    try {
+      const res = await this.fetch(url, { ...init, signal });
+      const text = await res.text();
+      if (res.ok) return { ok: true, text };
+      if (res.status === 429) {
+        const retry = retryAfterSeconds(res.headers.get('retry-after'), this.now());
+        throw new GnError('RATE_LIMITED', rateLimitedMessage(retry), retry === undefined ? { status: 429 } : { status: 429, retryAfterSeconds: retry });
+      }
+      return { kind: 'status', status: res.status, text };
+    } catch (err) {
+      if (err instanceof GnError) throw err;
+      return signal.aborted ? { kind: 'timeout' } : { kind: 'network' };
+    }
+  }
+
+  private pause(call: AbortSignal): Promise<void> {
+    if (this.retryDelayMs <= 0) return Promise.resolve();
+    return new Promise((resolve) => {
+      const done = (): void => {
+        clearTimeout(timer);
+        call.removeEventListener('abort', done);
+        resolve();
+      };
+      const timer = setTimeout(done, this.retryDelayMs);
+      call.addEventListener('abort', done, { once: true });
+    });
+  }
+}
+
+function callTimedOut(config: Config): GnError {
+  return new GnError(
+    'UPSTREAM_TIMEOUT',
+    `The call took longer than ${config.callTimeoutMs / 1000} s across its upstream requests. Try again later, or with less work per call.`,
+  );
+}
+
+function statusError(build: Build, failure: { status: number; text: string }): GnError {
+  const upstreamText = sanitizeUpstreamText(failure.text);
+  return new GnError(
+    'UPSTREAM_ERROR',
+    `Genome Nexus (${build}) failed with HTTP ${failure.status}. Check the input; if it looks right, try again later.`,
+    upstreamText ? { status: failure.status, upstreamText } : { status: failure.status },
+  );
+}
+
+function rateLimitedMessage(retry: number | undefined): string {
+  return retry === undefined
+    ? 'Genome Nexus is rate-limiting requests. Wait before trying again.'
+    : `Genome Nexus is rate-limiting requests. Try again in ${retry} s.`;
+}
+
+/** Seconds from a `Retry-After` header (delta-seconds or HTTP date), or `undefined`. */
+export function retryAfterSeconds(header: string | null, now: number): number | undefined {
+  if (header === null) return undefined;
+  const value = header.trim();
+  if (/^\d+$/.test(value)) return Number(value);
+  const date = Date.parse(value);
+  return Number.isNaN(date) ? undefined : Math.max(0, Math.ceil((date - now) / 1000));
+}
+
+function parseBody(build: Build, text: string, allowEmpty: boolean): unknown {
+  if (text.trim() === '') {
+    if (allowEmpty) return null;
+  } else {
+    try {
+      return JSON.parse(text) as unknown;
+    } catch {
+      // fall through: not JSON
+    }
+  }
+  // E6: upstream answers some bad input with HTTP 200 and HTML (F3, F23).
+  throw new GnError(
+    'UPSTREAM_NON_JSON',
+    `Genome Nexus (${build}) answered with something other than JSON, which usually means it did not recognize the input. Check the input and the build.`,
+  );
+}
