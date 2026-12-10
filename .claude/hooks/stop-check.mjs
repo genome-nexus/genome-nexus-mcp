@@ -5,7 +5,7 @@
 // twice in a row and a failure that remains is still reported.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -13,11 +13,21 @@ const PASS_FILE = '.claude/.stop-check-pass';
 const MAX_REASON = 4000;
 
 /**
- * Every file but Markdown: `npm run check` lints any JS or TS file in the repo (`eslint .`) and reads
- * the package and tool config, so a narrower list misses changes that break it. Checking too often
- * costs a few seconds; missing a change lets a failure through.
+ * Every file but Markdown and the check's own outputs: `npm run check` lints JS and TS outside the
+ * paths `eslint.config.js` ignores and reads the package and tool config, so a narrower list misses
+ * changes that break it. Checking too often costs a few seconds; missing a change lets a failure
+ * through.
  */
-export const CHECKED_PATHS = ['.', ':(exclude,glob)**/*.md'];
+export const CHECKED_PATHS = ['.', ':(exclude,glob)**/*.md', `:(exclude)${PASS_FILE}`, ':(exclude,glob)coverage/**'];
+
+/** What to hash for one listed path: a file's bytes, a link's target, or a marker for anything else. */
+function contents(path) {
+  if (!existsSync(path)) return '<deleted>';
+  const stat = lstatSync(path);
+  if (stat.isFile()) return readFileSync(path);
+  // A nested repository or worktree is listed as a directory (`vendor/`); its files are its own.
+  return stat.isSymbolicLink() ? `<link>${readlinkSync(path)}` : '<other>';
+}
 
 /** Hash of the paths and contents of the tracked and untracked (not ignored) files in CHECKED_PATHS. */
 export function fingerprint(root) {
@@ -28,8 +38,7 @@ export function fingerprint(root) {
   const hash = createHash('sha256');
   for (const file of out.split('\0').filter(Boolean).sort()) {
     hash.update(`${file}\0`);
-    const path = join(root, file);
-    hash.update(existsSync(path) ? readFileSync(path) : '<deleted>');
+    hash.update(contents(join(root, file)));
     hash.update('\0');
   }
   return hash.digest('hex');
@@ -37,7 +46,7 @@ export function fingerprint(root) {
 
 /**
  * 'allow' to let Claude stop; 'block' to run the check and block on failure; 'warn' to run it and
- * only warn (loop guard). With no pass recorded yet (a session's first stop) it runs: matching
+ * only warn (loop guard). With no pass recorded (e.g. in a fresh clone) it runs: matching
  * HEAD proves nothing, since the agent may have committed during the turn.
  */
 export function decide({ stopHookActive, current, lastPass }) {

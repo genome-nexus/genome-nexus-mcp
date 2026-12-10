@@ -20,7 +20,7 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run build
-      - name: Hook tests (fail on any failed, skipped or todo test)
+      - name: Hook tests (fail on any failed, skipped or todo test, or a file with no tests)
         shell: bash
         run: |
           set -euo pipefail
@@ -29,3 +29,5 @@ jobs:
           grep -qx '# fail 0' hook-tests.txt
           grep -qx '# skipped 0' hook-tests.txt
           grep -qx '# todo 0' hook-tests.txt
+          # A test file that defines no tests is reported as one passing test named after the file.
+          if grep -qE '^ok [0-9]+ - .*\.test\.mjs$' hook-tests.txt; then echo 'A hook test file defines no tests.'; exit 1; fi

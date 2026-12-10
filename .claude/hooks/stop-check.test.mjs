@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -19,7 +19,7 @@ test('decide: blocks on a change since the last pass', () => {
   assert.equal(decide({ stopHookActive: false, current: 'a', lastPass: 'b' }), 'block');
 });
 
-test('decide: the first stop in a session runs the check, even if src/ matches HEAD', () => {
+test('decide: with no pass recorded it runs the check, even if src/ matches HEAD', () => {
   assert.equal(decide({ stopHookActive: false, current: 'a', lastPass: '' }), 'block');
 });
 
@@ -78,6 +78,26 @@ test('fingerprint: changes with the checked files, not with other files', () => 
   writeFileSync(join(root, 'docs.md'), 'not checked');
   writeFileSync(join(root, 'docs/plan.md'), 'not checked');
   assert.equal(fingerprint(root), last);
+});
+
+test('fingerprint: works with a nested repository, and ignores the check\'s own outputs', () => {
+  const root = mkdtempSync(join(tmpdir(), 'stop-check-'));
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: root });
+    writeFileSync(join(root, 'a.ts'), 'one');
+    // No .gitignore here: the hook must not depend on it for its own files.
+    const first = fingerprint(root);
+    mkdirSync(join(root, '.claude'));
+    writeFileSync(join(root, '.claude/.stop-check-pass'), 'pass');
+    mkdirSync(join(root, 'coverage'));
+    writeFileSync(join(root, 'coverage/vitest.json'), '{}');
+    assert.equal(fingerprint(root), first);
+    // git lists a nested repository as `vendor/`, a directory; reading it as a file threw (EISDIR).
+    execFileSync('git', ['init', '-q', join(root, 'vendor')]);
+    assert.notEqual(fingerprint(root), first);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('tail: keeps the end of long output', () => {
