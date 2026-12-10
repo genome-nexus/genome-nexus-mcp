@@ -215,8 +215,9 @@ function checkGitPush(args, ctx, gitDir) {
   return tagPush ? ask('a tag needs a maintainer\'s request for it in the session (AGENTS.md: Never)') : null;
 }
 
-// Config keys an agent must not set: identity, aliases (which can hide a push), push targets.
-const PROTECTED_CONFIG = /^(user\.|alias\.|core\.(hookspath|sshcommand)$|push\.default$|remote\.[^.]+\.(push|mirror|url|pushurl)$|url\.)/i;
+// Config keys an agent must not set: identity, aliases (which can hide a push), push targets (including the
+// ones a bare `git push` reads, which may hold a URL), and keys that run commands.
+const PROTECTED_CONFIG = /^(user\.|alias\.|core\.(hookspath|sshcommand|fsmonitor)$|push\.default$|remote\.pushdefault$|remote\.[^.]+\.(push|mirror|url|pushurl)$|branch\..+\.(remote|pushremote)$|url\.)/i;
 
 function checkGit(args, ctx, env = []) {
   if (env.some((a) => /^GIT_CONFIG/.test(a))) return deny('set git config through files reviewed in a PR, not GIT_CONFIG_* variables');
@@ -458,7 +459,9 @@ export function decide(command, ctx, depth = 0) {
 // GitHub MCP tools (matcher in .claude/settings.json) bypass the Bash checks, so they get the same
 // allowlist: reads pass; writes pass only where the Bash guard would allow the equivalent gh api call.
 const MCP_READ = /^(get|list|search)_/;
-const MCP_PASS = new Set(['create_issue', 'add_issue_comment', 'create_pull_request', 'update_pull_request_branch']);
+const MCP_PASS = new Set(['create_issue', 'add_issue_comment', 'create_pull_request']);
+// Parses owner/repo from a GitHub remote URL (https or ssh), lowercased; '' if it isn't one.
+export const repoFromUrl = (url) => (String(url).trim().match(/github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?\/?$/i)?.[1] ?? '').toLowerCase();
 export function decideMcp(toolName, input, ctx) {
   const m = String(toolName).match(/^mcp__[^]*?github[^]*?__(.+)$/i);
   if (!m) return null;
@@ -467,6 +470,10 @@ export function decideMcp(toolName, input, ctx) {
   if (MCP_READ.test(tool)) return null;
   if (tool === 'merge_pull_request') return ask('merging needs a maintainer\'s request for this PR in the session (AGENTS.md: Never)');
   if (['create_or_update_file', 'push_files', 'create_branch'].includes(tool)) {
+    const target = `${input?.owner}/${input?.repo}`.toLowerCase();
+    let origin = '';
+    try { origin = ctx.originRepo(); } catch { /* falls through to deny */ }
+    if (!origin || target !== origin) return deny(`write only to the ${PUSH_REMOTE} repository${origin ? ` (${origin})` : ''}, not "${target}"`);
     const branch = String(input?.branch ?? '');
     if (PROTECTED_BRANCH.test(branch)) return deny(`pushing to ${branch} is not allowed; open a PR`);
     return OWN_BRANCH.test(branch) ? null : deny(`write only to your own claude/* branches, not "${branch}"`);
@@ -474,7 +481,8 @@ export function decideMcp(toolName, input, ctx) {
   if (tool === 'create_issue' && mentionsReady(labels)) return deny('only a maintainer adds the ready label');
   if (MCP_PASS.has(tool)) return null;
   if (tool === 'update_issue') {
-    if (mentionsReady(labels)) return deny('only a maintainer adds or removes the ready label');
+    // labels replaces the whole set, so it could remove ready; the Bash guard denies labels on PATCH too.
+    if (input?.labels !== undefined) return deny('set labels with the labels endpoint; only a maintainer adds or removes ready');
     try {
       const post = ctx.fetchPost(`repos/${input.owner}/${input.repo}/issues/${Number(input.issue_number)}`);
       const me = ctx.ownLogin();
@@ -495,6 +503,7 @@ function defaultContext(cwd) {
     },
     fetchPost: (endpoint) => JSON.parse(execFileSync('gh', ['api', endpoint, '--jq', '{body: (.body // ""), login: .user.login}'],
       { encoding: 'utf8', timeout: 15000 })),
+    originRepo: () => repoFromUrl(execFileSync('git', ['-C', cwd, 'remote', 'get-url', PUSH_REMOTE], { encoding: 'utf8', timeout: 15000 })),
     ownLogin: () => execFileSync('gh', ['api', 'user', '--jq', '.login'], { encoding: 'utf8', timeout: 15000 }).trim(),
   };
 }
