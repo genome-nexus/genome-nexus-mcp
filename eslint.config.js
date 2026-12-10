@@ -16,6 +16,12 @@ export default tseslint.config(
     rules: {
       // docs/process.md §5: hand-written source files stay small; an exception is an inline disable with a reason.
       'max-lines': ['error', { max: 400, skipBlankLines: true, skipComments: true }],
+      // Spec C2: over stdio, stdout carries only protocol messages; log to stderr.
+      'no-console': ['error', { allow: ['error', 'warn'] }],
+      'no-restricted-properties': [
+        'error',
+        { object: 'process', property: 'stdout', message: 'stdout is for MCP protocol messages only (spec C2).' },
+      ],
     },
   },
   {
