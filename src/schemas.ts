@@ -34,7 +34,7 @@ export const annotateVariantInput = z.strictObject(
       })
       .optional()
       .describe(
-        'Extra data to add, none by default. "clinvar": what does ClinVar say, is it pathogenic? (clinical significance, conflicting classifications, variation ID and a link to its ClinVar page). "hotspots": is it a cancer hotspot? (hotspot residue, type and tumour count).',
+        'Extra data to add, none by default. "clinvar": what does ClinVar record for it? (clinical significance, conflicting classifications, variation ID and a link to its ClinVar page). "hotspots": is it a cancer hotspot? (hotspot residue, type and tumour count).',
       ),
   },
   {
@@ -60,6 +60,7 @@ function withoutDialect(schema: Record<string, unknown>): Record<string, unknown
 }
 
 const nullableString = z.string().nullable();
+const unavailable = z.object({ status: z.literal('unavailable').describe('Upstream sent no data for this enrichment; this does not mean no record.') });
 const prediction = z.object({ score: z.number().nullable(), prediction: nullableString });
 
 export const annotateVariantOutput = z.object({
@@ -115,6 +116,7 @@ export const annotateVariantOutput = z.object({
             note: z.string(),
           }),
           z.object({ status: z.literal('none_found').describe('ClinVar has no record of this variant.') }),
+          unavailable,
         ])
         .optional(),
       hotspots: z
@@ -123,14 +125,16 @@ export const annotateVariantOutput = z.object({
             status: z.literal('found'),
             hits: z.array(
               z.object({
-                transcript_id: nullableString.describe('The transcript whose numbering the residue uses.'),
+                transcript_id: nullableString.describe('The transcript the hit is keyed to; its residue numbering can differ from the selected transcript\'s.'),
                 residue: nullableString,
-                type: nullableString,
+                type: nullableString.describe('e.g. "single residue", "in-frame indel", or "3d" for a 3D Hotspots cluster.'),
                 tumor_count: z.number().nullable(),
+                version: nullableString.describe('Version of the hotspot data the hit comes from.'),
               }),
             ),
           }),
           z.object({ status: z.literal('none_found') }),
+          unavailable,
         ])
         .optional(),
     })

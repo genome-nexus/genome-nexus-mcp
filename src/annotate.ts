@@ -172,7 +172,7 @@ async function annotate(
   const alphaMissense = record(selected['alphaMissense']);
   const warnings: string[] = [];
   if (transcriptId === null) warnings.push('Upstream reports no transcript for this variant (e.g. an intergenic variant), so no transcript-level fields are given.');
-  const enriched = includes.length > 0 ? enrichments(body, build, includes, warnings) : null;
+  const enriched = includes.length > 0 ? enrichments(body, build, includes, transcriptId, warnings) : null;
   const numberingNote = await numbering;
   if (numberingNote !== null) warnings.push(numberingNote);
 
@@ -219,7 +219,16 @@ async function annotate(
       transcript_id: transcriptId,
       isoform_source: isoform,
       data_notes: build === 'GRCh38' ? [GRCH38_NOTE, ALPHAMISSENSE_NOTE] : [],
-      data_sources: dataSources(build, includes, versionBody),
+      data_sources: dataSources(
+        {
+          sift: selected['siftScore'] !== undefined || selected['siftPrediction'] !== undefined,
+          polyphen: selected['polyphenScore'] !== undefined || selected['polyphenPrediction'] !== undefined,
+          alphamissense: num(alphaMissense['score']) !== null || text(alphaMissense['pathogenicity']) !== null,
+        },
+        enriched,
+        includes,
+        versionBody,
+      ),
     },
   };
 }
