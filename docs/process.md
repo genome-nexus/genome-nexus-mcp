@@ -30,7 +30,7 @@ All of these live in the repo and change only through PRs.
 | `.claude/trusted-reviewers` | Maintainers' GitHub logins (§6). A file, because the collaborator API is not readable from cloud sessions. |
 | `.github/workflows/` | CI on every PR and the weekly live check (§5). |
 | `.github/pull_request_template.md` | Linked issue; criteria covered; commands run with output; eval report (§8); evidence for any claimed improvement; snapshot changes; reviewer findings; changed expected answers; instruction changes; lessons (§7). |
-| `docs/learnings/` | One entry per retro: the lessons kept, each linked to the PR or comment that motivated it, and the signals table (§9). |
+| `docs/learnings/` | One entry per milestone retro: the lessons kept, each linked to the PR or comment that motivated it, and the signals table (§9). |
 
 ## 3. Issues and pull requests
 
@@ -114,8 +114,8 @@ This section covers the development workflow. How the server itself handles untr
 
 **`eval-run`** — runs the eval comparison and writes the report for the PR (§8).
 
-**`retro`** — the "compound" step, run once per milestone over that milestone's PRs. Checklist:
-1. **Collect:** the PRs' "Lessons" sections, maintainers' comments, CI failures.
+**`retro`** — the "compound" step. It runs at the three retro points in `AGENTS.md`: a quick retro when a PR merges (a comment on the PR), a session retro before a session ends (in-session corrections, which GitHub never sees, go into the PR's Lessons section), and the full retro once per milestone. The quick and session retros only collect and classify; an instruction PR follows only when a lesson meets the earned-rules bar. The full retro's checklist:
+1. **Collect:** the milestone PRs' Lessons sections and retro comments, maintainers' comments, CI failures.
 2. **Classify each:** one-off; automate it (test, lint rule, hook — preferred); or instruction (path-scoped rule first, then `AGENTS.md`, or `CLAUDE.md` if Claude-specific).
 3. **Propose small, itemized edits** with provenance links, as an instruction PR with a `docs/learnings/` entry. Never rewrite a whole file.
 4. **Prune:** keep `AGENTS.md` and `CLAUDE.md` under 200 lines together; remove duplicates, contradictions and stale rules in them, the rules and the skills. Accretion in the product's prompts (server instructions, tool descriptions) is proposed as an implementation PR (§4).
@@ -142,7 +142,7 @@ Evals for `retro` itself are deferred; notes are in #1.
 - **Earned rules only:** a rule is added when a mistake repeats, a review catches something the agent should have known, or a maintainer repeats a correction.
 - **Order of preference:** automation (test, lint, hook), then a path-scoped rule, then `AGENTS.md` (or `CLAUDE.md` if Claude-specific).
 - **Provenance:** every rule links to the PR or comment it came from, so it can be audited and pruned.
-- **Signals**, recorded as a table in each retro's learnings entry:
+- **Signals**, recorded as a table in each milestone retro's learnings entry:
   - review comments per PR
   - CI fix rounds per PR
   - repeated mistakes (a learning hit twice)

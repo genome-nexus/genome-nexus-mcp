@@ -20,6 +20,16 @@ None yet. The PR that adds or changes the check command (`npm run check`) update
 - **Instruction changes** (`AGENTS.md`, `CLAUDE.md`, `.claude/**`) come as their own small PR, and each new rule links to the PR, comment or session it came from. Two exceptions: the scaffolding PR, which sets up `.claude/**` together with CI and tooling; and the Commands section, which changes with the commands. Changes to the server's own prompts (server instructions, tool descriptions) are behaviour changes: they go in implementation PRs with the eval comparison.
 - **Lessons:** before a PR is ready, note in its "Lessons" section any mistake of your own that GitHub doesn't show.
 
+## Retro points
+
+Learning from feedback is part of the work, not optional. At each of these points, look back and classify what you find:
+
+- **After a PR merges** (one you merged on request, or one you find merged at the start of a session): read its maintainer comments, CI fix rounds and Lessons section. Post a short retro comment on the PR: what you learned, how you classified each item, or "nothing to change".
+- **Before you end a session or hand back a finished task:** list the corrections a maintainer made in the session itself, since GitHub never sees them. Add them to the open PR's Lessons section, or to a comment on the task's issue if there is no PR.
+- **After each milestone:** the full retro over its PRs and retro comments, with pruning and the signals table in `docs/learnings/`.
+
+Classify each item as a one-off, something to automate (a test, lint rule or hook; preferred), or a rule. Only a lesson that meets the earned-rules bar (a repeated mistake, something a review caught that you should have known, or a correction a maintainer gave twice) becomes a rule, through a small instruction PR with its provenance. Never open an instruction PR for a one-off.
+
 ## Never
 
 Even though the GitHub token has admin rights:
