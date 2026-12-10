@@ -122,7 +122,7 @@ This section covers the development workflow. How the server itself handles untr
 5. **Spec drift:** compare the implementation with the acceptance criteria; propose spec amendments as a PR, never silently.
 6. **Record the signals** (§9).
 
-**`spec-reviewer` subagent** — read-only by instruction: its tools are Read, Grep, Glob and Bash, and Bash is meant only for `git diff`/`log`/`show` and `gh api` GET. It sees the diff, `docs/spec.md` and the PR description when there is one, but not how the code was written, and reports correctness against the spec, any unlisted change to an expected eval answer, and claims in the PR description that the diff doesn't support. It is told to skip style.
+**`spec-reviewer` subagent** — read-only by instruction: its tools are Read, Grep, Glob and Bash, and Bash is meant only for `git diff`/`log`/`show` and `gh api` GET. It sees the diff, `docs/spec.md` and the PR description (or the draft description before the PR exists), but not how the code was written, and reports correctness against the spec, any unlisted change to an expected eval answer, and claims in the PR description that the diff doesn't support. It is told to skip style.
 
 Evals for `retro` itself are deferred; notes are in #1.
 

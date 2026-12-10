@@ -23,7 +23,7 @@ Page with `page=N` until a page returns fewer than 100 PRs (count before the `se
 ## 2. Collect (pr, milestone)
 
 For each PR:
-- the "Lessons" section of its description, and any retro comment on it: `gh api repos/{owner}/{repo}/pulls/{n} --jq .body`
+- the "Lessons" and "Reviewer findings" sections of its description, and any retro comment on it: `gh api repos/{owner}/{repo}/pulls/{n} --jq .body`
 - conversation comments: `gh api "repos/{owner}/{repo}/issues/{n}/comments?per_page=100"`
 - review comments and reviews: `pulls/{n}/comments`, `pulls/{n}/reviews`
 - CI fix rounds: commits after the first one that failed checks (`pulls/{n}/commits`, then `commits/{sha}/check-runs`)
