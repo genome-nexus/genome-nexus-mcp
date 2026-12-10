@@ -25,7 +25,7 @@ Evals answerable after M2 (the first milestone whose tools are meant to answer t
 | T3.2 Transcript HGVS and HGVS-g verification | B3, I5, I5a, I8 | The complement retry for the minus-strand bug (F18). |
 | T3.3 rsID | I6 | Alleles from `allele_string`; ambiguous when there are several (F22). |
 | T3.4 Hotspot cross-check | A5 | Possible vs confirmed hotspots (F13, F17). |
-| T3.5 Unknown gene or transcript | I7 | No suggestions (spec Q5, answered at G2). Detect not-found from upstream's HTTP 200 HTML or empty body (F23). |
+| T3.5 Unknown gene or transcript | I7 | No suggestions (spec Q5, answered at G2). Detect not-found per endpoint: HTTP 404, or an empty 200 body (F23, F24). |
 
 Evals answerable after M3: add `pr` q05, q06, q07, q08, q11, q15, q16, q22; `weekly` q09, q17.
 
@@ -35,7 +35,7 @@ Evals answerable after M3: add `pr` q05, q06, q07, q08, q11, q15, q16, q22; `wee
 |---|---|---|
 | T4.1 `lookup_gene`, `get_protein_domains`, `get_cancer_hotspots` | B3, A16, A17, A18, E9 | |
 | T4.2 `find_variants` | A15, E9 | Reuses M3's resolution. |
-| T4.3 `annotate_variants_batch` | A10–A14 | Measure 200-item batches on both builds and set the defaults of `GENOME_NEXUS_BATCH_TIMEOUT_MS`, `GENOME_NEXUS_CALL_TIMEOUT_MS` and `GENOME_NEXUS_UPSTREAM_CONCURRENCY` from the measurements. |
+| T4.3 `annotate_variants_batch` | A10–A14 | Measure 200-item batches on both builds against the spec's defaults for `GENOME_NEXUS_BATCH_TIMEOUT_MS`, `GENOME_NEXUS_CALL_TIMEOUT_MS` and `GENOME_NEXUS_UPSTREAM_CONCURRENCY`; propose any change as a spec amendment. Re-query failed items singly (E7, F24). |
 | T4.4 `get_server_info` | A19 | |
 | T4.5 Weekly live check | — | Scheduled workflow that calls the tools against the live API with no model, and opens an issue on drift. A scheduled agent session runs the `weekly` eval tier the same week (`evals/README.md`). |
 
