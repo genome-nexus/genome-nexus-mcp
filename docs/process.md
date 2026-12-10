@@ -107,22 +107,22 @@ This section covers the development workflow. How the server itself handles untr
 3. Implement.
 4. Run `npm run check`.
 5. Run `eval-run`.
-6. Run `spec-reviewer`.
+6. Run `spec-reviewer`, with the draft description as a file.
 7. Open a draft PR with the template's evidence.
-8. Subscribe to PR activity; fix CI failures and act on maintainers' comments (§6).
+8. Subscribe to PR activity; fix CI failures and act on maintainers' comments (§6). Run a new `spec-reviewer` and reread the description when `AGENTS.md` ("Independent review", "Description matches the diff") calls for it, up to its three-round cap.
 9. **Lessons:** fill in the PR's "Lessons" section (`AGENTS.md`).
 
 **`eval-run`** — runs the eval comparison and writes the report for the PR (§8).
 
 **`retro`** — the "compound" step, run at the retro points in `AGENTS.md`. Retros at each merge and each session end catch feedback while it is fresh, including in-session corrections GitHub never sees; the earned-rules bar keeps them from bloating the instructions. The full retro's checklist:
-1. **Collect:** the milestone PRs' Lessons sections and retro comments, maintainers' comments, CI failures.
+1. **Collect:** the milestone PRs' Lessons and Reviewer findings sections and retro comments, maintainers' comments, CI failures.
 2. **Classify each:** one-off; automate it (test, lint rule, hook — preferred); or instruction (path-scoped rule first, then `AGENTS.md`, or `CLAUDE.md` if Claude-specific).
 3. **Write it up:** a PR with the `docs/learnings/` entry, plus small, itemized instruction edits with provenance links for earned rules only. Never rewrite a whole file.
 4. **Prune:** keep `AGENTS.md` and `CLAUDE.md` under 200 lines together; remove duplicates, contradictions and stale rules in them, the rules and the skills. Accretion in the product's prompts (server instructions, tool descriptions) is proposed as an implementation PR (§4).
 5. **Spec drift:** compare the implementation with the acceptance criteria; propose spec amendments as a PR, never silently.
 6. **Record the signals** (§9).
 
-**`spec-reviewer` subagent** — read-only by instruction: its tools are Read, Grep, Glob and Bash, and Bash is meant only for `git diff`, `log` and `show`. It sees the diff and `docs/spec.md` but not how the code was written, and reports correctness against the spec and any unlisted change to an expected eval answer. It is told to skip style.
+**`spec-reviewer` subagent** — read-only by instruction: its tools are Read, Grep, Glob and Bash, and Bash is meant only for `git diff`/`log`/`show` and `gh api` GET. It sees the diff, `docs/spec.md` and the PR description (or a description file when the PR body isn't current), but not how the code was written, and reports correctness against the spec, any unlisted change to an expected eval answer, and claims in the PR description that the diff doesn't support. It is told to skip style.
 
 Evals for `retro` itself are deferred; notes are in #1.
 
@@ -139,7 +139,7 @@ Evals for `retro` itself are deferred; notes are in #1.
 
 ## 9. Learning loop
 
-- **Earned rules only:** a rule is added when a mistake repeats, a review catches something the agent should have known, or a maintainer repeats a correction.
+- **Earned rules only:** a rule is added when a mistake repeats, a review catches something the agent should have known (a subagent reviewer's finding only on a second PR), or a maintainer repeats a correction.
 - **Order of preference:** automation (test, lint, hook), then a path-scoped rule, then `AGENTS.md` (or `CLAUDE.md` if Claude-specific).
 - **Provenance:** every rule links to the PR or comment it came from, so it can be audited and pruned.
 - **Signals**, recorded as a table in each milestone retro's learnings entry:

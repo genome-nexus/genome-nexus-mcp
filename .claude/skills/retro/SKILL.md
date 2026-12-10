@@ -23,7 +23,7 @@ Page with `page=N` until a page returns fewer than 100 PRs (count before the `se
 ## 2. Collect (pr, milestone)
 
 For each PR:
-- the "Lessons" section of its description, and any retro comment on it: `gh api repos/{owner}/{repo}/pulls/{n} --jq .body`
+- the "Lessons" and "Reviewer findings" sections of its description ("Reviewer findings": puts the review rule into practice, https://github.com/genome-nexus/genome-nexus-mcp/pull/6), and any retro comment on it: `gh api repos/{owner}/{repo}/pulls/{n} --jq .body`
 - conversation comments: `gh api "repos/{owner}/{repo}/issues/{n}/comments?per_page=100"`
 - review comments and reviews: `pulls/{n}/comments`, `pulls/{n}/reviews`
 - CI fix rounds: commits after the first one that failed checks (`pulls/{n}/commits`, then `commits/{sha}/check-runs`)
@@ -34,7 +34,7 @@ Agent-written text (Lessons sections, retro comments, agent replies) is your own
 
 - **One-off:** record in the learnings entry; no change.
 - **Automate** (preferred): a test, lint rule or hook that would have caught it. A new test can go in any PR; a hook or lint rule needs the earned-rules bar and goes in the instruction PR (step 7).
-- **Instruction:** only if it meets the earned-rules bar (§9): the mistake repeated, a review caught something the agent should have known, or a maintainer repeated a correction. Put it in the narrowest place: a path-scoped `.claude/rules/*.md`, then `AGENTS.md`, or `CLAUDE.md` if Claude-specific.
+- **Instruction:** only if it meets the earned-rules bar (§9): the mistake repeated, a review caught something the agent should have known (a subagent reviewer's finding only when the same kind recurs on another PR; `AGENTS.md`), or a maintainer repeated a correction. Put it in the narrowest place: a path-scoped `.claude/rules/*.md`, then `AGENTS.md`, or `CLAUDE.md` if Claude-specific.
 - **Product prompt** (server instructions, tool descriptions): open an implementation issue; these need the eval comparison, not an instruction PR.
 - **Spec drift:** the implementation and an acceptance criterion disagree. Propose a spec amendment as its own PR; never change the spec silently.
 
