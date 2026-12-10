@@ -24,9 +24,9 @@ All of these live in the repo and change only through PRs.
 | `AGENTS.md` | Rules for any coding agent: commands, workflow, never-list, trust, API gotchas. |
 | `CLAUDE.md` | Imports `AGENTS.md` and adds Claude Code specifics. Together **under 200 lines.** |
 | `.claude/rules/*.md` | Path-scoped rules (e.g. only for `src/tools/**`), loaded only when matching files are touched. |
-| `.claude/skills/` | Three procedures: `milestone`, `eval-run`, `retro` (§7). |
+| `.claude/skills/` | Procedures: `retro` now; `milestone` and `eval-run` with the first code (§7). |
 | `.claude/agents/spec-reviewer.md` | Read-only reviewer subagent (§7). |
-| `.claude/settings.json` | PreToolUse guard, Stop and SessionStart hooks (§5). |
+| `.claude/settings.json`, `.claude/hooks/` | PreToolUse guard (`guard.mjs`, with tests) and SessionStart sentinel now; Stop hook and dependency install with the first code (§5). |
 | `.claude/trusted-reviewers` | Maintainers' GitHub logins (§6). A file, because the collaborator API is not readable from cloud sessions. |
 | `.github/workflows/` | CI on every PR and the weekly live check (§5). |
 | `.github/pull_request_template.md` | Linked issue; criteria covered; commands run with output; eval report (§8); evidence for any claimed improvement; snapshot changes; reviewer findings; changed expected answers; instruction changes; lessons (§7). |
@@ -173,11 +173,11 @@ Product questions, such as the npm package name and whether and where to run a h
 
 ## 12. To confirm when building
 
-- The Stop-hook loop-guard field (`stop_hook_active`) and the continuation cap, read from a summarized part of the hooks documentation.
+- Confirmed: the Stop hook's loop-guard field is `stop_hook_active`, and Claude Code ends the turn after eight consecutive continuations (adjustable with `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`).
 - Whether REST `performed_via_github_app` marks the agent's comments, labels and issues. If it does, it becomes the primary marker of the agent's own text, with the footer as backup.
 - The `claude -p` flags that isolate eval runs from project settings (e.g. `--strict-mcp-config`, settings sources), that a nested `claude -p` can authenticate inside a cloud session, and that the session's network allows the Genome Nexus API hosts.
 - Whether `/doctor prompt-audit` exists, for `retro`'s prune step.
-- That a PreToolUse hook returning an `ask` decision still prompts in every permission mode, for merge and publish calls.
+- That a PreToolUse hook returning an `ask` decision still prompts in every permission mode, for merge and publish calls. The hooks docs confirm it for auto mode only.
 
 ## Sources
 
