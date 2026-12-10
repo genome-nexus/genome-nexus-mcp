@@ -14,12 +14,12 @@ const MAX_REASON = 4000;
 
 /** Hash of the paths and contents of tracked and untracked files under src/ and test/. */
 export function fingerprint(root) {
-  const out = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '--', 'src', 'test'], {
+  const out = execFileSync('git', ['ls-files', '-z', '-co', '--exclude-standard', '--', 'src', 'test'], {
     cwd: root,
     encoding: 'utf8',
   });
   const hash = createHash('sha256');
-  for (const file of out.split('\n').filter(Boolean).sort()) {
+  for (const file of out.split('\0').filter(Boolean).sort()) {
     hash.update(`${file}\0`);
     const path = join(root, file);
     hash.update(existsSync(path) ? readFileSync(path) : '<deleted>');
@@ -29,13 +29,12 @@ export function fingerprint(root) {
 }
 
 /**
- * 'allow' to let Claude stop; 'record' to take the current state as passing without running
- * (first run in a session with src/ and test/ unchanged from HEAD); 'block' to run the check and
- * block on failure; 'warn' to run it and only warn (loop guard).
+ * 'allow' to let Claude stop; 'block' to run the check and block on failure; 'warn' to run it and
+ * only warn (loop guard). With no pass recorded yet (a session's first stop) it runs: matching
+ * HEAD proves nothing, since the agent may have committed during the turn.
  */
-export function decide({ stopHookActive, current, lastPass, cleanTree }) {
+export function decide({ stopHookActive, current, lastPass }) {
   if (current === lastPass) return 'allow';
-  if (!lastPass && cleanTree) return 'record';
   return stopHookActive ? 'warn' : 'block';
 }
 
@@ -51,32 +50,22 @@ function readInput() {
   }
 }
 
-/** True when src/ and test/ match HEAD (no staged, unstaged or untracked changes). */
-function isCleanTree(root) {
-  const out = execFileSync('git', ['status', '--porcelain', '--', 'src', 'test'], { cwd: root, encoding: 'utf8' });
-  return out.trim() === '';
-}
-
 function main() {
   const root = process.env.CLAUDE_PROJECT_DIR || process.cwd();
   if (!existsSync(join(root, 'package.json'))) return;
   const input = readInput();
   const passPath = join(root, PASS_FILE);
   let current;
-  let cleanTree;
   try {
     current = fingerprint(root);
-    cleanTree = isCleanTree(root);
-  } catch {
-    return; // not a git checkout: nothing to compare against
-  }
-  const lastPass = existsSync(passPath) ? readFileSync(passPath, 'utf8').trim() : '';
-  const action = decide({ stopHookActive: input.stop_hook_active === true, current, lastPass, cleanTree });
-  if (action === 'allow') return;
-  if (action === 'record') {
-    writeFileSync(passPath, `${current}\n`);
+  } catch (err) {
+    const why = err instanceof Error ? err.message.split('\n')[0] : String(err);
+    process.stdout.write(JSON.stringify({ systemMessage: `Stop hook skipped npm run check: ${why}` }));
     return;
   }
+  const lastPass = existsSync(passPath) ? readFileSync(passPath, 'utf8').trim() : '';
+  const action = decide({ stopHookActive: input.stop_hook_active === true, current, lastPass });
+  if (action === 'allow') return;
 
   const run = spawnSync('npm', ['run', 'check'], { cwd: root, encoding: 'utf8' });
   if (run.status === 0) {
@@ -84,7 +73,9 @@ function main() {
     return;
   }
   const output = tail(`${run.stdout ?? ''}${run.stderr ?? run.error?.message ?? ''}`);
-  const message = `npm run check failed after changes under src/ or test/`;
+  const message = lastPass
+    ? 'npm run check failed after changes under src/ or test/'
+    : 'npm run check failed (first check this session)';
   process.stdout.write(
     JSON.stringify(
       action === 'block'

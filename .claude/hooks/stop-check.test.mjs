@@ -7,21 +7,20 @@ import { test } from 'node:test';
 import { decide, fingerprint, tail } from './stop-check.mjs';
 
 test('decide: on the loop guard pass it only warns, never blocks twice in a row', () => {
-  assert.equal(decide({ stopHookActive: true, current: 'a', lastPass: 'b', cleanTree: false }), 'warn');
-  assert.equal(decide({ stopHookActive: true, current: 'a', lastPass: 'a', cleanTree: false }), 'allow');
+  assert.equal(decide({ stopHookActive: true, current: 'a', lastPass: 'b' }), 'warn');
+  assert.equal(decide({ stopHookActive: true, current: 'a', lastPass: 'a' }), 'allow');
 });
 
 test('decide: allows when nothing changed since the last pass', () => {
-  assert.equal(decide({ stopHookActive: false, current: 'a', lastPass: 'a', cleanTree: false }), 'allow');
+  assert.equal(decide({ stopHookActive: false, current: 'a', lastPass: 'a' }), 'allow');
 });
 
 test('decide: blocks on a change since the last pass', () => {
-  assert.equal(decide({ stopHookActive: false, current: 'a', lastPass: 'b', cleanTree: true }), 'block');
-  assert.equal(decide({ stopHookActive: false, current: 'a', lastPass: '', cleanTree: false }), 'block');
+  assert.equal(decide({ stopHookActive: false, current: 'a', lastPass: 'b' }), 'block');
 });
 
-test('decide: a first run with src/ and test/ as at HEAD records without running', () => {
-  assert.equal(decide({ stopHookActive: false, current: 'a', lastPass: '', cleanTree: true }), 'record');
+test('decide: the first stop in a session runs the check, even if src/ matches HEAD', () => {
+  assert.equal(decide({ stopHookActive: false, current: 'a', lastPass: '' }), 'block');
 });
 
 test('isEntryPoint: follows symlinks', async () => {
