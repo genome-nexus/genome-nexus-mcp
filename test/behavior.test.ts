@@ -3,6 +3,8 @@
 // test/behavior/. CI fails on any difference; a PR that changes behaviour on purpose updates them
 // with `npm run snapshots:update`, so its diff shows the change.
 import { readdirSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { connect } from './support/mcp.js';
 
@@ -33,14 +35,24 @@ describe('behaviour snapshots', () => {
     await expect(json(listed)).toMatchFileSnapshot(snapshot('tools'));
   });
 
+  it('server instructions with GRCh38 turned off', async () => {
+    const client = await connect({ GENOME_NEXUS_BASE_URL_GRCH38: 'disabled' });
+    await expect(json({ instructions: client.getInstructions() })).toMatchFileSnapshot(snapshot('instructions-grch38-disabled'));
+  });
+
   it.each(Object.entries(CALLS))('annotate_variant: %s', async (name, args) => {
     const client = await connect();
     const result = await client.callTool({ name: 'annotate_variant', arguments: args });
     await expect(json({ arguments: args, result })).toMatchFileSnapshot(snapshot(`annotate_variant/${name}`));
   });
 
-  it('has no snapshot left from a call that was removed', () => {
-    const files = readdirSync(new URL('./behavior/annotate_variant', import.meta.url)).sort();
-    expect(files).toEqual(Object.keys(CALLS).map((name) => `${name}.json`).sort());
+  it('has no snapshot file that no test writes', () => {
+    const dir = fileURLToPath(new URL('./behavior', import.meta.url));
+    const files = readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((e) => e.isFile())
+      .map((e) => relative(dir, join(e.parentPath, e.name)))
+      .sort();
+    const expected = ['tools.json', 'instructions-grch38-disabled.json', ...Object.keys(CALLS).map((name) => join('annotate_variant', `${name}.json`))];
+    expect(files).toEqual(expected.sort());
   });
 });

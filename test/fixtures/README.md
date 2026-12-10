@@ -8,6 +8,8 @@ Every fixture comes from a test file that the `fixtures:record` script in `packa
 npm run fixtures:record
 ```
 
+Then run `npm run snapshots:update`: the behaviour snapshots in `test/behavior/` are built from these fixtures, so a re-record can change them (GRCh38 results drift, F21). Review their diff before committing it.
+
 Behind an HTTPS proxy, Node's `fetch` needs `NODE_USE_ENV_PROXY=1` (Node 22.21 or later) to use `HTTPS_PROXY`.
 
 Tests assert only what the server relies on, such as the error text spec E7 matches, since GRCh38 results can change without notice (F21). A test that needs a new upstream call fails with "No fixture for …" until you record it, and no test can reach the network (`test/support/setup.ts`).

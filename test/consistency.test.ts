@@ -21,7 +21,7 @@ function instructionFiles(): string[] {
 
 /** Named on purpose before they exist, with the reason. */
 const NOT_YET: Readonly<Record<string, string>> = {
-  'dist/': 'build output (npm run build)',
+  'dist/': 'build output (npm run build); CI checks before it builds',
   'docs/learnings/': 'created by the first milestone retro (AGENTS.md "Retro points")',
 };
 
@@ -40,7 +40,8 @@ function namedPaths(markdown: string): string[] {
 
 describe('consistency', () => {
   it.each(instructionFiles())('every repository path named in %s exists', (file) => {
-    const missing = namedPaths(read(file)).filter((p) => !(p in NOT_YET) && !existsSync(join(ROOT, p)));
+    const notYet = (p: string) => Object.keys(NOT_YET).some((prefix) => p === prefix || p.startsWith(prefix));
+    const missing = namedPaths(read(file)).filter((p) => !notYet(p) && !existsSync(join(ROOT, p)));
     expect(missing).toEqual([]);
   });
 
