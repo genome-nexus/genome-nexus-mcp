@@ -10,16 +10,18 @@ describe('sanitizeUpstreamText (X3)', () => {
 
   it('replaces control and invisible format characters and collapses whitespace', () => {
     const input = `a${ch(0)}b${ch(0x1b)}[31mc\r\nd${ch(0x85)}e${ch(0x200b)}f${ch(0x202e)}g${ch(0x2066)}h${ch(0xfeff)}i\t j`;
-    expect(sanitizeUpstreamText(input)).toBe('a b [31mc d e f g h i j');
+    expect(sanitizeUpstreamText(input)).toBe('a b [31mc d efghi j');
   });
 
   it('removes Unicode tag characters, soft hyphens, bidi marks, variation selectors and lone surrogates', () => {
     const hidden = Array.from('ignore', (c) => ch(0xe0000 + c.charCodeAt(0))).join('');
     expect(sanitizeUpstreamText(`ok${hidden}`)).toBe('ok');
     const input = `a${ch(0xad)}b${ch(0x61c)}c${ch(0x180e)}d${ch(0xfff9)}e${ch(0xfe0f)}f${ch(0xe0100)}g${String.fromCharCode(0xd800)}h${ch(0xe000)}i`;
-    expect(sanitizeUpstreamText(input)).toBe('a b c d e f g h i');
+    expect(sanitizeUpstreamText(input)).toBe('abcdefg h i');
     const fillers = `a${ch(0x115f)}b${ch(0x3164)}c${ch(0xffa0)}d${ch(0x34f)}e${ch(0x17b4)}f${ch(0x180b)}g`;
-    expect(sanitizeUpstreamText(fillers)).toBe('a b c d e f g');
+    expect(sanitizeUpstreamText(fillers)).toBe('abcdefg');
+    expect(sanitizeUpstreamText(`hemo${ch(0xad)}globin`)).toBe('hemoglobin');
+    expect(sanitizeUpstreamText('abc', 0)).toBe('…');
   });
 
   it('keeps non-ASCII letters', () => {

@@ -3,7 +3,7 @@ import { GenomeNexusClient, callDeadline, path, retryAfterSeconds, type Deadline
 import { loadConfig, type Config } from '../src/config.js';
 import { GnError } from '../src/errors.js';
 
-type Step = Response | Error | 'hang';
+type Step = Response | Error | 'hang' | ((init: RequestInit) => Promise<Response>);
 
 /** A fetch that plays the given steps in order and records each call. */
 function fakeFetch(...steps: Step[]) {
@@ -12,6 +12,7 @@ function fakeFetch(...steps: Step[]) {
     calls.push({ url, init });
     const step = steps[Math.min(calls.length - 1, steps.length - 1)];
     if (step === undefined) throw new Error('no step');
+    if (typeof step === 'function') return step(init);
     if (step === 'hang') {
       return new Promise((_, reject) => {
         init.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true });
@@ -42,6 +43,24 @@ async function failure(p: Promise<unknown>): Promise<GnError> {
 
 const call = (): Deadline => callDeadline(10_000);
 
+/** Headers at once, then a body that never ends; reading it fails only when the request is aborted. */
+const stalledBody = (init: RequestInit): Promise<Response> =>
+  Promise.resolve(
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"partial"'));
+          init.signal?.addEventListener('abort', () => controller.error(init.signal?.reason), { once: true });
+        },
+      }),
+      { status: 200 },
+    ),
+  );
+
+/** A response that arrives after `ms`. */
+const after = (ms: number, res: Response) => (): Promise<Response> =>
+  new Promise((resolve) => setTimeout(() => resolve(res), ms));
+
 describe('path (X1, U1)', () => {
   it('URL-encodes every interpolated value', () => {
     expect(path`/annotation/${'7:g.140453136A>T'}`.value).toBe('/annotation/7%3Ag.140453136A%3ET');
@@ -53,6 +72,13 @@ describe('path (X1, U1)', () => {
     expect(() => path`/annotation/summary`).toThrow(/U1/);
     expect(() => path`/annotation/${'summary'}`).toThrow(/U1/);
     expect(path`/annotation/${'summary-x'}`.value).toBe('/annotation/summary-x');
+  });
+
+  it('refuses paths that upstream routes to /annotation/summary', () => {
+    for (const forged of ['/annotation//summary/x', '/annotation/./summary', '//annotation/summary/x', '/x/../annotation/summary', '/annotation/%73ummary', '/Annotation/Summary/x']) {
+      expect(() => path([forged] as unknown as TemplateStringsArray), forged).toThrow(/U1/);
+    }
+    expect(path`/annotation/${'summary;x'}`.value).toBe('/annotation/summary%3Bx');
   });
 
   it('must start with a slash, and refuses empty, . and .. values', () => {
@@ -98,10 +124,13 @@ describe('GenomeNexusClient', () => {
     expect(calls[0]?.init.headers).toMatchObject({ 'content-type': 'application/json' });
   });
 
-  it('refuses redirects, so a request cannot leave the configured host (B1)', async () => {
-    const { fn, calls } = fakeFetch(json({}));
-    await client(fn).request('GRCh37', { path: path`/version` }, call());
-    expect(calls[0]?.init.redirect).toBe('error');
+  it('does not follow redirects, and reports one as UPSTREAM_ERROR without retrying (B1, E5a)', async () => {
+    const { fn, calls } = fakeFetch(new Response('', { status: 301, headers: { location: 'https://elsewhere.example/' } }));
+    const e = await failure(client(fn).request('GRCh37', { path: path`/version` }, call()));
+    expect(calls[0]?.init.redirect).toBe('manual');
+    expect(e.code).toBe('UPSTREAM_ERROR');
+    expect(e.details).toEqual({ status: 301 });
+    expect(calls).toHaveLength(1);
   });
 
   describe('retries once (E5)', () => {
@@ -144,7 +173,25 @@ describe('GenomeNexusClient', () => {
       const { fn, calls } = fakeFetch('hang');
       const e = await failure(client(fn).request('GRCh37', { path: path`/version` }, call()));
       expect(e.code).toBe('UPSTREAM_TIMEOUT');
+      expect(e.message).toContain('after one retry');
       expect(calls).toHaveLength(2);
+    });
+
+    it('times out a body that stalls after the headers', async () => {
+      const { fn, calls } = fakeFetch(stalledBody);
+      expect((await failure(client(fn).request('GRCh37', { path: path`/version` }, call()))).code).toBe('UPSTREAM_TIMEOUT');
+      expect(calls).toHaveLength(2);
+    });
+
+    it('leaves no timer behind', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const { fn } = fakeFetch(new TypeError('fetch failed'), json({ ok: 1 }));
+        await client(fn).request('GRCh37', { path: path`/version` }, { signal: new AbortController().signal, ms: 60_000 });
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 
@@ -184,6 +231,24 @@ describe('GenomeNexusClient', () => {
     expect(e.code).toBe('UPSTREAM_TIMEOUT');
     expect(calls).toHaveLength(1);
     expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  it('stops at the call deadline during the retry itself (E5b)', async () => {
+    const { fn, calls } = fakeFetch(new Response('', { status: 503 }), 'hang');
+    const c = client(fn, { GENOME_NEXUS_TIMEOUT_MS: '10000' });
+    const e = await failure(c.request('GRCh37', { path: path`/version` }, callDeadline(80)));
+    expect(e.message).toContain('across its upstream requests');
+    expect(calls).toHaveLength(2);
+  });
+
+  it('counts every request of a call against one deadline (E5b)', async () => {
+    const { fn, calls } = fakeFetch(after(50, json({ ok: 1 })), 'hang');
+    const c = client(fn, { GENOME_NEXUS_TIMEOUT_MS: '10000' });
+    const deadline = callDeadline(100);
+    await expect(c.request('GRCh37', { path: path`/version` }, deadline)).resolves.toEqual({ ok: 1 });
+    const e = await failure(c.request('GRCh37', { path: path`/x` }, deadline));
+    expect(e.message).toContain('longer than 0.1 s across its upstream requests');
+    expect(calls).toHaveLength(2);
   });
 
   it('refuses to start a request once the call deadline has passed (E5b)', async () => {
