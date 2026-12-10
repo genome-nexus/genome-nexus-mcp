@@ -46,14 +46,21 @@ const COMMA = new RegExp(String.raw`^${CHROM},${POS},${POS},${ALLELE},${ALLELE}$
 const COLON = new RegExp(String.raw`^${CHROM}:${POS} ${ALLELE}>${ALLELE}$`);
 const RSID = /^rs([1-9][0-9]{0,11})$/i;
 const VERSION = String.raw`(?:\.[1-9][0-9]{0,3})?`;
-const CHANGE = String.raw`[A-Za-z0-9_>+\-*=()?]+`;
+// A cDNA change: a position or range (with intron offsets, 5' UTR `-` or 3' UTR `*`), then an edit.
+const C_POS = String.raw`[-*]?[1-9][0-9]{0,5}(?:[+-][1-9][0-9]{0,4})?`;
+const C_CHANGE = String.raw`c\.${C_POS}(?:_${C_POS})?(?:[ACGT]>[ACGT]|del[ACGT]*|dup[ACGT]*|ins[ACGT]+|delins[ACGT]+)`;
+// A protein change: amino acid and position, an optional range end, then an edit (V600E, Arg273Cys,
+// G12fs*4, E746_A750del, L747_T751delinsP, V600=).
+const AA = String.raw`(?:[A-Z][a-z]{2}|[A-Z])`;
+const P_POS = String.raw`${AA}[1-9][0-9]{0,4}`;
+const P_EDIT = String.raw`(?:${AA}?fs(?:\*|Ter)?[0-9]{0,4}|delins${AA}+|ins${AA}+|del|dup|=|\*|Ter|${AA})`;
+const P_CHANGE = String.raw`${P_POS}(?:_${P_POS})?${P_EDIT}`;
 const TRANSCRIPT = new RegExp(
-  String.raw`^(?:(?:ENST[0-9]{11}|NM_[0-9]{6,9})${VERSION}:c\.|(?:ENSP[0-9]{11}|NP_[0-9]{6,9})${VERSION}:p\.)${CHANGE}$`,
+  String.raw`^(?:(?:ENST[0-9]{11}|NM_[0-9]{6,9})${VERSION}:${C_CHANGE}|(?:ENSP[0-9]{11}|NP_[0-9]{6,9})${VERSION}:p\.${P_CHANGE})$`,
 );
 const GENE = String.raw`([A-Za-z0-9][A-Za-z0-9-]{0,19})`;
-// One- or three-letter amino acid, position, then the change (V600E, Arg273Cys, G12fs*4, E746_A750del).
-const GENE_PROTEIN = new RegExp(String.raw`^${GENE} +(?:p\.)?([A-Z](?:[a-z]{2})?[1-9][0-9]{0,4}[A-Za-z0-9_*=]*)$`);
-const GENE_CDNA = new RegExp(String.raw`^${GENE} +(c\.[0-9*+\-_]+${CHANGE})$`);
+const GENE_PROTEIN = new RegExp(String.raw`^${GENE} +(?:p\.)?(${P_CHANGE})$`);
+const GENE_CDNA = new RegExp(String.raw`^${GENE} +(${C_CHANGE})$`);
 
 function chromosome(raw: string): string {
   return raw === 'M' ? 'MT' : raw;
@@ -77,6 +84,9 @@ function parse(text: string): VariantInput | undefined {
     if (ref !== undefined && (end !== undefined || ref === alt)) return undefined;
     if (edit?.startsWith('ins') && (end === undefined || Number(end) !== Number(start) + 1)) return undefined;
     if (end !== undefined && Number(end) <= Number(start)) return undefined;
+    // Bases given after del or dup must cover the range exactly.
+    const bases = /^(?:del|dup)([ACGTN]+)$/.exec(edit ?? '')?.[1];
+    if (bases !== undefined && bases.length !== Number(end ?? start) - Number(start) + 1) return undefined;
     const c = chromosome(chrom);
     return { kind: 'genomic_hgvs', chromosome: c, hgvsg: `${c}:g.${start}${end === undefined ? '' : `_${end}`}${ref ? `${ref}>${alt}` : edit}` };
   }
@@ -99,8 +109,9 @@ function parse(text: string): VariantInput | undefined {
 }
 
 /**
- * Upstream's convention (F22): an insertion has ref `-` and spans the two flanking positions; any
- * other change spans its reference bases.
+ * Upstream's input convention: an insertion has ref `-` and spans the two flanking positions; any
+ * other change spans its reference bases. Upstream's output for an insertion uses VEP's convention
+ * (start after end), so rsID handling (I6, T3.3) can't reuse this check as is.
  */
 function coordinates(chrom: string | undefined, start: number, end: number, ref: string | undefined, alt: string | undefined): VariantInput | undefined {
   if (chrom === undefined || ref === undefined || alt === undefined || ref === alt) return undefined;
