@@ -32,7 +32,7 @@ describe('replayFetch', () => {
     expect(readdirSync(dir)).toEqual([]);
   });
 
-  it('records a missing fixture even when the client swallows the error as a network failure', async () => {
+  it('fails the test for a missing fixture even when the client swallows the error', async () => {
     const client = new GenomeNexusClient(loadConfig({}), { fetch: replayFetch(tempDir(), false), retryDelayMs: 0 });
     const e = await client.request('GRCh37', { path: path`/version` }, callDeadline(1000)).catch((err: unknown) => err);
     expect(e).toBeInstanceOf(GnError);

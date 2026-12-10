@@ -1,7 +1,7 @@
 // Runs before every test file (vitest.config.ts). Tests never reach the network: the global fetch
 // always fails (recording uses the real one, taken in replay.ts), and a request with no fixture
 // fails the test, even when the client swallows the error as a network failure.
-import { afterEach } from 'vitest';
+import { afterAll, afterEach } from 'vitest';
 import { noteMiss, takeMisses } from './replay.js';
 
 // Assigned, not vi.stubGlobal, so a test's vi.unstubAllGlobals() restores this, not the real fetch.
@@ -11,9 +11,15 @@ globalThis.fetch = (input: string | URL | Request, init?: RequestInit) => {
   return Promise.reject(new Error('Tests may not reach the network; replay a fixture (test/support/replay.ts).'));
 };
 
-afterEach(() => {
+function failOnMisses(): void {
   const missed = takeMisses();
   if (missed.length > 0) {
-    throw new Error(`No fixture for: ${missed.join(', ')}. Record it with npm run fixtures:record, or use replayFetch.`);
+    throw new Error(
+      `No fixture for: ${missed.join(', ')}. Use replayFetch, add the call to test/upstream.test.ts and run npm run fixtures:record.`,
+    );
   }
-});
+}
+
+afterEach(failOnMisses);
+// Misses from afterAll hooks or late retries, after the file's last afterEach.
+afterAll(failOnMisses);
