@@ -4,8 +4,12 @@
 // repository's instructions. Node 22.18 or later runs this file directly:
 //
 //   node evals/harness.ts run --server <dist/index.js> --model <model> --out <report.json>
-//        [--label <name>] [--ids q01,q10] [--tier pr|weekly] [--milestone M2] [--concurrency 2]
-//   node evals/harness.ts compare <base.json> <head.json>     (Markdown report on stdout)
+//        [--label <name>] [--ids q01,q10] [--tier pr|weekly] [--concurrency 2] [--questions <file>]
+//   node evals/harness.ts compare <base.json> <head.json> [--base-questions <main's questions.json>]
+//        (Markdown report on stdout)
+//
+// Both builds answer the same questions: the head's (the default --questions). compare reads main's
+// question file to list new, changed and removed questions (docs/process.md §8).
 //
 // Plain TypeScript with no relative imports, so Node can strip the types and run it as it is.
 import { spawn } from 'node:child_process';
@@ -22,13 +26,11 @@ export interface Question {
   readonly question: string;
   readonly answer: string;
   readonly tier: 'pr' | 'weekly';
-  readonly milestone?: string;
 }
 
 export interface Selection {
   readonly ids?: readonly string[] | undefined;
   readonly tier?: string | undefined;
-  readonly milestone?: string | undefined;
 }
 
 export interface StreamSummary {
@@ -43,6 +45,8 @@ export interface StreamSummary {
   /** Tools the eval agent had, from the init event: only this server's, or the run is invalid. */
   readonly tools: readonly string[];
   readonly serverConnected: boolean;
+  /** Whether claude -p started a session (its init event). */
+  readonly started: boolean;
   readonly failed: boolean;
 }
 
@@ -91,8 +95,7 @@ export function selectQuestions(all: readonly Question[], selection: Selection):
   return all.filter(
     (q) =>
       (selection.ids === undefined || selection.ids.includes(q.id)) &&
-      (selection.tier === undefined || q.tier === selection.tier) &&
-      (selection.milestone === undefined || q.milestone === selection.milestone),
+      (selection.tier === undefined || q.tier === selection.tier),
   );
 }
 
@@ -121,6 +124,7 @@ export function parseStream(lines: readonly string[]): StreamSummary {
   let costUsd: number | null = null;
   let tools: string[] = [];
   let serverConnected = false;
+  let started = false;
   let failed = true;
   const models = new Set<string>();
   for (const line of lines) {
@@ -132,6 +136,7 @@ export function parseStream(lines: readonly string[]): StreamSummary {
       continue;
     }
     if (event['type'] === 'system' && event['subtype'] === 'init') {
+      started = true;
       tools = asArray(event['tools']).filter((t): t is string => typeof t === 'string');
       serverConnected = asArray(event['mcp_servers']).some((s) => asRecord(s)['name'] === SERVER_NAME && asRecord(s)['status'] === 'connected');
     } else if (event['type'] === 'assistant' || event['type'] === 'user') {
@@ -148,15 +153,19 @@ export function parseStream(lines: readonly string[]): StreamSummary {
       failed = event['is_error'] === true || event['subtype'] !== 'success';
     }
   }
-  return { toolCalls, toolErrors, finalText, turns, costUsd, models: [...models], tools, serverConnected, failed };
+  return { toolCalls, toolErrors, finalText, turns, costUsd, models: [...models], tools, serverConnected, started, failed };
 }
+
+const NOT_STARTED = 'claude -p did not start a session';
+const RUN_ENDED_WITH_ERROR = 'claude -p ended with an error';
 
 /** Why a parsed run can't be scored, or null when it can. */
 export function runProblem(s: StreamSummary): string | null {
+  if (!s.started) return NOT_STARTED;
   if (!s.serverConnected) return 'the server did not connect';
   const others = s.tools.filter((t) => !t.startsWith(TOOL_PREFIX));
   if (others.length > 0) return `the eval agent had tools other than the server's: ${others.join(', ')}`;
-  if (s.failed) return 'claude -p ended with an error';
+  if (s.failed) return RUN_ENDED_WITH_ERROR;
   return null;
 }
 
@@ -167,7 +176,8 @@ export function scoreQuestion(q: Question, s: StreamSummary, durationMs: number)
     id: q.id,
     expected: q.answer,
     got,
-    passed: error === null && isCorrect(got, q.answer),
+    // An answer given without asking the server (e.g. from memory) doesn't measure the server.
+    passed: error === null && s.toolCalls > 0 && isCorrect(got, q.answer),
     toolCalls: s.toolCalls,
     toolErrors: s.toolErrors,
     turns: s.turns,
@@ -181,20 +191,28 @@ export function scoreQuestion(q: Question, s: StreamSummary, durationMs: number)
 const passRate = (results: readonly QuestionResult[]) =>
   results.length === 0 ? 'n/a' : `${results.filter((r) => r.passed).length}/${results.length}`;
 const sum = (results: readonly QuestionResult[], key: 'toolCalls' | 'toolErrors') => results.reduce((n, r) => n + r[key], 0);
+function why(r: QuestionResult): string {
+  if (r.error !== null) return ` (${r.error})`;
+  if (!r.passed && r.toolCalls === 0 && isCorrect(r.got, r.expected)) return ' (answered without calling the server)';
+  return '';
+}
 const cell = (r: QuestionResult | undefined) =>
-  r === undefined ? '—' : `${r.passed ? 'pass' : 'fail'}${r.error === null ? '' : ` (${r.error})`}, ${r.toolCalls} calls${r.toolErrors > 0 ? `, ${r.toolErrors} errors` : ''}`;
+  r === undefined ? '—' : `${r.passed ? 'pass' : 'fail'}${why(r)}, ${r.toolCalls} calls${r.toolErrors > 0 ? `, ${r.toolErrors} errors` : ''}`;
 
 /**
  * The PR's eval report (docs/process.md §8): both builds on the head's questions, with the model and
- * hashes, and new questions and changed expected answers listed apart.
+ * hashes. With main's and the head's question files, it also lists questions that are new, removed,
+ * or have a changed expected answer, judged against main's file.
  */
-export function compareReports(base: RunReport, head: RunReport): string {
+export function compareReports(
+  base: RunReport,
+  head: RunReport,
+  questions: { readonly base: readonly Question[]; readonly head: readonly Question[] } | null = null,
+): string {
   const baseById = new Map(base.results.map((r) => [r.id, r]));
-  const fresh = head.results.filter((r) => !baseById.has(r.id)).map((r) => r.id);
-  const changed = head.results.filter((r) => {
-    const b = baseById.get(r.id);
-    return b !== undefined && b.expected !== r.expected;
-  });
+  const headIds = new Set(head.results.map((r) => r.id));
+  const rows = [...head.results.map((r) => r.id), ...base.results.map((r) => r.id).filter((id) => !headIds.has(id))];
+  const headById = new Map(head.results.map((r) => [r.id, r]));
   const lines = [
     `| | ${base.label} | ${head.label} |`,
     '|---|---|---|',
@@ -207,15 +225,35 @@ export function compareReports(base: RunReport, head: RunReport): string {
     '',
     `| Question | Expected | ${base.label} | ${head.label} |`,
     '|---|---|---|---|',
-    ...head.results.map((r) => `| ${r.id} | \`${r.expected}\` | ${cell(baseById.get(r.id))} | ${cell(r)} |`),
+    ...rows.map((id) => {
+      const r = headById.get(id) ?? baseById.get(id);
+      return `| ${id} | \`${r?.expected ?? ''}\` | ${cell(baseById.get(id))} | ${cell(headById.get(id))} |`;
+    }),
     '',
-    `New questions: ${fresh.length === 0 ? 'none' : fresh.join(', ')}.`,
-    `Changed expected answers: ${
-      changed.length === 0 ? 'none' : changed.map((r) => `${r.id} (\`${baseById.get(r.id)?.expected ?? ''}\` → \`${r.expected}\`)`).join(', ')
-    }.`,
+    ...questionChanges(questions),
   ];
   if (base.model !== head.model) lines.push('', `Warning: the two runs used different models (${base.model}, ${head.model}).`);
+  if (base.questionsSha256 !== head.questionsSha256) {
+    lines.push('', 'Warning: the two runs answered different questions; run both with the head\'s question file.');
+  }
   return `${lines.join('\n')}\n`;
+}
+
+function questionChanges(questions: { readonly base: readonly Question[]; readonly head: readonly Question[] } | null): string[] {
+  if (questions === null) return ["New, removed and changed questions: not checked (give compare main's questions.json with --base-questions)."];
+  const base = new Map(questions.base.map((q) => [q.id, q]));
+  const headIds = new Set(questions.head.map((q) => q.id));
+  const list = (items: readonly string[]) => (items.length === 0 ? 'none' : items.join(', '));
+  return [
+    `New questions: ${list(questions.head.filter((q) => !base.has(q.id)).map((q) => q.id))}.`,
+    `Removed questions: ${list(questions.base.filter((q) => !headIds.has(q.id)).map((q) => q.id))}.`,
+    `Changed expected answers: ${list(
+      questions.head.flatMap((q) => {
+        const b = base.get(q.id);
+        return b !== undefined && b.answer !== q.answer ? [`${q.id} (\`${b.answer}\` → \`${q.answer}\`)`] : [];
+      }),
+    )}.`,
+  ];
 }
 
 /** Hash of what the eval agent is shown: the server instructions and the tools/list result. */
@@ -264,10 +302,15 @@ function askOne(q: Question, server: string, model: string, env: Record<string, 
       finished = true;
       rmSync(dir, { recursive: true, force: true });
       const result = scoreQuestion(q, parseStream(out.split('\n')), Date.now() - started);
-      done(problem === null || result.error !== null ? result : { ...result, passed: false, error: problem });
+      // A specific setup problem from the stream beats the exit; the exit (e.g. a timeout) beats a generic one.
+      const generic = result.error === null || result.error === RUN_ENDED_WITH_ERROR || result.error === NOT_STARTED;
+      done(problem === null || !generic ? result : { ...result, passed: false, error: problem });
     };
     child.on('error', (err) => finish(`could not run claude: ${err.message}`));
-    child.on('close', (code, signal) => finish(signal !== null ? `stopped by ${signal}` : code === 0 ? null : `claude exited with ${code}`));
+    child.on('close', (code, signal) => {
+      const timedOut = signal !== null && Date.now() - started >= QUESTION_TIMEOUT_MS - 1000;
+      finish(timedOut ? `timed out after ${QUESTION_TIMEOUT_MS / 1000} s` : signal !== null ? `stopped by ${signal}` : code === 0 ? null : `claude exited with ${code}`);
+    });
   });
 }
 
@@ -280,17 +323,14 @@ async function run(flags: Map<string, string>): Promise<void> {
   const server = resolve(need('server'));
   const model = need('model');
   const out = need('out');
-  const all = JSON.parse(readFileSync(new URL('./questions.json', import.meta.url), 'utf8')) as Question[];
-  const questions = selectQuestions(all, {
-    ids: flags.get('ids')?.split(','),
-    tier: flags.get('tier'),
-    milestone: flags.get('milestone'),
-  });
+  const all = readQuestions(flags.get('questions') ?? OWN_QUESTIONS);
+  const questions = selectQuestions(all, { ids: flags.get('ids')?.split(','), tier: flags.get('tier') });
   if (questions.length === 0) throw new Error('No questions selected');
   const env = serverEnv();
   const startedAt = new Date().toISOString();
   const prompts = await promptsHash(server, env);
   const concurrency = Number(flags.get('concurrency') ?? '2');
+  if (!Number.isInteger(concurrency) || concurrency < 1) throw new Error('--concurrency must be a whole number of at least 1');
   const results: QuestionResult[] = new Array<QuestionResult>(questions.length);
   let next = 0;
   const worker = async () => {
@@ -301,7 +341,7 @@ async function run(flags: Map<string, string>): Promise<void> {
       process.stderr.write(`${q.id}: ${results[i].passed ? 'pass' : 'fail'}${results[i].error ? ` (${results[i].error})` : ''}\n`);
     }
   };
-  await Promise.all(Array.from({ length: Math.max(1, concurrency) }, worker));
+  await Promise.all(Array.from({ length: concurrency }, worker));
   const servedModels = [...new Set(results.flatMap((r) => r.models))];
   const report: RunReport = {
     label: flags.get('label') ?? 'run',
@@ -316,12 +356,21 @@ async function run(flags: Map<string, string>): Promise<void> {
   process.stderr.write(`${report.label}: ${passRate(results)} passed; report in ${out}\n`);
 }
 
-function parseFlags(args: readonly string[]): Map<string, string> {
+const OWN_QUESTIONS = fileURLToPath(new URL('./questions.json', import.meta.url));
+const RUN_FLAGS = ['server', 'model', 'out', 'label', 'ids', 'tier', 'concurrency', 'questions'];
+
+function readQuestions(file: string): Question[] {
+  return JSON.parse(readFileSync(file, 'utf8')) as Question[];
+}
+
+/** `--name value` pairs; an unknown name is an error, so a typo can't widen a run. */
+export function parseFlags(args: readonly string[], allowed: readonly string[]): Map<string, string> {
   const flags = new Map<string, string>();
   for (let i = 0; i < args.length; i += 2) {
     const name = args[i];
     const value = args[i + 1];
     if (name === undefined || !name.startsWith('--') || value === undefined) throw new Error(`Expected --name value pairs, got ${args.join(' ')}`);
+    if (!allowed.includes(name.slice(2))) throw new Error(`Unknown flag ${name}; expected one of ${allowed.map((f) => `--${f}`).join(', ')}`);
     flags.set(name.slice(2), value);
   }
   return flags;
@@ -329,13 +378,19 @@ function parseFlags(args: readonly string[]): Map<string, string> {
 
 async function main(argv: readonly string[]): Promise<void> {
   const [command, ...rest] = argv;
-  if (command === 'run') return run(parseFlags(rest));
-  if (command === 'compare' && rest.length === 2) {
-    const [base, head] = rest.map((file) => JSON.parse(readFileSync(file as string, 'utf8')) as RunReport);
-    process.stdout.write(compareReports(base as RunReport, head as RunReport));
+  if (command === 'run') return run(parseFlags(rest, RUN_FLAGS));
+  const [baseFile, headFile, ...more] = rest;
+  if (command === 'compare' && baseFile !== undefined && headFile !== undefined) {
+    const flags = parseFlags(more, ['base-questions']);
+    const read = (file: string) => JSON.parse(readFileSync(file, 'utf8')) as RunReport;
+    const baseQuestions = flags.get('base-questions');
+    const questions = baseQuestions === undefined ? null : { base: readQuestions(baseQuestions), head: readQuestions(OWN_QUESTIONS) };
+    process.stdout.write(compareReports(read(baseFile), read(headFile), questions));
     return;
   }
-  throw new Error('Usage: node evals/harness.ts run --server <path> --model <model> --out <file> [...] | compare <base.json> <head.json>');
+  throw new Error(
+    'Usage: node evals/harness.ts run --server <path> --model <model> --out <file> [...] | compare <base.json> <head.json> [--base-questions <file>]',
+  );
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
