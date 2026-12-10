@@ -37,12 +37,18 @@ describe('loadConfig', () => {
       GENOME_NEXUS_DEFAULT_ISOFORM: 'UNIPROT',
       GENOME_NEXUS_BASE_URL_GRCH37: 'http://localhost:8888/gn/',
       GENOME_NEXUS_TIMEOUT_MS: '5000',
+      GENOME_NEXUS_CALL_TIMEOUT_MS: '7000',
+      GENOME_NEXUS_BATCH_MAX: '50',
+      GENOME_NEXUS_BATCH_TIMEOUT_MS: '90000',
       GENOME_NEXUS_UPSTREAM_CONCURRENCY: '8',
     });
     expect(config.defaultBuild).toBe('GRCh38');
     expect(config.defaultIsoform).toBe('uniprot');
     expect(config.baseUrls.GRCh37).toBe('http://localhost:8888/gn');
     expect(config.timeoutMs).toBe(5000);
+    expect(config.callTimeoutMs).toBe(7000);
+    expect(config.batchMax).toBe(50);
+    expect(config.batchTimeoutMs).toBe(90_000);
     expect(config.upstreamConcurrency).toBe(8);
   });
 
@@ -68,6 +74,7 @@ describe('loadConfig', () => {
     ['GENOME_NEXUS_TIMEOUT_MS', '0', 'a whole number from 1 to 3600000'],
     ['GENOME_NEXUS_CALL_TIMEOUT_MS', '-1', 'a whole number from 1 to 3600000'],
     ['GENOME_NEXUS_BATCH_MAX', '1e3', 'a whole number from 1 to 10000'],
+    ['GENOME_NEXUS_BATCH_TIMEOUT_MS', '60s', 'a whole number from 1 to 3600000'],
     ['GENOME_NEXUS_UPSTREAM_CONCURRENCY', '65', 'a whole number from 1 to 64'],
     ['GENOME_NEXUS_BASE_URL_GRCH37', 'not a url', 'an http or https URL'],
     ['GENOME_NEXUS_BASE_URL_GRCH37', 'ftp://example.org', 'an http or https URL'],
@@ -76,6 +83,9 @@ describe('loadConfig', () => {
     ['GENOME_NEXUS_BASE_URL_GRCH38', 'https://example.org/gn?', 'without credentials, query or fragment'],
     ['GENOME_NEXUS_BASE_URL_GRCH37', 'https://example.org#', 'without credentials, query or fragment'],
     ['GENOME_NEXUS_BASE_URL_GRCH37', 'https://example.org/#x', 'without credentials, query or fragment'],
+    ['GENOME_NEXUS_BASE_URL_GRCH37', 'https:example.org', 'an http or https URL'],
+    ['GENOME_NEXUS_BASE_URL_GRCH37', 'https:/example.org', 'an http or https URL'],
+    ['GENOME_NEXUS_BASE_URL_GRCH38', 'example.org', 'an http or https URL'],
   ])('refuses %s=%s, naming the variable and the accepted values (C1)', (variable, value, accepted) => {
     const e = error({ [variable]: value });
     expect(e.variable).toBe(variable);
@@ -87,12 +97,12 @@ describe('loadConfig', () => {
   it('refuses a disabled default build', () => {
     const e = error({ GENOME_NEXUS_BASE_URL_GRCH37: 'disabled' });
     expect(e.variable).toBe('GENOME_NEXUS_DEFAULT_BUILD');
-    expect(e.message).toContain('GRCh37 is disabled; set GENOME_NEXUS_DEFAULT_BUILD to the other build');
+    expect(e.message).toContain('GRCh37 is disabled; set GENOME_NEXUS_DEFAULT_BUILD=GRCh38');
   });
 
   it('refuses both builds disabled', () => {
     const e = error({ GENOME_NEXUS_BASE_URL_GRCH37: 'disabled', GENOME_NEXUS_BASE_URL_GRCH38: 'disabled' });
     expect(e.variable).toBe('GENOME_NEXUS_BASE_URL_GRCH37');
-    expect(e.message).toContain('at least one build must be enabled');
+    expect(e.message).toContain('GENOME_NEXUS_BASE_URL_GRCH38 is disabled too');
   });
 });

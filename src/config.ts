@@ -59,6 +59,8 @@ function baseUrl(env: Env, name: string, fallback: string): string | null {
   const value = read(env, name) ?? fallback;
   if (value.toLowerCase() === 'disabled') return null;
   const accepted = 'an http or https URL without credentials, query or fragment, or "disabled"';
+  // Require the scheme and // as typed: WHATWG parsing would also accept https:host and https:/host.
+  if (!/^https?:\/\/[^/\\]/i.test(value)) throw new ConfigError(name, accepted);
   let url: URL;
   try {
     url = new URL(value);
@@ -79,13 +81,17 @@ export function loadConfig(env: Env = process.env): Config {
     GRCh38: baseUrl(env, 'GENOME_NEXUS_BASE_URL_GRCH38', 'https://grch38.genomenexus.org'),
   };
   if (baseUrls.GRCh37 === null && baseUrls.GRCh38 === null) {
-    throw new ConfigError('GENOME_NEXUS_BASE_URL_GRCH37', 'a URL: at least one build must be enabled, and GRCh38 is disabled too');
+    throw new ConfigError(
+      'GENOME_NEXUS_BASE_URL_GRCH37',
+      'a URL: at least one build must be enabled, and GENOME_NEXUS_BASE_URL_GRCH38 is disabled too',
+    );
   }
   const defaultBuild = oneOf(env, 'GENOME_NEXUS_DEFAULT_BUILD', BUILDS, 'GRCh37');
   if (baseUrls[defaultBuild] === null) {
+    const other = defaultBuild === 'GRCh37' ? 'GRCh38' : 'GRCh37';
     throw new ConfigError(
       'GENOME_NEXUS_DEFAULT_BUILD',
-      `an enabled build (${defaultBuild} is disabled; set GENOME_NEXUS_DEFAULT_BUILD to the other build)`,
+      `an enabled build (${defaultBuild} is disabled; set GENOME_NEXUS_DEFAULT_BUILD=${other})`,
     );
   }
   return {
