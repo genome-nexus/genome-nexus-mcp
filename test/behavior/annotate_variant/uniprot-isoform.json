@@ -12,7 +12,7 @@
       },
       {
         "type": "text",
-        "text": "{\"status\":\"annotated\",\"variant\":{\"hgvsg\":\"7:g.140453136A>T\",\"chromosome\":\"7\",\"start\":140453136,\"end\":140453136,\"ref\":\"A\",\"alt\":\"T\",\"type\":\"SNP\"},\"gene\":{\"symbol\":\"BRAF\",\"entrez_id\":\"673\"},\"transcript\":{\"transcript_id\":\"ENST00000288602\",\"refseq_id\":\"NM_004333.4\",\"hgvsc\":\"ENST00000288602.6:c.1799T>A\",\"hgvsp\":\"p.Val600Glu\",\"protein_change\":\"p.V600E\",\"consequence\":\"missense_variant\",\"variant_classification\":\"Missense_Mutation\",\"exon\":\"15/18\"},\"predictions\":{\"sift\":{\"score\":0,\"prediction\":\"deleterious\"},\"polyphen\":{\"score\":0.963,\"prediction\":\"probably_damaging\"},\"alphamissense\":{\"score\":0.9927,\"prediction\":\"pathogenic\"}},\"warnings\":[],\"provenance\":{\"build\":\"GRCh37\",\"build_defaulted\":false,\"upstream_host\":\"www.genomenexus.org\",\"genome_nexus_version\":\"2.2.3\",\"transcript_id\":\"ENST00000288602\",\"isoform_source\":\"uniprot\",\"data_notes\":[]}}"
+        "text": "{\"status\":\"annotated\",\"variant\":{\"hgvsg\":\"7:g.140453136A>T\",\"chromosome\":\"7\",\"start\":140453136,\"end\":140453136,\"ref\":\"A\",\"alt\":\"T\",\"type\":\"SNP\"},\"gene\":{\"symbol\":\"BRAF\",\"entrez_id\":\"673\"},\"transcript\":{\"transcript_id\":\"ENST00000288602\",\"refseq_id\":\"NM_004333.4\",\"hgvsc\":\"ENST00000288602.6:c.1799T>A\",\"hgvsp\":\"p.Val600Glu\",\"protein_change\":\"p.V600E\",\"consequence\":\"missense_variant\",\"variant_classification\":\"Missense_Mutation\",\"exon\":\"15/18\"},\"predictions\":{\"sift\":{\"score\":0,\"prediction\":\"deleterious\"},\"polyphen\":{\"score\":0.963,\"prediction\":\"probably_damaging\"},\"alphamissense\":{\"score\":0.9927,\"prediction\":\"pathogenic\"}},\"warnings\":[],\"provenance\":{\"build\":\"GRCh37\",\"build_defaulted\":false,\"upstream_host\":\"www.genomenexus.org\",\"genome_nexus_version\":\"2.2.3\",\"transcript_id\":\"ENST00000288602\",\"isoform_source\":\"uniprot\",\"data_notes\":[],\"data_sources\":[{\"source\":\"Ensembl VEP\",\"version\":\"cache 116\",\"licence_url\":\"https://www.ebi.ac.uk/about/terms-of-use/\"},{\"source\":\"SIFT\",\"version\":\"6.2.1\",\"licence_url\":\"https://siftdna.org/\"},{\"source\":\"PolyPhen-2\",\"version\":\"2.2.3, release 405c\",\"licence_url\":\"https://genetics.bwh.harvard.edu/wiki/!pph2/downloads\"},{\"source\":\"AlphaMissense\",\"version\":null,\"licence_url\":\"https://creativecommons.org/licenses/by/4.0/\"}]}}"
       }
     ],
     "structuredContent": {
@@ -62,7 +62,29 @@
         "genome_nexus_version": "2.2.3",
         "transcript_id": "ENST00000288602",
         "isoform_source": "uniprot",
-        "data_notes": []
+        "data_notes": [],
+        "data_sources": [
+          {
+            "source": "Ensembl VEP",
+            "version": "cache 116",
+            "licence_url": "https://www.ebi.ac.uk/about/terms-of-use/"
+          },
+          {
+            "source": "SIFT",
+            "version": "6.2.1",
+            "licence_url": "https://siftdna.org/"
+          },
+          {
+            "source": "PolyPhen-2",
+            "version": "2.2.3, release 405c",
+            "licence_url": "https://genetics.bwh.harvard.edu/wiki/!pph2/downloads"
+          },
+          {
+            "source": "AlphaMissense",
+            "version": null,
+            "licence_url": "https://creativecommons.org/licenses/by/4.0/"
+          }
+        ]
       }
     }
   }

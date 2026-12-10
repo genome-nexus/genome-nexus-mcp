@@ -2,7 +2,7 @@
   "arguments": {
     "variant": "7:g.140453136A>T",
     "genome_build": "GRCh37",
-    "include": [
+    "fields": [
       "clinvar"
     ]
   },
@@ -10,7 +10,7 @@
     "content": [
       {
         "type": "text",
-        "text": "INVALID_INPUT: unknown argument \"include\"; this version takes variant, genome_build, isoform_source and transcripts."
+        "text": "INVALID_INPUT: unknown argument \"fields\"; this version takes variant, genome_build, isoform_source, transcripts and include."
       }
     ],
     "isError": true

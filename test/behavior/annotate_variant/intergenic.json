@@ -11,7 +11,7 @@
       },
       {
         "type": "text",
-        "text": "{\"status\":\"annotated\",\"variant\":{\"hgvsg\":\"13:g.55000000G>A\",\"chromosome\":\"13\",\"start\":55000000,\"end\":55000000,\"ref\":\"G\",\"alt\":\"A\",\"type\":\"SNP\"},\"gene\":{\"symbol\":null,\"entrez_id\":null},\"transcript\":{\"transcript_id\":null,\"refseq_id\":null,\"hgvsc\":null,\"hgvsp\":null,\"protein_change\":null,\"consequence\":\"intergenic_variant\",\"variant_classification\":null,\"exon\":null},\"predictions\":{\"sift\":{\"score\":null,\"prediction\":null},\"polyphen\":{\"score\":null,\"prediction\":null},\"alphamissense\":{\"score\":null,\"prediction\":null}},\"warnings\":[\"Upstream reports no transcript for this variant (e.g. an intergenic variant), so no transcript-level fields are given.\"],\"provenance\":{\"build\":\"GRCh37\",\"build_defaulted\":false,\"upstream_host\":\"www.genomenexus.org\",\"genome_nexus_version\":\"2.2.3\",\"transcript_id\":null,\"isoform_source\":\"mskcc\",\"data_notes\":[]}}"
+        "text": "{\"status\":\"annotated\",\"variant\":{\"hgvsg\":\"13:g.55000000G>A\",\"chromosome\":\"13\",\"start\":55000000,\"end\":55000000,\"ref\":\"G\",\"alt\":\"A\",\"type\":\"SNP\"},\"gene\":{\"symbol\":null,\"entrez_id\":null},\"transcript\":{\"transcript_id\":null,\"refseq_id\":null,\"hgvsc\":null,\"hgvsp\":null,\"protein_change\":null,\"consequence\":\"intergenic_variant\",\"variant_classification\":null,\"exon\":null},\"predictions\":{\"sift\":{\"score\":null,\"prediction\":null},\"polyphen\":{\"score\":null,\"prediction\":null},\"alphamissense\":{\"score\":null,\"prediction\":null}},\"warnings\":[\"Upstream reports no transcript for this variant (e.g. an intergenic variant), so no transcript-level fields are given.\"],\"provenance\":{\"build\":\"GRCh37\",\"build_defaulted\":false,\"upstream_host\":\"www.genomenexus.org\",\"genome_nexus_version\":\"2.2.3\",\"transcript_id\":null,\"isoform_source\":\"mskcc\",\"data_notes\":[],\"data_sources\":[{\"source\":\"Ensembl VEP\",\"version\":\"cache 116\",\"licence_url\":\"https://www.ebi.ac.uk/about/terms-of-use/\"}]}}"
       }
     ],
     "structuredContent": {
@@ -63,7 +63,14 @@
         "genome_nexus_version": "2.2.3",
         "transcript_id": null,
         "isoform_source": "mskcc",
-        "data_notes": []
+        "data_notes": [],
+        "data_sources": [
+          {
+            "source": "Ensembl VEP",
+            "version": "cache 116",
+            "licence_url": "https://www.ebi.ac.uk/about/terms-of-use/"
+          }
+        ]
       }
     }
   }
