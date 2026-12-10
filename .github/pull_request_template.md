@@ -35,7 +35,7 @@ Closes #  <!-- or "Part of #N" -->
 
 ## Reviewer findings
 
-<!-- Independent review findings (AGENTS.md), per round, and what was done about each. -->
+<!-- Independent review findings (AGENTS.md), per round with the head SHA it reviewed, and what was done about each. -->
 
 ## Assumptions
 

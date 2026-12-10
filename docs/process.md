@@ -107,7 +107,7 @@ This section covers the development workflow. How the server itself handles untr
 3. Implement.
 4. Run `npm run check`.
 5. Run `eval-run`.
-6. Run `spec-reviewer`.
+6. Run `spec-reviewer`, with the draft description as a file (`AGENTS.md`).
 7. Open a draft PR with the template's evidence.
 8. Subscribe to PR activity; fix CI failures and act on maintainers' comments (§6). Run a new `spec-reviewer` and reread the description when `AGENTS.md` ("Independent review", "Description matches the diff") calls for it.
 9. **Lessons:** fill in the PR's "Lessons" section (`AGENTS.md`).
@@ -115,7 +115,7 @@ This section covers the development workflow. How the server itself handles untr
 **`eval-run`** — runs the eval comparison and writes the report for the PR (§8).
 
 **`retro`** — the "compound" step, run at the retro points in `AGENTS.md`. Retros at each merge and each session end catch feedback while it is fresh, including in-session corrections GitHub never sees; the earned-rules bar keeps them from bloating the instructions. The full retro's checklist:
-1. **Collect:** the milestone PRs' Lessons sections and retro comments, maintainers' comments, CI failures.
+1. **Collect:** the milestone PRs' Lessons and Reviewer findings sections and retro comments, maintainers' comments, CI failures.
 2. **Classify each:** one-off; automate it (test, lint rule, hook — preferred); or instruction (path-scoped rule first, then `AGENTS.md`, or `CLAUDE.md` if Claude-specific).
 3. **Write it up:** a PR with the `docs/learnings/` entry, plus small, itemized instruction edits with provenance links for earned rules only. Never rewrite a whole file.
 4. **Prune:** keep `AGENTS.md` and `CLAUDE.md` under 200 lines together; remove duplicates, contradictions and stale rules in them, the rules and the skills. Accretion in the product's prompts (server instructions, tool descriptions) is proposed as an implementation PR (§4).
