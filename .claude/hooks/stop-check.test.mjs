@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -95,6 +95,26 @@ test('fingerprint: works with a nested repository, and ignores the check\'s own 
     // git lists a nested repository as `vendor/`, a directory; reading it as a file threw (EISDIR).
     execFileSync('git', ['init', '-q', join(root, 'vendor')]);
     assert.notEqual(fingerprint(root), first);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('fingerprint: hashes symlinks by target, including dangling links and links to directories', () => {
+  const root = mkdtempSync(join(tmpdir(), 'stop-check-'));
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: root });
+    mkdirSync(join(root, 'dir'));
+    writeFileSync(join(root, 'dir/a.ts'), 'one');
+    // A link to a directory threw EISDIR before it was hashed by target.
+    symlinkSync('dir', join(root, 'to-dir'));
+    const first = fingerprint(root);
+    symlinkSync('missing-1', join(root, 'dangling'));
+    const second = fingerprint(root);
+    assert.notEqual(second, first);
+    unlinkSync(join(root, 'dangling'));
+    symlinkSync('missing-2', join(root, 'dangling'));
+    assert.notEqual(fingerprint(root), second, 'retargeting a dangling link changes the fingerprint');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

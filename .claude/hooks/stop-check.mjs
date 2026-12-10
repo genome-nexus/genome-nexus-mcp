@@ -22,8 +22,13 @@ export const CHECKED_PATHS = ['.', ':(exclude,glob)**/*.md', `:(exclude)${PASS_F
 
 /** What to hash for one listed path: a file's bytes, a link's target, or a marker for anything else. */
 function contents(path) {
-  if (!existsSync(path)) return '<deleted>';
-  const stat = lstatSync(path);
+  let stat;
+  try {
+    // lstat, not exists: existsSync follows links, so a dangling link would read as deleted.
+    stat = lstatSync(path);
+  } catch {
+    return '<deleted>';
+  }
   if (stat.isFile()) return readFileSync(path);
   // A nested repository or worktree is listed as a directory (`vendor/`); its files are its own.
   return stat.isSymbolicLink() ? `<link>${readlinkSync(path)}` : '<other>';
