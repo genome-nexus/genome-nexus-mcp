@@ -3,7 +3,8 @@
 // It matches command patterns, so it is a speed bump against mistakes and injection, not a security boundary.
 // Known gaps, inherent to pattern matching: commands run by other interpreters (python -c, node -e, which can also
 // delete files the rm rule protects), mv of a .git directory, deletion by other tools (git clean, rsync --delete),
-// commands named through variables ($GH), find -exec, process substitution, git aliases already in config,
+// a checkout that is neither the project nor one of its worktrees when a glob matches it,
+// commands named through variables ($GH), find -exec of commands other than rm and shells, process substitution, git aliases already in config,
 // pushes run in another repository (git -C, --git-dir, GIT_DIR, a fresh clone) whose origin is elsewhere,
 // config keys that run a command other than those in PROTECTED_CONFIG (core.pager, credential.helper, ...),
 // edits to .git/config made without git config (shell redirection, or the Write and Edit tools, which this
@@ -72,8 +73,13 @@ export function splitCommands(cmd) {
   let words = [];
   let word = '';
   let inWord = false;
+  let substituted = false; // the segment held a command substitution, whose output the guard can't see
   const endWord = () => { if (inWord) { words.push(word); word = ''; inWord = false; } };
-  const endSegment = () => { endWord(); if (words.length) segments.push(words); words = []; };
+  const endSegment = () => {
+    endWord();
+    if (words.length) { if (substituted) words.substituted = true; segments.push(words); }
+    words = []; substituted = false;
+  };
   for (let i = 0; i < src.length; i++) {
     const c = src[i];
     if (c === "'") {
@@ -85,10 +91,12 @@ export function splitCommands(cmd) {
       for (; j < src.length && src[j] !== '"'; j++) {
         if (src[j] === '\\' && j + 1 < src.length) { word += src[++j]; continue; }
         if (src[j] === '$' && src[j + 1] === '(') {
+          substituted = true;
           const close = src.indexOf(')', j);
           if (close !== -1) segments.push(...splitCommands(src.slice(j + 2, close)));
         }
         if (src[j] === '`') {
+          substituted = true;
           const close = src.indexOf('`', j + 1);
           if (close !== -1) { segments.push(...splitCommands(src.slice(j + 1, close))); }
         }
@@ -99,7 +107,7 @@ export function splitCommands(cmd) {
       if (src[i + 1] !== '\n') { word += src[i + 1]; inWord = true; }
       i++;
     } else if (c === '$' && src[i + 1] === '(') {
-      endSegment(); i++;
+      substituted = true; endSegment(); i++;
     } else if (c === '$' && src[i + 1] === "'") {
       // ANSI-C quoting: $'...' with simple escapes.
       let j = i + 2;
@@ -117,6 +125,7 @@ export function splitCommands(cmd) {
     } else if (c === '&' && (src[i - 1] === '>' || src[i - 1] === '<' || src[i + 1] === '>')) {
       word += c; inWord = true; // part of a redirect: 2>&1, <&3, &>file
     } else if (c === '`' || c === ')' || c === '(' || c === ';' || c === '\n' || c === '|' || c === '&') {
+      if (c === '`') substituted = true;
       endSegment();
     } else if (c === ' ' || c === '\t') {
       endWord();
@@ -409,40 +418,98 @@ function checkHttp(args, cmd) {
 }
 
 // rm (#39): never a .git directory or anything in it; recursive removal only inside the project or the
-// session's scratchpad (a claude-* folder in the OS temp dir), and never a git checkout or worktree.
+// session's scratchpad (a claude-* folder in the OS temp dir), and never a git checkout or worktree, or a
+// directory holding one. Paths are checked as given and through symlinks; where the guard can't tell what a
+// glob or bracket expression matches, it assumes the worst.
 const GLOB = /[*?[]/;
+/** A glob component as a regex. A bracket expression becomes "any one character", a superset. */
+function globRegex(component) {
+  let re = '';
+  for (let i = 0; i < component.length; i++) {
+    const c = component[i];
+    if (c === '*') re += '.*';
+    else if (c === '?') re += '.';
+    else if (c === '[') {
+      let j = i + 1;
+      if (component[j] === '!' || component[j] === '^') j++;
+      if (component[j] === ']') j++;
+      while (j < component.length && component[j] !== ']') {
+        if (component[j] === '[' && component[j + 1] === ':') { const k = component.indexOf(':]', j + 2); j = k === -1 ? j + 1 : k + 2; }
+        else j++;
+      }
+      if (j >= component.length) re += '\\[';
+      else { re += '.'; i = j; }
+    } else re += c.replace(/[.+^${}()|\\\]]/g, '\\$&');
+  }
+  return new RegExp(`^${re}$`);
+}
 /** Whether a path component, possibly a glob, can name `name` (bash: a leading dot only matches explicitly). */
 export function componentMatches(component, name) {
   if (!GLOB.test(component)) return component === name;
   if (name.startsWith('.') && !component.startsWith('.')) return false;
-  const re = component.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\[!/g, '[^').replace(/\*/g, '.*').replace(/\?/g, '.');
-  try { return new RegExp(`^${re}$`).test(name); } catch { return true; }
+  return globRegex(component).test(name);
 }
-/** Brace expansion, enough to see `{.git,x}`: each {a,b} group in turn. */
+/** Brace expansion: each {a,b} group in turn; a sequence such as {a..z} becomes `*`, a superset. */
 export function expandBraces(word) {
-  const m = word.match(/^(.*?)\{([^{}]*,[^{}]*)\}(.*)$/);
-  return m ? m[2].split(',').flatMap((alt) => expandBraces(`${m[1]}${alt}${m[3]}`)) : [word];
+  const w = word.replace(/\{[^{},]*\.\.[^{},]*\}/g, '*');
+  const m = w.match(/^(.*?)\{([^{}]*,[^{}]*)\}(.*)$/);
+  return m ? m[2].split(',').flatMap((alt) => expandBraces(`${m[1]}${alt}${m[3]}`)) : [w];
 }
 // Case-insensitive, for case-insensitive file systems (.GIT).
 const namesGitDir = (path) => expandBraces(path.toLowerCase()).some((p) => p.split('/').some((c) => componentMatches(c, '.git')));
-const realPath = (p) => { try { return realpathSync(p); } catch { return p; } };
+// The kernel's view: a symlink is followed before a later `..` (realpathSync.native, not the JS version).
+const realPath = (p) => { try { return realpathSync.native(p); } catch { return resolve(p); } };
+const unique = (xs) => [...new Set(xs)];
 
+function listWorktrees(project) {
+  try {
+    return execFileSync('git', ['-C', project, 'worktree', 'list', '--porcelain'], { encoding: 'utf8', timeout: 15000 })
+      .split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice('worktree '.length));
+  } catch { return []; }
+}
 function rmRoots(ctx) {
-  return { project: resolve(ctx.projectDir ?? ctx.cwd), tmp: resolve(ctx.tmpRoot ?? tmpdir()), home: ctx.home ?? homedir() };
+  const real = ctx.realpath ?? realPath;
+  const project = resolve(ctx.projectDir ?? ctx.cwd);
+  const tmps = ctx.tmpRoot ? [resolve(ctx.tmpRoot)] : unique([tmpdir(), '/tmp']);
+  return {
+    project,
+    projects: unique([project, real(project)]),
+    tmps: unique(tmps.flatMap((t) => [t, real(t)])),
+    home: ctx.home ?? homedir(),
+    checkouts: unique([project, ...(ctx.worktrees ?? listWorktrees(project))]),
+  };
 }
 function insideAllowed(path, roots) {
-  if (path.startsWith(roots.project + sep)) return true;
-  if (!path.startsWith(roots.tmp + sep)) return false;
-  const parts = path.slice(roots.tmp.length + 1).split(sep);
-  return parts[0].startsWith('claude-') && parts.length >= 2;
+  if (roots.projects.some((p) => path.startsWith(p + sep))) return true;
+  return roots.tmps.some((t) => {
+    if (!path.startsWith(t + sep)) return false;
+    const parts = path.slice(t.length + 1).split(sep);
+    return parts[0].startsWith('claude-') && parts.length >= 2;
+  });
 }
-/** Absolute paths an operand can mean: one per directory the command may be running in (null: unknown). */
+/** What an operand can mean: one per directory the command may be running in (null: unknown). `raw` keeps `..`. */
 function operandPaths(word, ctx, roots) {
-  if (word === '~' || word.startsWith('~/')) return [resolve(roots.home, word.slice(2))];
+  const at = (base, rel) => ({ raw: rel ? `${base}${sep}${rel}` : base, path: resolve(base, rel) });
+  if (word === '~' || word.startsWith('~/')) return [at(roots.home, word.slice(2))];
   if (word.startsWith('~')) return [null]; // ~user
-  if (isAbsolute(word)) return [resolve(word)];
-  return (ctx.cwds ?? [ctx.cwd]).map((c) => (c === null ? null : resolve(c, word)));
+  if (isAbsolute(word)) return [{ raw: word, path: resolve(word) }];
+  return (ctx.cwds ?? [ctx.cwd]).map((c) => (c === null ? null : at(c, word)));
 }
+/** The path a removal reaches: symlinks resolved, and for a glob its literal prefix resolved (pattern kept). */
+function reached(p, real) {
+  const parts = p.raw.split('/');
+  const g = parts.findIndex((c) => GLOB.test(c));
+  if (g === -1) return { path: p.path, target: real(p.raw), glob: false };
+  const prefix = parts.slice(0, g).join('/') || '/';
+  return { path: p.path, target: [real(prefix), ...parts.slice(g)].join(sep), glob: true };
+}
+/** Whether a path pattern (possibly a glob) is, or contains, `dir`. */
+function covers(pattern, dir) {
+  const p = pattern.split(sep);
+  const d = dir.split(sep);
+  return d.length >= p.length && p.every((c, i) => componentMatches(c, d[i]));
+}
+const OUTSIDE = (what) => `recursive removal only inside the project or the session scratchpad, not ${what} (#39)`;
 /** Checks paths removed recursively. */
 function checkRecursiveTargets(operands, ctx) {
   const roots = rmRoots(ctx);
@@ -452,29 +519,22 @@ function checkRecursiveTargets(operands, ctx) {
   for (const op of operands) {
     if (/[$`]/.test(op)) return deny('recursive removal needs a literal path, so the guard can check it (#39)');
     for (const word of expandBraces(op)) {
-      for (const path of operandPaths(word, ctx, roots)) {
-        if (path === null) return deny('recursive removal with a path the guard can\'t resolve (a cd it can\'t follow, or ~user); use an absolute path (#39)');
-        const parts = path.split(sep);
-        const g = parts.findIndex((c) => GLOB.test(c));
-        const literal = g === -1 ? path : parts.slice(0, g).join(sep) || sep;
-        if (!insideAllowed(g === -1 ? path : literal + sep + 'x', roots)) {
-          return deny(`recursive removal only inside the project or the session scratchpad, not ${path} (#39)`);
-        }
-        if (g === -1) {
-          // A symlink to elsewhere (rm -rf link/ deletes its target's contents).
-          const target = real(path);
-          if (target !== path && !insideAllowed(target, roots)) {
-            return deny(`recursive removal only inside the project or the session scratchpad; ${path} resolves to ${target} (#39)`);
-          }
-          if ([path, target].some((p) => roots.project === p || roots.project.startsWith(p + sep) || isCheckout(p))) {
-            return deny(`don't remove a git checkout or worktree (${path}); use git worktree remove (#39)`);
-          }
+      for (const p of operandPaths(word, ctx, roots)) {
+        if (p === null) return deny('recursive removal with a path the guard can\'t resolve (a cd it can\'t follow, or ~user); use an absolute path (#39)');
+        const { path, target, glob } = reached(p, real);
+        const probe = (x) => (glob ? x.split(sep).slice(0, x.split(sep).findIndex((c) => GLOB.test(c))).join(sep) + sep + 'x' : x);
+        if (!insideAllowed(probe(path), roots)) return deny(OUTSIDE(path));
+        if (!insideAllowed(probe(target), roots)) return deny(OUTSIDE(`${path}, which resolves to ${target}`));
+        if (namesGitDir(target)) return deny(`don't remove a .git directory or anything in it; ${path} resolves to ${target} (#39)`);
+        if ([path, target].some((x) => roots.checkouts.some((c) => covers(x, c)) || (!glob && isCheckout(x)))) {
+          return deny(`don't remove a git checkout or worktree, or a directory holding one (${path}); use git worktree remove (#39)`);
         }
       }
     }
   }
   return null;
 }
+/** rm, unlink and rmdir. */
 function checkRm(args, ctx) {
   let recursive = false;
   let options = true;
@@ -482,26 +542,55 @@ function checkRm(args, ctx) {
   for (const a of args) {
     if (options && a === '--') { options = false; continue; }
     if (options && a.startsWith('-') && a !== '-') {
-      if (/^-[a-zA-Z]*[rR]/.test(a) || (a.length >= 4 && '--recursive'.startsWith(a))) recursive = true;
+      if (/^-[a-zA-Z]*[rR]/.test(a) || (a.length >= 3 && '--recursive'.startsWith(a))) recursive = true;
       continue;
     }
     operands.push(a);
   }
   if (operands.some(namesGitDir)) return deny("don't remove a .git directory or anything in it (#39)");
-  return recursive ? checkRecursiveTargets(operands, ctx) : null;
+  if (operands.some((o) => /[$`]/.test(o))) return deny('rm with a variable in a path: use literal paths, so the guard can check them (#39)');
+  if (recursive) return checkRecursiveTargets(operands, ctx);
+  const roots = rmRoots({ ...ctx, worktrees: [] });
+  const real = ctx.realpath ?? realPath;
+  for (const op of operands) {
+    for (const p of operandPaths(op, ctx, roots)) {
+      if (p !== null && namesGitDir(reached(p, real).target)) return deny(`don't remove a .git directory or anything in it; ${op} resolves into one (#39)`);
+    }
+  }
+  return null;
 }
+const DELETERS = new Set(['rm', 'rmdir', 'unlink', 'busybox', 'toybox', 'xargs', ...SHELLS]);
 function checkFind(args, ctx) {
   const deletes = args.includes('-delete')
-    || args.some((a, i) => /^-(exec|execdir|ok|okdir)$/.test(a)
-      && ['rm', 'rmdir', 'unlink', 'busybox', ...SHELLS].includes((args[i + 1] ?? '').split('/').pop()));
+    || args.some((a, i) => /^-(exec|execdir|ok|okdir)$/.test(a) && DELETERS.has(commandWords(args.slice(i + 1))[0] ?? ''));
   if (!deletes) return null;
   if (args.some(namesGitDir)) return deny("don't remove a .git directory or anything in it (#39)");
+  let i = 0;
+  while (i < args.length && /^-([HLP]|O\d*|D)$/.test(args[i])) i += args[i] === '-D' ? 2 : 1;
   const starts = [];
-  for (const a of args) { if (/^[-(!]/.test(a)) break; starts.push(a); }
-  return checkRecursiveTargets(starts.length ? starts : ['.'], ctx);
+  for (; i < args.length && !/^[-(!]/.test(args[i]); i++) starts.push(args[i]);
+  if (!starts.length) starts.push('.');
+  const roots = rmRoots(ctx);
+  for (const s of starts) {
+    for (const p of operandPaths(s, ctx, roots)) {
+      if (p !== null && roots.checkouts.includes(p.path)) {
+        return deny(`find that deletes, started at a git checkout's root (${p.path}), can reach its .git; start in a subdirectory (#39)`);
+      }
+    }
+  }
+  return checkRecursiveTargets(starts, ctx);
 }
 
+const REMOVERS = /^(.*\/)?(rm|find|unlink|rmdir)$/;
+// Runners whose arguments are a command: checked from that command on.
+const RUNS_ARGS = new Set(['git', 'gh', 'rm', 'find', 'unlink', 'rmdir', 'busybox', 'toybox', 'xargs', ...SHELLS]);
+const XARGS_VALUE_OPTS = new Set(['-I', '-n', '-P', '-L', '-s', '-d', '-E', '-a', '-i', '-l']);
+
 function checkSegment(words, ctx, depth) {
+  // The tokenizer drops a command substitution's text from its segment, so a path could hide in it.
+  if (words.substituted && words.some((a) => REMOVERS.test(a))) {
+    return deny('rm and find with a command substitution: use literal paths, so the guard can check them (#39)');
+  }
   const w = commandWords(dropRedirects(words));
   if (!w.length) return null;
   const [cmd, ...args] = w;
@@ -521,19 +610,24 @@ function checkSegment(words, ctx, depth) {
   if (cmd === 'xargs' && args.some((a) => ['git', 'gh', 'npm', 'pnpm', 'yarn', 'bun', 'curl'].includes(a.split('/').pop()))) {
     return deny('run git, gh, npm and curl directly, not through xargs, so the guard can check them');
   }
-  if (cmd === 'busybox' && ['rm', 'find'].includes(args[0])) return checkSegment(args, ctx, depth);
-  if (cmd === 'rm') return checkRm(args, ctx);
-  if (cmd === 'find') return checkFind(args, ctx);
-  if (cmd === 'xargs' && args.some((a) => ['rm', 'find'].includes(a.split('/').pop()))) {
-    return deny('run rm directly, not through xargs, so the guard can check its paths (#39)');
+  if (cmd === 'xargs') {
+    let i = 0;
+    while (i < args.length && args[i].startsWith('-')) i += XARGS_VALUE_OPTS.has(args[i]) ? 2 : 1;
+    const run = commandWords(args.slice(i));
+    if (['rm', 'find', 'unlink', 'rmdir'].includes(run[0])) return deny('run rm directly, not through xargs, so the guard can check its paths (#39)');
+    if (run.length) return checkSegment(run, ctx, depth);
   }
+  if (['busybox', 'toybox'].includes(cmd) && args.length) return checkSegment(args, ctx, depth);
+  if (cmd === 'trap' && args.length) return depth < 4 ? decide(args[0], ctx, depth + 1) : deny('nesting too deep');
+  if (['rm', 'unlink', 'rmdir'].includes(cmd)) return checkRm(args, ctx);
+  if (cmd === 'find') return checkFind(args, ctx);
   if (cmd === 'git') return checkGit(args, ctx, env);
   if (cmd === 'gh') return checkGh(args, ctx);
   if (['npm', 'pnpm', 'yarn', 'bun', 'npx'].includes(cmd)) return checkPackageManager(args);
   if (['curl', 'wget', 'http', 'https'].includes(cmd)) return checkHttp(args, cmd);
-  // An unknown wrapper (setsid, flock, …) may run git or gh: check from there too.
+  // An unknown wrapper (setsid, flock, …) may run git, gh, rm or a shell: check from there too.
   if (!PRINTERS.has(cmd)) {
-    const k = args.findIndex((a) => ['git', 'gh'].includes(a.split('/').pop()));
+    const k = args.findIndex((a) => RUNS_ARGS.has(a.split('/').pop()));
     if (k !== -1) return checkSegment([...env, ...args.slice(k)], ctx, depth);
   }
   return null;
@@ -553,6 +647,24 @@ function cdTargets(w, ctx) {
   return isAbsolute(target) ? [resolve(target)] : ctx.cwds.map((c) => (c === null ? null : resolve(c, target)));
 }
 
+// The directory a wrapper runs its command in: env -C/--chdir, sudo -D/--chdir (null: none).
+function wrapperChdir(words) {
+  for (let i = 0; i < words.length; i++) {
+    const base = words[i].split('/').pop();
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i]) || KEYWORDS.has(words[i])) continue;
+    if (!Object.hasOwn(WRAPPERS, base) && base !== 'timeout') return null;
+    for (let j = i + 1; j < words.length && words[j].startsWith('-'); j++) {
+      const a = words[j];
+      const short = base === 'env' ? '-C' : ['sudo', 'doas'].includes(base) ? '-D' : null;
+      if (short === null) break;
+      if (a === short || a === '--chdir') return words[j + 1] ?? '$';
+      if (a.startsWith('--chdir=')) return a.slice('--chdir='.length);
+      if (a.startsWith(short) && a.length > 2) return a.slice(2);
+    }
+  }
+  return null;
+}
+
 // Returns {decision, reason} or null. Deny wins over ask.
 export function decide(command, ctx, depth = 0) {
   let result = null;
@@ -568,13 +680,10 @@ export function decide(command, ctx, depth = 0) {
       if (take(r)) return r;
     }
   }
-  // The tokenizer drops command substitutions from a segment, so rm or find could get a path the guard never sees.
-  if (/(^|[\s;&|(])(\S*\/)?(rm|find)\s[^;&|\n]*(`|\$\()/.test(stripHeredocs(command).text)) {
-    return deny('rm and find with a command substitution: use literal paths, so the guard can check them (#39)');
-  }
   let local = { ...ctx, branchMayChange: ctx.branchMayChange || false, cwds: ctx.cwds ?? [ctx.cwd] };
   for (const words of splitCommands(command)) {
-    const r = checkSegment(words, local, depth);
+    const dir = wrapperChdir(words);
+    const r = checkSegment(words, dir === null ? local : { ...local, cwds: cdTargets(['cd', dir], local) }, depth);
     if (take(r)) return r;
     const w = commandWords(dropRedirects(words));
     if (w.length && BRANCH_CHANGERS(w)) local = { ...local, branchMayChange: true };

@@ -314,14 +314,30 @@ test('rm: never a .git path; recursive only inside the project or scratchpad (#3
     projectDir: '/repo',
     tmpRoot: '/tmp',
     home: '/root',
-    isGitCheckout: (p) => ['/repo', '/tmp/claude-0/s/1/scratchpad/wt'].includes(p),
-    realpath: (p) => ({ '/tmp/claude-0/s/1/scratchpad/link': '/etc', '/tmp/claude-0/s/1/scratchpad/nm': '/repo/node_modules' })[p] ?? p,
+    isGitCheckout: (p) => ['/repo', '/tmp/claude-0/s/1/scratchpad/wt', '/repo/vendor/clone'].includes(p),
+    worktrees: ['/repo', '/tmp/claude-0/s/1/scratchpad/wt', '/repo/.claude/worktrees/x'],
+    // Symlinks resolved component by component, before any later `..`, as the kernel does.
+    realpath: (p) => {
+      const links = { '/tmp/claude-0/s/1/scratchpad/link': '/etc', '/tmp/claude-0/s/1/scratchpad/nm': '/repo/node_modules', '/repo/g': '/repo/.git' };
+      let out = '';
+      for (const c of p.split('/').filter(Boolean)) {
+        out = c === '..' ? out.slice(0, out.lastIndexOf('/')) : c === '.' ? out : `${out}/${c}`;
+        out = links[out] ?? out;
+      }
+      return out || '/';
+    },
   };
   const pass = ['rm -rf node_modules dist coverage', 'rm -rf /tmp/claude-0/s/1/scratchpad/rev-a', 'rm -f /tmp/out.txt',
     'rm -rf dist/*', 'rm -rf /tmp/claude-0/s/1/scratchpad/rev-*', 'rm /tmp/claude-0/s/1/scratchpad/wt/node_modules',
     'cd /tmp/claude-0/s/1/scratchpad && rm -rf rev-b', 'find dist -name "*.map" -delete', 'rm -rf ./build',
     'echo rm -rf .git', 'git rm --cached x', 'rm .gitignore.bak', 'rm -r src/old', 'rm -rf /tmp/claude-0/s/1/scratchpad/nm',
-    'git commit -F - <<EOF\nrm -rf $(x)\nEOF'];
+    'git commit -F - <<EOF\nrm -rf $(x)\nEOF',
+    // round 1 of review: text in quotes, and find from inside the project
+    "gh api repos/o/r/issues/1/comments -f body='I could not find `docs/spec.md` on main'",
+    "git commit -m 'guard: deny rm of `.git` paths (#39)'",
+    "git commit -m \"$(cat <<'EOF'\nguard: add an rm rule for `.git` paths\nEOF\n)\"",
+    'find -L dist -delete', 'find src -name "*.orig" -delete', 'rm -rf /tmp/claude-0/s/1/scratchpad/rev-a/../rev-b',
+    'env FOO=1 rm -rf dist', 'flock /tmp/l npm test'];
   for (const cmd of pass) assert.equal(d(cmd, c), 'pass', cmd);
   const denied = [
     // .git, however it is named
@@ -338,6 +354,15 @@ test('rm: never a .git path; recursive only inside the project or scratchpad (#3
     'rm -rf `echo .git`', 'rm -rf x $(echo .git)', 'busybox rm -rf .git', 'rm -rf ~root', 'rm -rf .GIT', 'rm -rf',
     'find . -exec sh -c "rm -rf $1" _ {} ;', 'rm -rf /tmp/claude-0/s/1/scratchpad/link/', "rm -rf $'.git'", 'rm -rf .gi""t',
     'rm -fr /x', 'rm -r -f /x', '(cd /etc && rm -rf x)', 'sh -c "cd /etc; rm -rf x"',
+    // round 1 of review
+    'rm -f .gi{t..t}/index', 'rm -rf .g{i..i}t', 'rm -rf .[[:alpha:]]it', 'rm -rf .[^x]it',
+    'rm -rf /tmp/claude-0/s/1/scratchpad/*', 'rm -rf /tmp/claude-0/s/1/scratchpad/w?', 'rm -rf /tmp/claude-0/s/1/scratchpad',
+    'rm -rf .claude/worktrees', 'rm -rf vendor/clone', 'rm -rf /tmp/claude-0/s/1/scratchpad/link/*',
+    'rm -rf /tmp/claude-0/s/1/scratchpad/link/../x', 'rm -rf g/', 'rm -f g/index',
+    'env -C /etc rm -rf x', 'env --chdir=/etc rm -rf x', 'sudo -D /etc rm -rf x', 'rm --r /etc',
+    'unlink .git/index', 'rmdir .git', 'find /etc -exec sudo rm -rf {} +', "ls | xargs sh -c 'rm -rf \"$@\"' _",
+    'flock /tmp/l rm -rf /etc', "trap 'rm -rf /etc' EXIT", 'toybox rm -rf .git', 'X=.git && rm -f $X/config',
+    'find . -name "*.orig" -delete',
   ];
   for (const cmd of denied) assert.equal(d(cmd, c), 'deny', cmd);
 });
