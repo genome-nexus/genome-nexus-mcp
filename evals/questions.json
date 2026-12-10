@@ -134,7 +134,7 @@
     "question": "Annotating on GRCh37, which of these variants is a nonsense (stop-gained) variant: 7:g.140453136A>T, 12:g.25398284C>T, 17:g.7578212G>A, 7:g.55259515T>G, 7:g.140753336A>T? Answer with its protein change in short HGVS notation.",
     "answer": "p.R213*",
     "tier": "pr",
-    "milestone": "M2",
+    "milestone": "M4",
     "criteria": ["A11", "A12"],
     "findings": ["F5"],
     "verified": "GRCh37 POST /annotation?isoformOverrideSource=mskcc with the five variants: p.V600E, p.G12D, p.R213*, p.L858R, and successfully_annotated false for 7:g.140753336A>T (a GRCh38 position)"
