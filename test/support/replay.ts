@@ -32,6 +32,14 @@ export function fixtureName(method: string, url: string, body: string | null): s
 
 const misses: string[] = [];
 
+/** The real fetch, taken before `setup.ts` blocks the global one, so only recording can use it. */
+const liveFetch: FetchLike = globalThis.fetch.bind(globalThis);
+
+/** Notes a request that found no fixture, for `takeMisses`. */
+export function noteMiss(method: string, url: string): void {
+  misses.push(`${method} ${url}`);
+}
+
 /**
  * Requests that found no fixture since the last call, which empties the list. The client reads a
  * replay error as a network failure and retries, so `setup.ts` fails the test from this list instead.
@@ -54,13 +62,17 @@ function toResponse(fixture: Fixture): Response {
  * (`GN_RECORD=1`). A missing fixture is an error, recorded for `takeMisses`; replay never reaches the
  * network.
  */
-export function replayFetch(dir: string = FIXTURE_DIR, record: boolean = process.env['GN_RECORD'] === '1'): FetchLike {
+export function replayFetch(
+  dir: string = FIXTURE_DIR,
+  record: boolean = process.env['GN_RECORD'] === '1',
+  live: FetchLike = liveFetch,
+): FetchLike {
   return async (url, init) => {
     const method = init.method ?? 'GET';
     const body = typeof init.body === 'string' ? init.body : null;
     const file = join(dir, fixtureName(method, url, body));
     if (record) {
-      const res = await fetch(url, init);
+      const res = await live(url, init);
       const fixture: Fixture = {
         request: { method, url, body },
         response: {
@@ -75,7 +87,7 @@ export function replayFetch(dir: string = FIXTURE_DIR, record: boolean = process
       return toResponse(fixture);
     }
     if (!existsSync(file)) {
-      misses.push(`${method} ${url}`);
+      noteMiss(method, url);
       throw new Error(`No fixture for ${method} ${url} (${file}). Record it with npm run fixtures:record.`);
     }
     return toResponse(JSON.parse(readFileSync(file, 'utf8')) as Fixture);

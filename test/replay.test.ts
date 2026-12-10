@@ -14,7 +14,6 @@ const tempDir = (): string => {
   return dir;
 };
 afterEach(() => {
-  vi.unstubAllGlobals();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
@@ -41,8 +40,11 @@ describe('replayFetch', () => {
     expect(takeMisses()).toEqual(['GET https://www.genomenexus.org/version', 'GET https://www.genomenexus.org/version']);
   });
 
-  it('blocks the real network outside recording', async () => {
+  it('blocks the real network, and fails a test whose client uses it', async () => {
     await expect(fetch('https://www.genomenexus.org/version')).rejects.toThrow(/may not reach the network/);
+    const client = new GenomeNexusClient(loadConfig({}), { retryDelayMs: 0 });
+    await client.request('GRCh37', { path: path`/version` }, callDeadline(1000)).catch(() => undefined);
+    expect(takeMisses()).toEqual(Array(3).fill('GET https://www.genomenexus.org/version'));
   });
 
   it('replays what it recorded: status, Retry-After, content type and an empty body', async () => {
@@ -50,11 +52,9 @@ describe('replayFetch', () => {
     const live = vi.fn(() =>
       Promise.resolve(new Response(null, { status: 429, headers: { 'retry-after': '7', 'x-other': 'dropped' } })),
     );
-    vi.stubGlobal('fetch', live);
     const url = 'https://www.genomenexus.org/annotation';
     const init: RequestInit = { method: 'POST', body: '["7:g.140453136A>T"]' };
-    const recorded = await replayFetch(dir, true)(url, init);
-    vi.unstubAllGlobals();
+    const recorded = await replayFetch(dir, true, live)(url, init);
     expect(live).toHaveBeenCalledTimes(1);
     const file = JSON.parse(readFileSync(join(dir, fixtureName('POST', url, init.body as string)), 'utf8')) as unknown;
     expect(file).toEqual({
