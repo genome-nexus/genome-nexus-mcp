@@ -24,12 +24,12 @@ All of these live in the repo and change only through PRs.
 | `AGENTS.md` | Rules for any coding agent: commands, workflow, never-list, trust, API gotchas. |
 | `CLAUDE.md` | Imports `AGENTS.md` and adds Claude Code specifics. Together **under 200 lines.** |
 | `.claude/rules/*.md` | Path-scoped rules (e.g. only for `src/tools/**`), loaded only when matching files are touched. |
-| `.claude/skills/` | Three procedures: `milestone`, `eval-run`, `retro` (§7). |
+| `.claude/skills/` | Procedures: `retro` now; `milestone` and `eval-run` with the first code (§7). |
 | `.claude/agents/spec-reviewer.md` | Read-only reviewer subagent (§7). |
-| `.claude/settings.json` | PreToolUse guard, Stop and SessionStart hooks (§5). |
+| `.claude/settings.json`, `.claude/hooks/` | PreToolUse guard (`guard.mjs`, with tests) and SessionStart sentinel now; Stop hook and dependency install with the first code (§5). |
 | `.claude/trusted-reviewers` | Maintainers' GitHub logins (§6). A file, because the collaborator API is not readable from cloud sessions. |
 | `.github/workflows/` | CI on every PR and the weekly live check (§5). |
-| `.github/pull_request_template.md` | Linked issue; criteria covered; commands run with output; eval report (§8); evidence for any claimed improvement; snapshot changes; reviewer findings; changed expected answers; instruction changes; lessons (§7). |
+| `.github/pull_request_template.md` | Linked issue; what and why; criteria covered; commands run with their results; eval report (§8); evidence for any claimed improvement; snapshot changes; changed expected answers; instruction changes; reviewer findings; assumptions; lessons (§7). |
 | `docs/learnings/` | One entry per milestone retro: the lessons kept, each linked to the PR or comment that motivated it, and the signals table (§9). |
 
 ## 3. Issues and pull requests
@@ -58,11 +58,11 @@ Rules for PRs at G3 (evidence before claims, small PRs, listing changed expected
 
 **What the agent never does** is listed under "Never" in `AGENTS.md`, which every session loads even when hooks don't. Because the token has admin rights, the guard and the ruleset back those rules up where they can.
 
-**Guard (PreToolUse hook)**, an allowlist rather than a list of blocked commands. Allowed: read-only `gh api` calls; creating issues, PRs and comments, and editing its own, and adding labels other than `ready`; marking its own PRs ready for review; non-force pushes to the agent's own `claude/*` branches. Merge and publish calls raise a permission prompt (§3, §12). Every other `gh` command, `gh api` write and `git push` is blocked, as is `npm publish`. It matches command patterns, so it is a speed bump against mistakes and injection, not a security boundary.
+**Guard (PreToolUse hook)**, an allowlist rather than a list of blocked commands. Allowed: read-only `gh api` calls; creating issues, PRs and comments, and editing or deleting its own (written from this account and carrying an agent footer); adding labels other than `ready`; marking its own PRs ready or draft; resolving review threads; re-running CI; non-force pushes to the agent's own `claude/*` branches. Merges, auto-merge, releases, tags and `npm publish` raise a permission prompt (§3, §12). Every other `gh` command, `gh api` write and `git push` is blocked. It matches command patterns, so it is a speed bump against mistakes and injection, not a security boundary.
 
-**Ruleset on `main`**, set by maintainers before the scaffolding PR merges (that PR adds CI):
+**Ruleset on `main`**, set by maintainers before the scaffolding PR merges:
 - require a pull request
-- require status checks
+- require status checks, once CI exists (with the first code)
 - block force pushes and deletion
 - **require no approvals:** the merge is the approval. Cloud-session PRs are authored under a maintainer's own account, and GitHub doesn't allow approving your own PR. CODEOWNERS waits until a second maintainer works on the repo.
 
@@ -70,8 +70,8 @@ The ruleset stops direct pushes but not merges: the agent acts as a maintainer's
 
 **Hooks (`.claude/settings.json`)**
 - **PreToolUse guard:** as above.
-- **Stop hook:** runs `npm run check` when files under `src/` or `test/` changed since its last passing run. On failure it blocks finishing and feeds the output back to the agent. It respects the documented loop guard so it can't block forever (§12).
-- **SessionStart hook:** installs dependencies when the lockfile has changed, and prints a fixed sentinel line.
+- **Stop hook** (with the first code): runs `npm run check` when files under `src/` or `test/` changed since its last passing run. On failure it blocks finishing and feeds the output back to the agent. It respects the documented loop guard so it can't block forever (§12).
+- **SessionStart hook:** prints a fixed sentinel line once it has loaded the guard; with the first code it also installs dependencies when the lockfile has changed.
 - **Where hooks load:** repo hooks load only in a cloud session with **one** repository that is not a thread inside a Claude project. Development sessions therefore attach only this repo. If the sentinel is missing at session start, hooks are off: the agent follows the `AGENTS.md` rules, runs the checks by hand, and says so in the PR.
 
 **CI on every PR**
@@ -122,7 +122,7 @@ This section covers the development workflow. How the server itself handles untr
 5. **Spec drift:** compare the implementation with the acceptance criteria; propose spec amendments as a PR, never silently.
 6. **Record the signals** (§9).
 
-**`spec-reviewer` subagent** — read-only tools. It sees the diff and `docs/spec.md` but not how the code was written, and reports correctness against the spec and any unlisted change to an expected eval answer. It is told to skip style.
+**`spec-reviewer` subagent** — read-only by instruction: its tools are Read, Grep, Glob and Bash, and Bash is meant only for `git diff`, `log` and `show`. It sees the diff and `docs/spec.md` but not how the code was written, and reports correctness against the spec and any unlisted change to an expected eval answer. It is told to skip style.
 
 Evals for `retro` itself are deferred; notes are in #1.
 
@@ -166,18 +166,18 @@ Product questions, such as the npm package name and whether and where to run a h
 ## 11. Bootstrapping order
 
 1. Done: the uncommitted spike code was discarded; findings remain in #1.
-2. **G0:** this document (#2, merged); `AGENTS.md` and `CLAUDE.md` with what is knowable before code (#3); then the scaffolding PR: three skills, `spec-reviewer`, hooks including the guard, PR template, the trusted-reviewers file with proposed logins, CI workflow, and tooling the agent picks (Node version, test runner, linter). Maintainers set the ruleset before it merges.
+2. **G0:** this document (#2, merged); `AGENTS.md` and `CLAUDE.md` with what is knowable before code (#3); then the scaffolding PR with the code-independent parts (#4): `retro`, `spec-reviewer`, the guard and sentinel hooks, PR template, the trusted-reviewers file. Maintainers set the ruleset before it merges. CI, tooling (Node version, test runner, linter), the Stop hook and the `milestone` and `eval-run` skills come with the first code.
 3. **G1:** `docs/spec.md` rewritten as acceptance criteria. The agent interviews maintainers one question at a time, then discussion continues in the PR.
 4. **G2:** evals and plan.
 5. Implementation milestones (G3), each followed by `retro`, and releases (G4) in the order the plan sets.
 
 ## 12. To confirm when building
 
-- The Stop-hook loop-guard field (`stop_hook_active`) and the continuation cap, read from a summarized part of the hooks documentation.
+- Confirmed: the Stop hook's loop-guard field is `stop_hook_active`, and Claude Code ends the turn after eight consecutive continuations (adjustable with `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`).
 - Whether REST `performed_via_github_app` marks the agent's comments, labels and issues. If it does, it becomes the primary marker of the agent's own text, with the footer as backup.
 - The `claude -p` flags that isolate eval runs from project settings (e.g. `--strict-mcp-config`, settings sources), that a nested `claude -p` can authenticate inside a cloud session, and that the session's network allows the Genome Nexus API hosts.
 - Whether `/doctor prompt-audit` exists, for `retro`'s prune step.
-- That a PreToolUse hook returning an `ask` decision still prompts in every permission mode, for merge and publish calls.
+- That a PreToolUse hook returning an `ask` decision still prompts in every permission mode, for merge and publish calls. The hooks docs confirm it for auto mode only.
 
 ## Sources
 

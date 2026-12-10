@@ -1,0 +1,25 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.mjs\""
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"import(process.env.CLAUDE_PROJECT_DIR + '/.claude/hooks/guard.mjs').then(() => console.log('genome-nexus-mcp: repo hooks active (PreToolUse guard on)'))\""
+          }
+        ]
+      }
+    ]
+  }
+}
