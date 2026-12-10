@@ -60,7 +60,7 @@ function baseUrl(env: Env, name: string, fallback: string): string | null {
   if (value.toLowerCase() === 'disabled') return null;
   const accepted = 'an http or https URL without credentials, query or fragment, or "disabled"';
   // Require the scheme and // as typed: WHATWG parsing would also accept https:host and https:/host.
-  if (!/^https?:\/\/[^/\\]/i.test(value)) throw new ConfigError(name, accepted);
+  if (!/^https?:\/\/[^/\\]/i.test(value) || /[\s\\]/.test(value)) throw new ConfigError(name, accepted);
   let url: URL;
   try {
     url = new URL(value);
@@ -68,7 +68,7 @@ function baseUrl(env: Env, name: string, fallback: string): string | null {
     throw new ConfigError(name, accepted);
   }
   const bad =
-    (url.protocol !== 'https:' && url.protocol !== 'http:') || /[?#]/.test(value) || url.username !== '' || url.password !== '';
+    (url.protocol !== 'https:' && url.protocol !== 'http:') || /[?#]/.test(value) || url.username !== '' || url.password !== '' || url.port === '0';
   if (bad) throw new ConfigError(name, accepted);
   return `${url.origin}${url.pathname}`.replace(/\/+$/, '');
 }
