@@ -15,11 +15,22 @@ export interface UpstreamPath {
   readonly [upstreamPathBrand]: true;
 }
 
-const SUMMARY = /^\/annotation\/summary(?:[/?]|$)/;
+const SUMMARY = /^\/annotation\/summary(?:\/|$)/i;
+
+/** The path as upstream routes it: repeated slashes collapsed, dot segments resolved, escapes decoded. */
+function routedPath(value: string): string {
+  const resolved = new URL(value.replace(/\/+/g, '/'), 'http://x').pathname.replace(/\/+/g, '/');
+  try {
+    return decodeURIComponent(resolved);
+  } catch {
+    return resolved;
+  }
+}
 
 function refuseSummary(value: string): void {
   // U1: the summary endpoint answers bad input with HTTP 200 and HTML (F3) and fails whole batches (F5).
-  if (SUMMARY.test(value)) throw new Error('Never call /annotation/summary (spec U1); use /annotation.');
+  // Upstream also routes /annotation//summary and /annotation/./summary to it.
+  if (SUMMARY.test(routedPath(value))) throw new Error('Never call /annotation/summary (spec U1); use /annotation.');
 }
 
 /**
@@ -82,12 +93,13 @@ export class GenomeNexusClient {
     options: ClientOptions = {},
   ) {
     this.fetch = options.fetch ?? ((url, init) => fetch(url, init));
-    this.now = options.now ?? Date.now;
+    this.now = options.now ?? (() => performance.now());
     this.retryDelayMs = options.retryDelayMs ?? 250;
   }
 
   /** `GET /version` for a build, cached for at most one hour (U2). */
   async version(build: Build, deadline: Deadline): Promise<unknown> {
+    // `now` is monotonic by default, so setting the clock back cannot stretch the hour.
     const cached = this.versionCache.get(build);
     if (cached && this.now() - cached.at < VERSION_TTL_MS) return cached.value;
     const value = await this.request(build, { path: path`/version` }, deadline);
@@ -110,7 +122,8 @@ export class GenomeNexusClient {
     const url = `${base}${req.path.value}${query}`;
     const init: RequestInit = {
       method: req.method ?? 'GET',
-      redirect: 'error',
+      // A redirect is a status like any other (E5a), and is never followed off the build's host (B1).
+      redirect: 'manual',
       headers:
         req.body === undefined
           ? { accept: 'application/json' }
@@ -132,12 +145,12 @@ export class GenomeNexusClient {
     if (failure.kind === 'timeout') {
       throw new GnError(
         'UPSTREAM_TIMEOUT',
-        `Genome Nexus (${build}) did not answer within ${this.config.timeoutMs / 1000} s, twice. Try again later.`,
+        `Genome Nexus (${build}) did not answer within ${this.config.timeoutMs / 1000} s, after one retry. Try again later.`,
       );
     }
     throw failure.kind === 'status'
       ? statusError(build, failure)
-      : new GnError('UPSTREAM_ERROR', `Genome Nexus (${build}) could not be reached, twice. Try again later.`);
+      : new GnError('UPSTREAM_ERROR', `Genome Nexus (${build}) could not be reached, after one retry. Try again later.`);
   }
 
   private async attempt(url: string, init: RequestInit, call: AbortSignal): Promise<{ ok: true; text: string } | Failure> {
@@ -149,7 +162,7 @@ export class GenomeNexusClient {
       const text = await res.text();
       if (res.ok) return { ok: true, text };
       if (res.status === 429) {
-        const retry = retryAfterSeconds(res.headers.get('retry-after'), this.now());
+        const retry = retryAfterSeconds(res.headers.get('retry-after'), Date.now());
         throw new GnError(
           'RATE_LIMITED',
           rateLimitedMessage(retry),
