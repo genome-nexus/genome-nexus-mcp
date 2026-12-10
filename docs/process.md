@@ -109,7 +109,7 @@ This section covers the development workflow. How the server itself handles untr
 5. Run `eval-run`.
 6. Run `spec-reviewer`.
 7. Open a draft PR with the template's evidence.
-8. Subscribe to PR activity; fix CI failures and act on maintainers' comments (§6). After each push that responds to review findings or maintainers' comments, rerun `spec-reviewer` and reread the description against the diff (`AGENTS.md`).
+8. Subscribe to PR activity; fix CI failures and act on maintainers' comments (§6). After each push that responds to review findings or maintainers' comments, run a new `spec-reviewer` and reread the description against the diff (none needed after a push that only addresses Nits; `AGENTS.md`).
 9. **Lessons:** fill in the PR's "Lessons" section (`AGENTS.md`).
 
 **`eval-run`** — runs the eval comparison and writes the report for the PR (§8).
@@ -122,7 +122,7 @@ This section covers the development workflow. How the server itself handles untr
 5. **Spec drift:** compare the implementation with the acceptance criteria; propose spec amendments as a PR, never silently.
 6. **Record the signals** (§9).
 
-**`spec-reviewer` subagent** — read-only by instruction: its tools are Read, Grep, Glob and Bash, and Bash is meant only for `git diff`, `log` and `show`. It sees the diff and `docs/spec.md` but not how the code was written, and reports correctness against the spec and any unlisted change to an expected eval answer. It is told to skip style.
+**`spec-reviewer` subagent** — read-only by instruction: its tools are Read, Grep, Glob and Bash, and Bash is meant only for `git diff`, `log` and `show` and `gh api` GET requests. It sees the diff, the PR description and `docs/spec.md` but not how the code was written, and reports correctness against the spec, any unlisted change to an expected eval answer, and claims in the PR description that the diff doesn't support. It is told to skip style.
 
 Evals for `retro` itself are deferred; notes are in #1.
 
