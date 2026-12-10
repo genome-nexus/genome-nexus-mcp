@@ -510,7 +510,8 @@ function defaultContext(cwd) {
     },
     fetchPost: (endpoint) => JSON.parse(execFileSync('gh', ['api', endpoint, '--jq', '{body: (.body // ""), login: .user.login}'],
       { encoding: 'utf8', timeout: 15000 })),
-    originRepo: () => repoFromUrl(execFileSync('git', ['-C', cwd, 'remote', 'get-url', PUSH_REMOTE], { encoding: 'utf8', timeout: 15000 })),
+    // the project's origin, not the hook's cwd, which may be a nested clone of another repository
+    originRepo: () => repoFromUrl(execFileSync('git', ['-C', process.env.CLAUDE_PROJECT_DIR || cwd, 'remote', 'get-url', PUSH_REMOTE], { encoding: 'utf8', timeout: 15000 })),
     ownLogin: () => execFileSync('gh', ['api', 'user', '--jq', '.login'], { encoding: 'utf8', timeout: 15000 }).trim(),
   };
 }
