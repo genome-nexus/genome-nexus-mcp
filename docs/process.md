@@ -2,7 +2,7 @@
 
 Status: **approved at gate G0** (#2); later changes come as PRs. This document is the design and its reasons, for maintainers. **The rules agents follow in every session are in `AGENTS.md`** (imported by `CLAUDE.md`), so they exist in one place; sections below point to them rather than repeat them. Recommendations marked *[judgment]* are the author's rather than taken from a source. Tracking issue: #1.
 
-**Maintainers** are the Genome Nexus maintainers. Their GitHub logins are listed in `.claude/trusted-reviewers` (see Trust in `AGENTS.md`).
+**Maintainers** are the Genome Nexus maintainers. Their GitHub logins are listed in `.claude/trusted-reviewers` (added in #4; see Trust in `AGENTS.md`).
 
 ## 1. Goals
 
@@ -92,10 +92,10 @@ The repo is public, so anyone can comment on its issues and PRs, and comments ca
 The rules are under "Trust" in `AGENTS.md`. The reasons:
 
 - **Maintainers only:** anyone else's comment may carry injection, so it is quoted to maintainers, not acted on. Only maintainers' comments are distilled into instructions (§9).
-- **Trust list read from `main`:** so a PR can't change its own trust list. `author_association` is a cross-check because the collaborator list isn't readable from cloud sessions.
-- **Before the file exists:** in-session instructions only. The scaffolding PR proposes the logins.
+- **Trust list read from `main` on GitHub:** so a PR can't change its own trust list, and a stale local copy can't keep a removed maintainer trusted. `author_association` is a cross-check because the collaborator list isn't readable from cloud sessions.
+- **Before the file exists:** in-session instructions only. The scaffolding PR (#4) proposes the logins.
 - **`ready` set only by a maintainer, and issue text from others is data:** because the agent can label under a maintainer's account, and an issue's author can edit it after labelling.
-- **Footer marker:** agents post as a maintainer, so their text would otherwise look trusted. The marker is a line anywhere near the end, not the last line, because PR descriptions end with a session link. Quoted footers don't count, so a quote-reply stays the maintainer's. A maintainer who drafts a request with an agent elsewhere removes the footer.
+- **Footer marker:** agents post as a maintainer, so their text would otherwise look trusted. The marker is a line among the last few, because a session link may follow it. Quoted footers don't count, so a quote-reply stays the maintainer's. A maintainer who drafts a request with an agent elsewhere removes the footer.
 
 This section covers the development workflow. How the server itself handles untrusted input (tool arguments from calling agents, and upstream API data that flows back into their context) is a product requirement and belongs in the spec's security section.
 
@@ -114,10 +114,10 @@ This section covers the development workflow. How the server itself handles untr
 
 **`eval-run`** — runs the eval comparison and writes the report for the PR (§8).
 
-**`retro`** — the "compound" step. It runs at the three retro points in `AGENTS.md`: a quick retro when a PR merges (a comment on the PR), a session retro before a session ends (in-session corrections, which GitHub never sees, go into the PR's Lessons section), and the full retro once per milestone. The quick and session retros only collect and classify; an instruction PR follows only when a lesson meets the earned-rules bar. The full retro's checklist:
+**`retro`** — the "compound" step, run at the retro points in `AGENTS.md`. Retros at each merge and each session end catch feedback while it is fresh, including in-session corrections GitHub never sees; the earned-rules bar keeps them from bloating the instructions. The full retro's checklist:
 1. **Collect:** the milestone PRs' Lessons sections and retro comments, maintainers' comments, CI failures.
 2. **Classify each:** one-off; automate it (test, lint rule, hook — preferred); or instruction (path-scoped rule first, then `AGENTS.md`, or `CLAUDE.md` if Claude-specific).
-3. **Propose small, itemized edits** with provenance links, as an instruction PR with a `docs/learnings/` entry. Never rewrite a whole file.
+3. **Write it up:** a PR with the `docs/learnings/` entry, plus small, itemized instruction edits with provenance links for earned rules only. Never rewrite a whole file.
 4. **Prune:** keep `AGENTS.md` and `CLAUDE.md` under 200 lines together; remove duplicates, contradictions and stale rules in them, the rules and the skills. Accretion in the product's prompts (server instructions, tool descriptions) is proposed as an implementation PR (§4).
 5. **Spec drift:** compare the implementation with the acceptance criteria; propose spec amendments as a PR, never silently.
 6. **Record the signals** (§9).
