@@ -117,6 +117,12 @@ describe('GenomeNexusClient', () => {
     expect(calls).toHaveLength(0);
   });
 
+  it('asks for JSON, which spec I7 relies on (F24)', async () => {
+    const { fn, calls } = fakeFetch(json({}));
+    await client(fn).request('GRCh37', { path: path`/version` }, call());
+    expect(calls[0]?.init.headers).toEqual({ accept: 'application/json' });
+  });
+
   it('POSTs JSON', async () => {
     const { fn, calls } = fakeFetch(json([]));
     await client(fn).request('GRCh37', { method: 'POST', path: path`/annotation`, body: ['1:g.1A>T'] }, call());
