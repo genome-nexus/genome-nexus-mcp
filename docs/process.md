@@ -70,7 +70,7 @@ The ruleset stops direct pushes but not merges: the agent acts as a maintainer's
 
 **Hooks (`.claude/settings.json`)**
 - **PreToolUse guard:** as above.
-- **Stop hook** (with the first code): runs `npm run check` when files under `src/` or `test/` changed since its last passing run. On failure it blocks finishing and feeds the output back to the agent. It respects the documented loop guard so it can't block forever (§12).
+- **Stop hook:** runs `npm run check` when the code, tests, scripts or package and tool config changed since its last passing run (and at a session's first stop). On failure it blocks finishing and feeds the output back to the agent. On the documented loop guard's second pass it runs again but only warns, so it can't block forever and a remaining failure is still reported (§12).
 - **SessionStart hook:** prints a fixed sentinel line once it has loaded the guard; with the first code it also installs dependencies when the lockfile has changed.
 - **Where hooks load:** repo hooks load only in a cloud session with **one** repository that is not a thread inside a Claude project. Development sessions therefore attach only this repo. If the sentinel is missing at session start, hooks are off: the agent follows the `AGENTS.md` rules, runs the checks by hand, and says so in the PR.
 

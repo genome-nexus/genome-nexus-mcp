@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Stop hook (docs/process.md §5): runs `npm run check` when files under src/ or test/ changed
+// Stop hook (docs/process.md §5): runs `npm run check` when the files it checks changed
 // since the last passing run. On failure it blocks finishing and feeds the output back. On the
 // loop guard's second pass (`stop_hook_active`) it runs again but only warns, so it never blocks
 // twice in a row and a failure that remains is still reported.
@@ -12,9 +12,21 @@ import { fileURLToPath } from 'node:url';
 const PASS_FILE = '.claude/.stop-check-pass';
 const MAX_REASON = 4000;
 
-/** Hash of the paths and contents of tracked and untracked files under src/ and test/. */
+/** What `npm run check` depends on: sources, tests, scripts, and the package and tool config. */
+export const CHECKED_PATHS = [
+  'src',
+  'test',
+  'scripts',
+  'package.json',
+  'package-lock.json',
+  ':(glob)tsconfig*.json',
+  ':(glob)*.config.js',
+  ':(glob)*.config.ts',
+];
+
+/** Hash of the paths and contents of the tracked and untracked files in CHECKED_PATHS. */
 export function fingerprint(root) {
-  const out = execFileSync('git', ['ls-files', '-z', '-co', '--exclude-standard', '--', 'src', 'test'], {
+  const out = execFileSync('git', ['ls-files', '-z', '-co', '--exclude-standard', '--', ...CHECKED_PATHS], {
     cwd: root,
     encoding: 'utf8',
   });
@@ -74,7 +86,7 @@ function main() {
   }
   const output = tail(`${run.stdout ?? ''}${run.stderr ?? run.error?.message ?? ''}`);
   const message = lastPass
-    ? 'npm run check failed after changes under src/ or test/'
+    ? 'npm run check failed after changes to the code, tests or tool config'
     : 'npm run check failed (first check this session)';
   process.stdout.write(
     JSON.stringify(

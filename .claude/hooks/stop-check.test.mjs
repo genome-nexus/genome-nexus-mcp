@@ -41,7 +41,7 @@ test('isEntryPoint: follows symlinks', async () => {
   }
 });
 
-test('fingerprint: changes with src/ and test/ contents, not with other files', () => {
+test('fingerprint: changes with the checked files, not with other files', () => {
   const root = mkdtempSync(join(tmpdir(), 'stop-check-'));
   execFileSync('git', ['init', '-q'], { cwd: root });
   mkdirSync(join(root, 'src'));
@@ -54,7 +54,26 @@ test('fingerprint: changes with src/ and test/ contents, not with other files', 
   const second = fingerprint(root);
   assert.notEqual(second, first);
   writeFileSync(join(root, 'test/a.test.ts'), 'new');
-  assert.notEqual(fingerprint(root), second);
+  let last = fingerprint(root);
+  assert.notEqual(last, second);
+  // Non-ASCII names: git quotes them unless -z is used, which would hide their contents.
+  const name = `src/${String.fromCodePoint(0xe9)}.ts`;
+  for (const content of ['one', 'two']) {
+    writeFileSync(join(root, name), content);
+    const next = fingerprint(root);
+    assert.notEqual(next, last, `${name} ${content}`);
+    last = next;
+  }
+  // Package and tool config and scripts can break the check too.
+  mkdirSync(join(root, 'scripts'));
+  for (const file of ['package.json', 'package-lock.json', 'tsconfig.build.json', 'eslint.config.js', 'vitest.config.ts', 'scripts/x.mjs']) {
+    writeFileSync(join(root, file), file);
+    const next = fingerprint(root);
+    assert.notEqual(next, last, file);
+    last = next;
+  }
+  writeFileSync(join(root, 'docs.md'), 'not checked');
+  assert.equal(fingerprint(root), last);
 });
 
 test('tail: keeps the end of long output', () => {
