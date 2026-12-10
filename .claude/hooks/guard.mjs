@@ -2,7 +2,9 @@
 // PreToolUse guard for shell commands (Bash and Monitor tools). Backs up "Never" in AGENTS.md; design in docs/process.md §5.
 // It matches command patterns, so it is a speed bump against mistakes and injection, not a security boundary.
 // Known gaps, inherent to pattern matching: commands run by other interpreters (python -c, node -e),
-// commands named through variables ($GH), find -exec, process substitution, git aliases already in config.
+// commands named through variables ($GH), find -exec, process substitution, git aliases already in config,
+// and shell syntax this tokenizer doesn't model. Four review rounds kept finding new forms; the ruleset on
+// main is the real backstop for pushes. Add a regression test for each bypass found in practice.
 // Decisions: "deny" blocks, "ask" raises a permission prompt, null leaves the normal permission flow.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -91,6 +93,20 @@ export function splitCommands(cmd) {
       i++;
     } else if (c === '$' && src[i + 1] === '(') {
       endSegment(); i++;
+    } else if (c === '$' && src[i + 1] === "'") {
+      // ANSI-C quoting: $'...' with simple escapes.
+      let j = i + 2;
+      for (; j < src.length && src[j] !== "'"; j++) {
+        if (src[j] === '\\' && j + 1 < src.length) {
+          const e = src[++j];
+          if (e === 'x') { word += String.fromCharCode(parseInt(src.slice(j + 1, j + 3), 16)); j += 2; }
+          else if (/[0-7]/.test(e)) { const m = src.slice(j).match(/^[0-7]{1,3}/)[0]; word += String.fromCharCode(parseInt(m, 8)); j += m.length - 1; }
+          else word += ({ n: '\n', t: '\t' })[e] ?? e;
+        } else word += src[j];
+      }
+      inWord = true; i = j;
+    } else if (c === '|' && src[i - 1] === '>') {
+      word += c; inWord = true; // >| redirect
     } else if (c === '&' && (src[i - 1] === '>' || src[i - 1] === '<' || src[i + 1] === '>')) {
       word += c; inWord = true; // part of a redirect: 2>&1, <&3, &>file
     } else if (c === '`' || c === ')' || c === '(' || c === ';' || c === '\n' || c === '|' || c === '&') {
@@ -112,7 +128,10 @@ export function splitCommands(cmd) {
 const WRAPPERS = {
   sudo: ['-u', '-g', '-C', '-D', '-h', '-p', '-U', '-r', '-t', '-T'], env: ['-u', '-C', '--unset', '--chdir'],
   command: [], nohup: [], time: ['-f', '-o'], exec: ['-a'], nice: ['-n', '--adjustment'], stdbuf: ['-i', '-o', '-e'],
+  setsid: [], doas: ['-u', '-C'], ionice: ['-c', '-n', '-p'], unbuffer: [], caffeinate: [],
 };
+// Commands that only print their arguments; a git or gh word after them is not run.
+const PRINTERS = new Set(['echo', 'printf', 'grep', 'rg', 'egrep', 'fgrep', 'cat', 'man', 'which', 'type', 'test', '[']);
 const KEYWORDS = new Set(['do', 'then', 'else', 'elif', 'if', 'while', 'until', '!', '{', '}']);
 
 // Drop leading VAR=value assignments, shell keywords and wrappers such as sudo or env.
@@ -142,8 +161,8 @@ function commandWords(words) {
 function dropRedirects(words) {
   const out = [];
   for (let i = 0; i < words.length; i++) {
-    if (/^\d*(>>?|<|&>)$/.test(words[i])) { i++; continue; }
-    if (/^\d*(>>?|<|&>)./.test(words[i])) continue;
+    if (/^\d*(>>?|>\||<|&>)$/.test(words[i])) { i++; continue; }
+    if (/^\d*(>>?|>\||<|&>)./.test(words[i])) continue;
     out.push(words[i]);
   }
   return out;
@@ -178,23 +197,25 @@ function checkGitPush(args, ctx, gitDir) {
     return deny('this command changes directory or branch before pushing; push with an explicit claude/* refspec');
   }
   if (!refspecs.length) refspecs.push(ctx.currentBranch(gitDir) || '');
+  let tagPush = false;
   for (const spec of refspecs) {
     if (spec.startsWith('+')) return deny(`force refspec ${spec} is not allowed`);
     if (spec.startsWith(':')) return deny(`deleting a remote branch (${spec}) is not allowed`);
     let dst = spec.includes(':') ? spec.split(':').pop() : spec;
     if (dst === 'HEAD' || dst === '@') dst = ctx.currentBranch(gitDir) || dst;
-    if (dst.startsWith('refs/tags/')) return deny('pushing tags is publishing; ask a maintainer (AGENTS.md: Never)');
+    if (dst.startsWith('refs/tags/')) { tagPush = true; continue; }
     dst = dst.replace(/^refs\/heads\//, '');
     if (PROTECTED_BRANCH.test(dst)) return deny(`pushing to ${dst} is not allowed; open a PR`);
     if (!OWN_BRANCH.test(dst)) return deny(`push only to your own claude/* branches, not "${dst}"`);
   }
-  return null;
+  return tagPush ? ask('a tag needs a maintainer\'s request for it in the session (AGENTS.md: Never)') : null;
 }
 
 // Config keys an agent must not set: identity, aliases (which can hide a push), push targets.
 const PROTECTED_CONFIG = /^(user\.|alias\.|push\.default$|remote\.[^.]+\.(push|mirror|url|pushurl)$|url\.)/i;
 
-function checkGit(args, ctx) {
+function checkGit(args, ctx, env = []) {
+  if (env.some((a) => /^GIT_CONFIG/.test(a))) return deny('set git config through files reviewed in a PR, not GIT_CONFIG_* variables');
   let i = 0;
   let gitDir = ctx.cwd;
   while (i < args.length && args[i].startsWith('-')) {
@@ -204,6 +225,8 @@ function checkGit(args, ctx) {
       if (PROTECTED_CONFIG.test((args[i + 1] || '').split('=')[0])) return deny(`git -c ${args[i + 1]} is not allowed`);
       i += 2; continue;
     }
+    const cfgEnv = a === '--config-env' ? args[i + 1] : a.match(/^--config-env=(.*)$/)?.[1];
+    if (cfgEnv !== undefined && PROTECTED_CONFIG.test(cfgEnv.split('=')[0])) return deny(`git --config-env ${cfgEnv} is not allowed`);
     if (['--git-dir', '--work-tree', '--namespace', '--config-env', '--exec-path', '--super-prefix'].includes(a)) { i += 2; continue; }
     i++;
   }
@@ -235,7 +258,14 @@ export function parseGhApi(args) {
     let val;
     const eq = a.match(/^(--[a-z-]+)=(.*)$/s);
     if (eq) { a = eq[1]; val = eq[2]; }
-    else if (/^-[XfFHqtp]./.test(a)) { val = a.slice(2); a = a.slice(0, 2); }
+    else if (/^-[a-zA-Z]{2,}/.test(a) || /^-[XfFHqtp]./.test(a)) {
+      // Grouped short flags (-iXPUT, -iF x): booleans first, then at most one flag that takes a value.
+      const k = [...a.slice(1)].findIndex((ch) => 'XfFHqtp'.includes(ch));
+      if (k === -1) continue;
+      const flag = '-' + a[k + 1];
+      const rest = a.slice(k + 2);
+      a = flag; if (rest) val = rest;
+    }
     if (GH_API_VALUE_OPTS.has(a)) {
       if (val === undefined) val = args[++i];
       if (a === '-X' || a === '--method') method = String(val).toUpperCase();
@@ -274,6 +304,7 @@ const ASK = [
   ['PUT', re('pulls/\\d+/merge'), 'merging needs a maintainer\'s request for this PR in the session (AGENTS.md: Never)'],
   ['PUT', re('pulls/\\d+/ccr/auto_merge'), 'auto-merge needs a maintainer\'s request for this PR in the session'],
   ['POST', re('releases'), 'publishing a release needs a maintainer\'s request in the session'],
+  ['POST', re('git/refs'), 'creating a ref needs a maintainer\'s request in the session (tags only)'],
 ];
 const mentionsReady = (text) => /(^|[=\/\s,"'\[])ready($|[\s,"'\]])/i.test(text);
 
@@ -334,8 +365,12 @@ function checkPackageManager(args) {
   return bad ? deny(`${bad} is not allowed`) : null;
 }
 
-function checkHttp(args) {
+function checkHttp(args, cmd) {
   if (!args.some((a) => /(api|uploads)\.github\.com/i.test(a))) return null;
+  // httpie sends a request body (and switches to POST) when given data items: key=value, key:=json, key@file.
+  if ((cmd === 'http' || cmd === 'https') && args.some((a) => !a.startsWith('-') && /^[^\s=:@\/]+(:=@?|=@?|@)(?!=)/.test(a) && !/==/.test(a))) {
+    return deny('use gh api for GitHub writes');
+  }
   if (args.some((a) => /^(POST|PUT|PATCH|DELETE)$/i.test(a))) return deny('use gh api for GitHub writes');
   const getMode = args.some((a) => a === '-G' || a === '--get' || /^-[a-zA-Z]*G[a-zA-Z]*$/.test(a));
   for (let i = 0; i < args.length; i++) {
@@ -355,10 +390,15 @@ function checkSegment(words, ctx, depth) {
   const w = commandWords(dropRedirects(words));
   if (!w.length) return null;
   const [cmd, ...args] = w;
+  const env = words.filter((a) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(a));
+  if (cmd === 'export' && args.some((a) => /^GIT_CONFIG/.test(a))) return deny('don\'t set GIT_CONFIG_* variables');
   if (SHELLS.has(cmd)) {
+    if (words.some((a) => a.startsWith('<<<'))) return deny("don't feed commands to a shell; run them directly so the guard can check them");
     const i = args.findIndex((a) => /^-[a-z]*c[a-z]*$/.test(a));
-    if (i !== -1 && args[i + 1] !== undefined) return depth < 4 ? decide(args[i + 1], ctx, depth + 1) : deny('nesting too deep');
+    const script = i !== -1 ? (args[i + 1] === '--' ? args[i + 2] : args[i + 1]) : undefined;
+    if (script !== undefined) return depth < 4 ? decide(script, ctx, depth + 1) : deny('nesting too deep');
     if (args.some((a) => a === '--version' || a === '--help')) return null;
+    if (args.some((a) => a === '-' || /^\/dev\/(stdin|fd\/)/.test(a))) return deny("don't feed commands to a shell; run them directly so the guard can check them");
     if (!args.some((a) => !a.startsWith('-'))) return deny("don't pipe commands into a shell; run them directly so the guard can check them");
     return null;
   }
@@ -366,16 +406,22 @@ function checkSegment(words, ctx, depth) {
   if (cmd === 'xargs' && args.some((a) => ['git', 'gh', 'npm', 'pnpm', 'yarn', 'bun', 'curl'].includes(a.split('/').pop()))) {
     return deny('run git, gh, npm and curl directly, not through xargs, so the guard can check them');
   }
-  if (cmd === 'git') return checkGit(args, ctx);
+  if (cmd === 'git') return checkGit(args, ctx, env);
   if (cmd === 'gh') return checkGh(args, ctx);
   if (['npm', 'pnpm', 'yarn', 'bun', 'npx'].includes(cmd)) return checkPackageManager(args);
-  if (['curl', 'wget', 'http', 'https'].includes(cmd)) return checkHttp(args);
+  if (['curl', 'wget', 'http', 'https'].includes(cmd)) return checkHttp(args, cmd);
+  // An unknown wrapper (setsid, flock, …) may run git or gh: check from there too.
+  if (!PRINTERS.has(cmd)) {
+    const k = args.findIndex((a) => ['git', 'gh'].includes(a.split('/').pop()));
+    if (k !== -1) return checkSegment([...env, ...args.slice(k)], ctx, depth);
+  }
   return null;
 }
 
 const BRANCH_CHANGERS = (w) => ['cd', 'pushd', 'popd'].includes(w[0])
-  || (w[0] === 'git' && w.some((a) => ['switch', 'worktree'].includes(a)))
-  || (w[0] === 'git' && w.includes('checkout') && !w.includes('--'));
+  || (w[0] === 'git' && w.some((a) => ['switch', 'worktree', 'symbolic-ref'].includes(a)))
+  || (w[0] === 'git' && w.includes('branch') && w.some((a) => /^(-m|-M|--move|-c|-C|--copy)$/.test(a)))
+  || (w[0] === 'git' && w.includes('checkout') && (!w.includes('--') || w.some((a) => /^(-b|-B|--orphan|--detach)$/.test(a))));
 
 // Returns {decision, reason} or null. Deny wins over ask.
 export function decide(command, ctx, depth = 0) {

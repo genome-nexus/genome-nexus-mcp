@@ -35,11 +35,12 @@ test('git push: own branches only, no force or deletion', () => {
   for (const cmd of ['git push origin main', 'git push origin HEAD:main', 'git push origin refs/heads/main',
     'git push origin feature', 'git push -f origin claude/x', 'git push --force-with-lease origin claude/x',
     'git push origin +claude/x', 'git push origin :claude/x', 'git push --delete origin claude/x',
-    'git push origin v1.0.0:refs/tags/v1.0.0', 'git push --tags', 'git push -uf origin claude/x',
+    'git push --tags', 'git push -uf origin claude/x',
     'cd /repo && git push origin main', 'git -C /repo push origin main']) {
     assert.equal(d(cmd), 'deny', cmd);
   }
   assert.equal(d('git push', { ...ctx, currentBranch: () => 'main' }), 'deny');
+  assert.equal(d('git push origin v1.0.0:refs/tags/v1.0.0'), 'ask');
 });
 
 test('heredoc bodies are not commands', () => {
@@ -202,6 +203,36 @@ test('review round 2: bypasses and false positives', () => {
   for (const cmd of ['bash --version', 'git checkout -- README.md && git push origin claude/topic',
     'git checkout -- README.md && git push', 'git push origin claude/topic 2>&1 | tail -1',
     'gh api -X PATCH repos/o/r/issues/comments/1 -f body=x']) {
+    assert.equal(d(cmd), 'pass', cmd);
+  }
+});
+
+test('review round 3: bypasses', () => {
+  for (const cmd of [
+    'gh api repos/o/r/issues/1/labels -iF "labels[]=ready"',
+    'gh api -iX DELETE repos/o/r/git/refs/heads/main',
+    'git push >| /dev/null --force origin main',
+    "bash <<< 'git push --force origin main'",
+    "echo 'git push --force origin main' | bash /dev/stdin",
+    "bash -c -- 'git push --force origin main'",
+    "$'git' push --force origin main",
+    "$'\\x67it' push --force origin main",
+    'git branch -m main && git push origin HEAD',
+    'git checkout -B main -- && git push origin HEAD',
+    'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=push.default GIT_CONFIG_VALUE_0=matching git push',
+    'X=matching git --config-env=push.default=X push',
+    'export GIT_CONFIG_COUNT=1',
+    'setsid git push --force origin main',
+    'flock /tmp/l git push origin main',
+    `http https://api.github.com/repos/o/r/issues/1/labels 'labels:=["ready"]'`,
+  ]) {
+    assert.equal(d(cmd), 'deny', cmd);
+  }
+  assert.equal(d('gh api -iXPUT repos/o/r/pulls/1/merge'), 'ask');
+  assert.equal(d('git push origin refs/tags/scaffolding-1'), 'ask');
+  assert.equal(d('gh api repos/o/r/git/refs -f ref=refs/tags/scaffolding-1 -f sha=abc'), 'ask');
+  for (const cmd of ['gh api -i repos/o/r/pulls/1', 'echo git push origin main', 'grep -rn git .', 'http https://api.github.com/repos/o/r per_page==100',
+    'git checkout -- a.txt && git push origin claude/topic']) {
     assert.equal(d(cmd), 'pass', cmd);
   }
 });
