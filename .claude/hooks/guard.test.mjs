@@ -318,7 +318,7 @@ test('rm: never a .git path; recursive only inside the project or scratchpad (#3
     worktrees: ['/repo', '/tmp/claude-0/s/1/scratchpad/wt', '/repo/.claude/worktrees/x'],
     // Symlinks resolved component by component, before any later `..`, as the kernel does.
     realpath: (p) => {
-      const links = { '/tmp/claude-0/s/1/scratchpad/link': '/etc', '/tmp/claude-0/s/1/scratchpad/nm': '/repo/node_modules', '/repo/g': '/repo/.git' };
+      const links = { '/tmp/claude-0/s/1/sp': '/tmp/claude-0/s/1/scratchpad', '/tmp/claude-0/s/1/scratchpad/link': '/etc', '/tmp/claude-0/s/1/scratchpad/nm': '/repo/node_modules', '/repo/g': '/repo/.git' };
       let out = '';
       for (const c of p.split('/').filter(Boolean)) {
         out = c === '..' ? out.slice(0, out.lastIndexOf('/')) : c === '.' ? out : `${out}/${c}`;
@@ -336,8 +336,11 @@ test('rm: never a .git path; recursive only inside the project or scratchpad (#3
     "gh api repos/o/r/issues/1/comments -f body='I could not find `docs/spec.md` on main'",
     "git commit -m 'guard: deny rm of `.git` paths (#39)'",
     "git commit -m \"$(cat <<'EOF'\nguard: add an rm rule for `.git` paths\nEOF\n)\"",
-    'find -L dist -delete', 'find src -name "*.orig" -delete', 'rm -rf /tmp/claude-0/s/1/scratchpad/rev-a/../rev-b',
-    'env FOO=1 rm -rf dist', 'flock /tmp/l npm test'];
+    'find -H dist -delete', 'find src -name "*.orig" -delete', 'rm -rf /tmp/claude-0/s/1/scratchpad/rev-a/../rev-b',
+    'env FOO=1 rm -rf dist', 'flock /tmp/l npm test',
+    // round 2 of review
+    "find /usr/lib -name x -exec sh -c 'echo $1' _ {} +", 'git rm --cached $(git ls-files -i -c --exclude-standard)',
+    'echo rm "$(date)"', "watch -n 5 'ls dist'"];
   for (const cmd of pass) assert.equal(d(cmd, c), 'pass', cmd);
   const denied = [
     // .git, however it is named
@@ -363,6 +366,11 @@ test('rm: never a .git path; recursive only inside the project or scratchpad (#3
     'unlink .git/index', 'rmdir .git', 'find /etc -exec sudo rm -rf {} +', "ls | xargs sh -c 'rm -rf \"$@\"' _",
     'flock /tmp/l rm -rf /etc', "trap 'rm -rf /etc' EXIT", 'toybox rm -rf .git', 'X=.git && rm -f $X/config',
     'find . -name "*.orig" -delete',
+    // round 2 of review
+    "printf '.git/index\\n' | xargs --delimiter '\\n' rm -f", 'git ls-files -z | xargs -0 --max-args 50 rm -f',
+    'rm -rf /tmp/claude-0/s/1/scratchpad/*/', 'rm -rf /tmp/claude-0/s/1/sp/*/', "flock /tmp/l -c 'rm -rf .git'",
+    "watch 'rm -rf .git'", 'find -L src -delete', 'find src -follow -delete', 'flock /tmp/l rm -rf $(echo /etc)',
+    "find . -exec sh -c 'rm -rf \"$1\"' _ {} +",
   ];
   for (const cmd of denied) assert.equal(d(cmd, c), 'deny', cmd);
 });

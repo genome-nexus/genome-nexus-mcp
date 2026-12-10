@@ -3,7 +3,7 @@
 // It matches command patterns, so it is a speed bump against mistakes and injection, not a security boundary.
 // Known gaps, inherent to pattern matching: commands run by other interpreters (python -c, node -e, which can also
 // delete files the rm rule protects), mv of a .git directory, deletion by other tools (git clean, rsync --delete),
-// a checkout that is neither the project nor one of its worktrees when a glob matches it,
+// a checkout that is neither the project nor one of its worktrees, inside a directory or glob being removed,
 // commands named through variables ($GH), find -exec of commands other than rm and shells, process substitution, git aliases already in config,
 // pushes run in another repository (git -C, --git-dir, GIT_DIR, a fresh clone) whose origin is elsewhere,
 // config keys that run a command other than those in PROTECTED_CONFIG (core.pager, credential.helper, ...),
@@ -505,7 +505,7 @@ function reached(p, real) {
 }
 /** Whether a path pattern (possibly a glob) is, or contains, `dir`. */
 function covers(pattern, dir) {
-  const p = pattern.split(sep);
+  const p = pattern.split(sep).filter((c, i) => i === 0 || c !== ''); // a trailing / names the same directory
   const d = dir.split(sep);
   return d.length >= p.length && p.every((c, i) => componentMatches(c, d[i]));
 }
@@ -560,10 +560,20 @@ function checkRm(args, ctx) {
   return null;
 }
 const DELETERS = new Set(['rm', 'rmdir', 'unlink', 'busybox', 'toybox', 'xargs', ...SHELLS]);
+/** Whether a command find runs with -exec can delete: a shell counts when its -c script names a remover. */
+function execDeletes(run) {
+  if (!DELETERS.has(run[0] ?? '')) return false;
+  if (!SHELLS.has(run[0])) return true;
+  const c = run.findIndex((a) => /^-[a-z]*c[a-z]*$/.test(a));
+  return c === -1 || /(^|[^\w.-])(rm|unlink|rmdir|find|xargs|busybox|toybox)([^\w.-]|$)/.test(run[c + 1] ?? '');
+}
 function checkFind(args, ctx) {
   const deletes = args.includes('-delete')
-    || args.some((a, i) => /^-(exec|execdir|ok|okdir)$/.test(a) && DELETERS.has(commandWords(args.slice(i + 1))[0] ?? ''));
+    || args.some((a, i) => /^-(exec|execdir|ok|okdir)$/.test(a) && execDeletes(commandWords(args.slice(i + 1))));
   if (!deletes) return null;
+  if (args.some((a) => a === '-L' || a === '-follow')) {
+    return deny('find that deletes and follows symlinks (-L, -follow) can reach outside the project; drop the option (#39)');
+  }
   if (args.some(namesGitDir)) return deny("don't remove a .git directory or anything in it (#39)");
   let i = 0;
   while (i < args.length && /^-([HLP]|O\d*|D)$/.test(args[i])) i += args[i] === '-D' ? 2 : 1;
@@ -584,16 +594,17 @@ function checkFind(args, ctx) {
 const REMOVERS = /^(.*\/)?(rm|find|unlink|rmdir)$/;
 // Runners whose arguments are a command: checked from that command on.
 const RUNS_ARGS = new Set(['git', 'gh', 'rm', 'find', 'unlink', 'rmdir', 'busybox', 'toybox', 'xargs', ...SHELLS]);
-const XARGS_VALUE_OPTS = new Set(['-I', '-n', '-P', '-L', '-s', '-d', '-E', '-a', '-i', '-l']);
 
 function checkSegment(words, ctx, depth) {
-  // The tokenizer drops a command substitution's text from its segment, so a path could hide in it.
-  if (words.substituted && words.some((a) => REMOVERS.test(a))) {
-    return deny('rm and find with a command substitution: use literal paths, so the guard can check them (#39)');
-  }
   const w = commandWords(dropRedirects(words));
   if (!w.length) return null;
   const [cmd, ...args] = w;
+  // The tokenizer drops a command substitution's text from its segment, so a path could hide in it.
+  // Checked for rm itself, and for a runner that may start rm (flock, xargs, busybox), not git rm.
+  const runner = !['git', 'gh', 'eval', 'trap', ...PRINTERS].includes(cmd) && !SHELLS.has(cmd);
+  if (words.substituted && (REMOVERS.test(cmd) || (runner && args.some((a) => REMOVERS.test(a))))) {
+    return deny('rm and find with a command substitution: use literal paths, so the guard can check them (#39)');
+  }
   const env = words.filter((a) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(a));
   if (cmd === 'export' && args.some((a) => /^GIT_CONFIG/.test(a))) return deny('don\'t set GIT_CONFIG_* variables');
   if (SHELLS.has(cmd)) {
@@ -611,11 +622,16 @@ function checkSegment(words, ctx, depth) {
     return deny('run git, gh, npm and curl directly, not through xargs, so the guard can check them');
   }
   if (cmd === 'xargs') {
-    let i = 0;
-    while (i < args.length && args[i].startsWith('-')) i += XARGS_VALUE_OPTS.has(args[i]) ? 2 : 1;
-    const run = commandWords(args.slice(i));
-    if (['rm', 'find', 'unlink', 'rmdir'].includes(run[0])) return deny('run rm directly, not through xargs, so the guard can check its paths (#39)');
-    if (run.length) return checkSegment(run, ctx, depth);
+    // Any remover word, wherever xargs's options end (a long option's value is a separate word).
+    if (args.some((a) => REMOVERS.test(a))) return deny('run rm directly, not through xargs, so the guard can check its paths (#39)');
+    const k = args.findIndex((a) => RUNS_ARGS.has(a.split('/').pop()));
+    if (k !== -1) return checkSegment(args.slice(k), ctx, depth);
+  }
+  // Wrappers that take a command string.
+  if (cmd === 'flock' || cmd === 'watch') {
+    const c = args.findIndex((a) => a === '-c' || a === '--command');
+    const script = cmd === 'flock' ? (c === -1 ? undefined : args[c + 1]) : args.filter((a) => !a.startsWith('-')).join(' ');
+    if (script) return depth < 4 ? decide(script, ctx, depth + 1) : deny('nesting too deep');
   }
   if (['busybox', 'toybox'].includes(cmd) && args.length) return checkSegment(args, ctx, depth);
   if (cmd === 'trap' && args.length) return depth < 4 ? decide(args[0], ctx, depth + 1) : deny('nesting too deep');
