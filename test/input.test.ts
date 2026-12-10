@@ -61,6 +61,7 @@ describe('parseVariant (spec §4)', () => {
     for (const change of ['G12fs*4', 'E746_A750del', 'L747_T751delinsP', 'V600=', 'R213*', 'Arg213Ter', 'N771_P772insH', '*394L', 'Ter394Leu']) {
       expect(parseVariant(`GENE ${change}`)).toEqual({ kind: 'gene_protein', gene: 'GENE', change: `p.${change}` });
     }
+    expect(parseVariant('RS1 R102W')).toEqual({ kind: 'gene_protein', gene: 'RS1', change: 'p.R102W' });
     expect(parseVariant('BRAF p.(V600E)')).toEqual({ kind: 'gene_protein', gene: 'BRAF', change: 'p.V600E' });
     expect(parseVariant('ENST00000288602:c.1799_1800inv')).toEqual({ kind: 'transcript_hgvs', hgvs: 'ENST00000288602:c.1799_1800inv' });
     expect(parseVariant('NM_004006.3:c.6438+123456A>G')).toMatchObject({ kind: 'transcript_hgvs' });

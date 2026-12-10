@@ -67,11 +67,17 @@ export interface Annotation {
 const GRCH38_NOTE =
   'GRCh38 results come from older Genome Nexus server software and data, with VEP taken live from Ensembl, so they can change without notice.';
 const REF_MISMATCH = /Reference allele extracted from .* does not match/i;
+const VERSION_WAIT_MS = 5_000;
 const ALPHAMISSENSE_NOTE = 'AlphaMissense is not available on GRCh38, so its fields are null there, which does not mean "no score".';
 
 /** Upstream fields are untrusted text: strings are sanitized and capped (X3); anything else is null. */
 function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() !== '' ? sanitizeUpstreamText(value) : null;
+}
+
+/** An allele as upstream gives it: bases or `-`, never capped (an allele isn't free text), else null. */
+function allele(value: unknown): string | null {
+  return typeof value === 'string' && /^(?:[ACGTN]+|-)$/.test(value) ? value : null;
 }
 
 function num(value: unknown): number | null {
@@ -141,7 +147,8 @@ async function annotate(
 
   const [raw, version] = await Promise.all([
     client.request(build, { path: target, query }, deadline),
-    client.version(build, deadline).then(
+    // The version must not hold up a finished annotation for long (E5b): it gets 5 s at most.
+    client.version(build, { signal: AbortSignal.any([deadline.signal, AbortSignal.timeout(VERSION_WAIT_MS)]), ms: deadline.ms }).then(
       (v) => text(record(record(record(v)['genomeNexus'])['server'])['version']),
       () => null,
     ),
@@ -169,8 +176,8 @@ async function annotate(
       chromosome: text(location['chromosome']),
       start: num(location['start']),
       end: num(location['end']),
-      ref: text(location['referenceAllele']),
-      alt: text(location['variantAllele']),
+      ref: allele(location['referenceAllele']),
+      alt: allele(location['variantAllele']),
       type: text(summary['variantType']),
     },
     gene: { symbol: gene, entrez_id: text(selected['entrezGeneId']) },
