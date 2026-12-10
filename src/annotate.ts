@@ -260,7 +260,7 @@ async function numberingWarning(
   const otherGene = text(other['hugoGeneSymbol']);
   if (selected.gene !== null && otherGene !== null && otherGene !== selected.gene) {
     return (
-      `Protein change differs between isoforms: ${here} is ${otherChange} on ${otherId}, in gene ${otherGene} (${reference}). ` +
+      `Protein change differs between isoform sources: ${here} is ${otherChange} on ${otherId}, in gene ${otherGene} (${reference}). ` +
       `The two isoform sources pick transcripts in different genes; use the gene and protein change that match your source.`
     );
   }

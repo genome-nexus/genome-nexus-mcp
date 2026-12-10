@@ -129,7 +129,7 @@ describe('annotateVariant on recorded responses', () => {
 
   it('gives no numbering warning when both sources pick the same transcript (A8)', async () => {
     const a = await annotate({ variant: '7:g.140453136A>T', genome_build: 'GRCh37', isoform_source: 'uniprot' });
-    expect(a.warnings.join(' ')).not.toContain('Protein numbering');
+    expect(a.warnings).toEqual([]);
   });
 
   it('gives no numbering warning when both transcripts agree (A8)', async () => {
@@ -335,7 +335,7 @@ describe('annotateVariant input and errors', () => {
     });
     const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37' }, {}, fetch);
     expect(a.warnings).toEqual([
-      'Protein change differs between isoforms: p.V1E on ENST-A (mskcc) is p.V2E on ENST-B, in gene B (uniprot). The two isoform sources pick transcripts in different genes; use the gene and protein change that match your source.',
+      'Protein change differs between isoform sources: p.V1E on ENST-A (mskcc) is p.V2E on ENST-B, in gene B (uniprot). The two isoform sources pick transcripts in different genes; use the gene and protein change that match your source.',
     ]);
   });
 
