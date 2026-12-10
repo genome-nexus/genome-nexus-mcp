@@ -3,6 +3,7 @@
 ## Claude Code
 
 - **Asking:** use the AskUserQuestion tool, one question per call.
+- **Parallel work goes to subagents.** When tasks are independent (research across sources, checking both genome builds, an independent review with fresh context), launch subagents together in one message, each with a self-contained brief. Do a task yourself when it takes a few tool calls. Check a subagent's claims before you act on them or report them. (Maintainer request, in https://claude.ai/code/session_01NZwWQxeKYX9ZrNSMUciyNL.)
 - **Memory lives in the repo.** Cloud sessions don't share personal or auto memory, so a lesson that meets the earned-rules bar (`docs/process.md` §9) goes into this repo through a PR.
 - **Cloud sessions:** attach only this repository, so repo hooks load. At session start you should see `genome-nexus-mcp: repo hooks active (PreToolUse guard on)`. If it's missing, the guard is off: follow "Never" in `AGENTS.md` by hand and say so in the PR.
 - **Guard:** `.claude/hooks/guard.mjs` blocks or prompts on risky `git`, `gh`, `npm` and `curl` commands. When you change it, run `node --test .claude/hooks/guard.test.mjs`. A denial is a rule, not an obstacle: don't work around it.
