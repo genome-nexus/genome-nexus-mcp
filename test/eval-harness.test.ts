@@ -208,6 +208,10 @@ describe('compareReports', () => {
     expect(md).toContain('| q01 | `p.V600E` | — | fail (answered without calling the server), 0 calls, 1 errors |');
   });
 
+  it('warns when both runs have the same label', () => {
+    expect(compareReports(report('run', []), report('run', []))).toContain('Warning: both runs are labelled "run"');
+  });
+
   it('warns when the two runs used different models', () => {
     expect(compareReports(report('main', [], 'opus'), report('head', [], 'haiku'))).toContain('Warning: the two runs used different models (opus, haiku).');
   });
