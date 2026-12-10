@@ -60,7 +60,7 @@ function withoutDialect(schema: Record<string, unknown>): Record<string, unknown
 }
 
 const nullableString = z.string().nullable();
-const unavailable = z.object({ status: z.literal('unavailable').describe('Upstream sent no data for this enrichment; this does not mean no record.') });
+const unavailable = z.object({ status: z.literal('unavailable').describe('This enrichment could not be checked for this call (see warnings); this does not mean no record.') });
 const prediction = z.object({ score: z.number().nullable(), prediction: nullableString });
 const frequency = z.object({ allele_frequency: z.number().nullable(), allele_count: z.number().nullable(), allele_number: z.number().nullable() });
 

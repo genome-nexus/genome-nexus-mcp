@@ -213,8 +213,9 @@ function ptms(value: unknown, selected: Record<string, unknown>, warnings: strin
   }
   if (found.length === 0 && otherVersions.size > 0) {
     warnings.push(
-      `Upstream maps this protein's PTMs to ${[...otherVersions].join(', ')}, not the selected ${versioned ?? 'transcript'}, whose numbering can differ, so none are reported at this residue; they may still be there.`,
+      `Upstream maps this protein's PTMs to ${[...otherVersions].join(', ')}, not the selected ${versioned ?? 'transcript'}, whose numbering can differ, so PTMs at this residue couldn't be checked; there may be some.`,
     );
+    return { status: 'unavailable' };
   }
   return found.length > 0 ? { status: 'found', ptms: found } : { status: 'none_found' };
 }

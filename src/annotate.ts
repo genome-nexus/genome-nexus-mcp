@@ -176,7 +176,9 @@ async function annotate(
   const enriched = includes.length > 0 ? enrichments(body, build, includes, transcriptId, warnings) : null;
   const numberingNote = await numbering;
   if (numberingNote !== null) warnings.push(numberingNote);
-  if (enriched?.mutation_assessor?.status === 'none_found' && numberingNote?.startsWith('Protein numbering differs') === true) {
+  // Mutation Assessor scores missense changes only, in UniProt numbering.
+  const missense = text(selected['variantClassification']) === 'Missense_Mutation';
+  if (enriched?.mutation_assessor?.status === 'none_found' && missense && numberingNote?.startsWith(NUMBERING_DIFFERS) === true) {
     warnings.push(
       'Mutation Assessor returned no score, but it scores changes in UniProt numbering, and the numbering differs between isoforms here; it may hold a score for this change at another position.',
     );
@@ -279,10 +281,13 @@ async function numberingWarning(
   // The same amino acids at another position is a numbering difference; anything else is a different change.
   const numberingOnly = selected.proteinChange.replace(/\d+/g, '#') === otherChange.replace(/\d+/g, '#');
   return (
-    `Protein ${numberingOnly ? 'numbering' : 'change'} differs between isoforms: ${here} is ${otherChange} on ${otherId} (${reference}). ` +
+    `${numberingOnly ? NUMBERING_DIFFERS : 'Protein change differs between isoforms'}: ${here} is ${otherChange} on ${otherId} (${reference}). ` +
     'Use the protein change that matches the transcript your source uses.'
   );
 }
+
+/** Starts A8's warning when only the position differs; other warnings key off it. */
+const NUMBERING_DIFFERS = 'Protein numbering differs between isoforms';
 
 /** A7: one row per transcript, marking the selected one. */
 function transcriptRows(value: unknown, selectedId: string | null): TranscriptRow[] {

@@ -435,7 +435,7 @@
                       "status": {
                         "type": "string",
                         "const": "unavailable",
-                        "description": "Upstream sent no data for this enrichment; this does not mean no record."
+                        "description": "This enrichment could not be checked for this call (see warnings); this does not mean no record."
                       }
                     },
                     "required": [
@@ -529,7 +529,7 @@
                       "status": {
                         "type": "string",
                         "const": "unavailable",
-                        "description": "Upstream sent no data for this enrichment; this does not mean no record."
+                        "description": "This enrichment could not be checked for this call (see warnings); this does not mean no record."
                       }
                     },
                     "required": [
@@ -648,7 +648,7 @@
                       "status": {
                         "type": "string",
                         "const": "unavailable",
-                        "description": "Upstream sent no data for this enrichment; this does not mean no record."
+                        "description": "This enrichment could not be checked for this call (see warnings); this does not mean no record."
                       }
                     },
                     "required": [
@@ -734,7 +734,7 @@
                       "status": {
                         "type": "string",
                         "const": "unavailable",
-                        "description": "Upstream sent no data for this enrichment; this does not mean no record."
+                        "description": "This enrichment could not be checked for this call (see warnings); this does not mean no record."
                       }
                     },
                     "required": [
