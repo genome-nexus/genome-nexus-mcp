@@ -42,7 +42,7 @@ export const annotateVariantInput = z.strictObject(
  * argument comes back as the server's own `INVALID_INPUT` error, code first (E4), rather than
  * wrapped in the SDK's validation message.
  */
-export const annotateVariantAdvertisedInput = z.looseObject({}).meta(withoutDialect(z.toJSONSchema(annotateVariantInput, { io: 'input' })));
+export const annotateVariantAdvertisedInput = z.looseObject({}).meta(withoutDialect(z.toJSONSchema(annotateVariantInput, { io: 'input', target: 'draft-7' })));
 
 function withoutDialect(schema: Record<string, unknown>): Record<string, unknown> {
   const rest = { ...schema };
