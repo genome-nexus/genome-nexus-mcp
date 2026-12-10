@@ -474,7 +474,7 @@ describe('annotateVariant input and errors', () => {
     const { fetch } = withEnrichment({ clinvar: { annotation: { clinvarId: 'VCV\u0007000013961', clinicalSignificance: 'Benign', conflictingClinicalSignificance: 'x'.repeat(600) } } });
     const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['clinvar'] }, {}, fetch);
     const c = a.enrichments?.clinvar;
-    expect(c).toMatchObject({ status: 'found', variation_id: 'VCV 000013961', note: "Review status and condition names aren't returned; look them up on ClinVar." });
+    expect(c).toMatchObject({ status: 'found', variation_id: 'VCV 000013961', note: expect.stringMatching(/^Review status and condition names aren't returned; look them up on ClinVar\. .*not somatic oncogenicity\.$/) });
     expect(c).not.toHaveProperty('link');
     if (c?.status === 'found') expect(Array.from(c.conflicting_classifications ?? '')).toHaveLength(500);
   });
@@ -583,6 +583,20 @@ describe('annotateVariant input and errors', () => {
     expect(a.warnings).toEqual([
       "Hotspot residues use the numbering of the transcript each hit is keyed to (ENST2), which can differ from the selected transcript's protein change, notably on GRCh38.",
     ]);
+  });
+
+  it('warns that GRCh38 hotspot data can miss hits whenever none is found there (A3, F17)', async () => {
+    const { fetch } = withEnrichment({ hotspots: { annotation: [[]] } });
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh38', include: ['hotspots'] }, {}, fetch);
+    expect(a.enrichments).toEqual({ hotspots: { status: 'none_found' } });
+    expect(a.warnings.join(' ')).toContain('known to miss hotspots');
+  });
+
+  it('asks upstream for enrichments in a fixed order, whatever order include lists them in (A3)', async () => {
+    const { fetch, urls } = withEnrichment({ clinvar: { annotation: null }, hotspots: { annotation: [[]] } });
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['hotspots', 'clinvar', 'hotspots'] }, {}, fetch);
+    expect(new URL(urls.find((u) => u.includes('/annotation/'))!).searchParams.get('fields')).toBe('annotation_summary,clinvar,hotspots');
+    expect(a.provenance.data_sources.map((d) => d.source)).toEqual(['Ensembl VEP', 'ClinVar', 'Cancer Hotspots', '3D Hotspots']);
   });
 
   it('warns about hotspot numbering on GRCh38 even on the selected transcript (A3, F17)', async () => {

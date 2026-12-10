@@ -34,7 +34,7 @@ export const annotateVariantInput = z.strictObject(
       })
       .optional()
       .describe(
-        'Extra data to add, none by default. "clinvar": what clinical significance (e.g. pathogenic) has ClinVar recorded for it? (clinical significance, conflicting classifications, variation ID and a link to its ClinVar page). "hotspots": is it a cancer hotspot? (hotspot residue, type and tumour count). "population_frequency": how common is it in the general population? (gnomAD exome and genome allele frequencies). "ptms": does it hit a post-translational modification site? (PTMs at the affected residue). "mutation_assessor": how damaging is the protein change predicted to be? (Mutation Assessor score and impact).',
+        'Extra data to add, none by default. "clinvar": what clinical significance (e.g. pathogenic) has ClinVar recorded for it? (mostly germline classifications, not somatic oncogenicity; clinical significance, conflicting classifications, variation ID and a link to its ClinVar page). "hotspots": is it a cancer hotspot? (hotspot residue, type and tumour count). "population_frequency": how common is it in the general population? (gnomAD exome and genome allele frequencies). "ptms": does it hit a post-translational modification site? (PTMs at the affected residue). "mutation_assessor": how damaging is the protein change predicted to be? (Mutation Assessor score and impact).',
       ),
   },
   {
