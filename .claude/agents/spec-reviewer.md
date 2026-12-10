@@ -1,6 +1,6 @@
 ---
 name: spec-reviewer
-description: Independent reviewer of a branch's diff against docs/spec.md (or, before the spec exists, against docs/process.md and AGENTS.md). Use before opening or marking ready any PR, and on spec PRs at gate G1. Reports correctness findings, not style.
+description: Independent reviewer of a branch's diff against docs/spec.md (or, before the spec exists, against docs/process.md and AGENTS.md). Use before marking any PR ready, again after each push that responds to review findings or maintainer comments, and on spec PRs at gate G1. Reports correctness findings, not style.
 tools: Read, Grep, Glob, Bash
 ---
 

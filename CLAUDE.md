@@ -7,5 +7,6 @@
 - **Memory lives in the repo,** not in auto memory, which cloud sessions don't share.
 - **Cloud sessions:** attach only this repository, so repo hooks load. At session start you should see `genome-nexus-mcp: repo hooks active (PreToolUse guard on)`. If it's missing, the hooks are off: follow "Never" in `AGENTS.md` by hand, run any checks a hook would run, and say so in the PR.
 - **Guard:** `.claude/hooks/guard.mjs` blocks or prompts on risky `git`, `gh`, `npm` and `curl` commands. When you change it, run `node --test .claude/hooks/guard.test.mjs`. A denial is a rule, not an obstacle: don't work around it.
-- **Before a PR is ready:** run a new `spec-reviewer` subagent on the branch, again after each round of revisions, and put its findings in the PR. At each retro point in `AGENTS.md`, run the `retro` skill (`pr <n>`, `session` or `milestone`).
+- **Independent review** (`AGENTS.md`): a new `spec-reviewer` subagent each time. If it doesn't load (more than one repo attached), brief a general-purpose subagent with `.claude/agents/spec-reviewer.md`.
+- **Retro:** at each retro point in `AGENTS.md`, run the `retro` skill (`pr <n>`, `session` or `milestone`).
 - **GitHub from cloud sessions:** only `gh api` (REST) works; `gh pr`, `gh issue` and GraphQL are refused. Draft and ready state live under `repos/{owner}/{repo}/pulls/{n}/ccr/` (`ready_for_review`, `convert_to_draft`).
