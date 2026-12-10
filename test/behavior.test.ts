@@ -1,0 +1,46 @@
+// Behaviour snapshots (docs/process.md §5): what clients see — server instructions, tool names,
+// descriptions and schemas, and the results of fixed calls on recorded fixtures — written to
+// test/behavior/. CI fails on any difference; a PR that changes behaviour on purpose updates them
+// with `npm run snapshots:update`, so its diff shows the change.
+import { readdirSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { connect } from './support/mcp.js';
+
+const snapshot = (name: string) => `./behavior/${name}.json`;
+const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
+
+/** Fixed calls, each answered from fixtures or without upstream. */
+const CALLS: Readonly<Record<string, Record<string, unknown>>> = {
+  'q01-genomic-hgvs-grch37': { variant: '7:g.140453136A>T', genome_build: 'GRCh37' },
+  'q02-genomic-hgvs-grch38': { variant: '7:g.140753336A>T', genome_build: 'GRCh38' },
+  'coordinates-grch37': { variant: '17,7577120,7577120,C,T', genome_build: 'GRCh37' },
+  'all-transcripts': { variant: '7:g.140453136A>T', genome_build: 'GRCh37', transcripts: 'all' },
+  'uniprot-isoform': { variant: '7:g.140453136A>T', genome_build: 'GRCh37', isoform_source: 'uniprot' },
+  intronic: { variant: '17:g.7578600G>A', genome_build: 'GRCh37' },
+  'splice-site': { variant: '17:g.7578555C>T', genome_build: 'GRCh37' },
+  intergenic: { variant: '13:g.55000000G>A', genome_build: 'GRCh37' },
+  'q10-ref-mismatch': { variant: '7:g.140753336A>T', genome_build: 'GRCh37' },
+  'missing-build': { variant: '7:g.140453136A>T' },
+  'invalid-build': { variant: '7:g.140453136A>T', genome_build: 'hg19' },
+  'unknown-argument': { variant: '7:g.140453136A>T', genome_build: 'GRCh37', include: ['clinvar'] },
+  'unparseable-variant': { variant: 'BRAF is mutated', genome_build: 'GRCh37' },
+};
+
+describe('behaviour snapshots', () => {
+  it('server instructions and tools', async () => {
+    const client = await connect();
+    const listed = { instructions: client.getInstructions(), ...(await client.listTools()) };
+    await expect(json(listed)).toMatchFileSnapshot(snapshot('tools'));
+  });
+
+  it.each(Object.entries(CALLS))('annotate_variant: %s', async (name, args) => {
+    const client = await connect();
+    const result = await client.callTool({ name: 'annotate_variant', arguments: args });
+    await expect(json({ arguments: args, result })).toMatchFileSnapshot(snapshot(`annotate_variant/${name}`));
+  });
+
+  it('has no snapshot left from a call that was removed', () => {
+    const files = readdirSync(new URL('./behavior/annotate_variant', import.meta.url)).sort();
+    expect(files).toEqual(Object.keys(CALLS).map((name) => `${name}.json`).sort());
+  });
+});

@@ -1,0 +1,426 @@
+{
+  "instructions": "genome-nexus-mcp annotates human variants with the Genome Nexus API, on GRCh37 (www.genomenexus.org) and GRCh38 (grch38.genomenexus.org).\n\nFor research use only; not a diagnostic device. Do not use its output for clinical decisions.\n\nPass genome_build for genomic coordinates. Coordinates mean different variants on GRCh37 and GRCh38, and a wrong build can annotate silently when the reference base happens to match, so confirm the build with the user when the variant's source does not state it. On a reference-allele mismatch the server checks the other build once and says whether the variant matches there; it never switches builds by itself.\n\nProtein numbering depends on the isoform source (mskcc by default, or uniprot): the same variant can be BRAF V600E on one transcript and V640E on another. Report the transcript with the protein change.\n\nEvery result has warnings[] and provenance (build, whether it was defaulted, transcript, isoform source, data notes). Pass the warnings on to the user. GRCh38 results come from older server software and live Ensembl VEP, so they can change.",
+  "tools": [
+    {
+      "name": "annotate_variant",
+      "title": "Annotate a variant",
+      "description": "Annotate one human variant: gene, transcript and RefSeq ID, HGVS c. and p., consequence, variant classification, exon, SIFT, PolyPhen and AlphaMissense, with provenance and warnings. For research use only; not a diagnostic device. Do not use its output for clinical decisions. This version accepts genomic HGVS and chromosome,start,end,ref,alt input, and needs genome_build for them. Coordinates mean different variants on GRCh37 and GRCh38, and a wrong build can annotate silently when the reference base happens to match, so confirm the build with the user when the variant's source does not state it. A REF_MISMATCH error says whether the reference allele matches on the other build; call again with that genome_build only if the variant's source supports it. Read warnings[] before interpreting the result.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "variant": {
+            "type": "string",
+            "description": "One variant, as genomic HGVS (7:g.140453136A>T; a chr prefix is allowed) or chromosome,start,end,ref,alt (7,140453136,140453136,A,T or 7:140453136 A>T; - for an empty allele)."
+          },
+          "genome_build": {
+            "type": "string",
+            "enum": [
+              "GRCh37",
+              "GRCh38"
+            ],
+            "description": "Genome build of the coordinates: \"GRCh37\" (hg19) or \"GRCh38\" (hg38). Required for genomic HGVS and chromosome,start,end,ref,alt input. Confirm it with the user when the variant's source does not state it."
+          },
+          "isoform_source": {
+            "type": "string",
+            "enum": [
+              "mskcc",
+              "uniprot"
+            ],
+            "description": "Which transcript defines the protein change: \"mskcc\" (default unless configured otherwise) or \"uniprot\". Protein numbering can differ between transcripts: on GRCh38, BRAF V600E on the mskcc transcript is V640E on ENST00000288602."
+          },
+          "transcripts": {
+            "description": "\"selected\" (default) returns the selected transcript only; \"all\" adds one row per transcript.",
+            "type": "string",
+            "enum": [
+              "selected",
+              "all"
+            ]
+          }
+        },
+        "required": [
+          "variant"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "annotated"
+          },
+          "variant": {
+            "type": "object",
+            "properties": {
+              "hgvsg": {
+                "description": "Genomic HGVS, when upstream reports it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "chromosome": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "start": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "end": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "ref": {
+                "description": "Reference allele; \"-\" when empty.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "alt": {
+                "description": "Alternate allele; \"-\" when empty.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "type": {
+                "description": "Variant type, e.g. SNP, DEL, INS.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "hgvsg",
+              "chromosome",
+              "start",
+              "end",
+              "ref",
+              "alt",
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          "gene": {
+            "type": "object",
+            "properties": {
+              "symbol": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "entrez_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "symbol",
+              "entrez_id"
+            ],
+            "additionalProperties": false
+          },
+          "transcript": {
+            "type": "object",
+            "properties": {
+              "transcript_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "refseq_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "hgvsc": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "hgvsp": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "protein_change": {
+                "description": "Short protein change, e.g. p.V600E, on this transcript.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "consequence": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "variant_classification": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "exon": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "transcript_id",
+              "refseq_id",
+              "hgvsc",
+              "hgvsp",
+              "protein_change",
+              "consequence",
+              "variant_classification",
+              "exon"
+            ],
+            "additionalProperties": false,
+            "description": "The selected transcript, from the isoform source in provenance."
+          },
+          "predictions": {
+            "type": "object",
+            "properties": {
+              "sift": {
+                "type": "object",
+                "properties": {
+                  "score": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "prediction": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "score",
+                  "prediction"
+                ],
+                "additionalProperties": false
+              },
+              "polyphen": {
+                "type": "object",
+                "properties": {
+                  "score": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "prediction": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "score",
+                  "prediction"
+                ],
+                "additionalProperties": false
+              },
+              "alphamissense": {
+                "type": "object",
+                "properties": {
+                  "score": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "prediction": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "score",
+                  "prediction"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "sift",
+              "polyphen",
+              "alphamissense"
+            ],
+            "additionalProperties": false
+          },
+          "transcripts": {
+            "description": "One row per transcript, when transcripts is \"all\".",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "transcript_id": {
+                  "type": "string"
+                },
+                "protein_change": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "consequence": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "selected": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "transcript_id",
+                "protein_change",
+                "consequence",
+                "selected"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "oncokb_link": {
+            "description": "External link to the alteration on oncokb.org; no OncoKB data is included.",
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "url",
+              "label"
+            ],
+            "additionalProperties": false
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Read these before interpreting the result."
+          },
+          "provenance": {
+            "type": "object",
+            "properties": {
+              "build": {
+                "type": "string",
+                "enum": [
+                  "GRCh37",
+                  "GRCh38"
+                ]
+              },
+              "build_defaulted": {
+                "type": "boolean"
+              },
+              "upstream_host": {
+                "type": "string"
+              },
+              "genome_nexus_version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "transcript_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "isoform_source": {
+                "type": "string",
+                "enum": [
+                  "mskcc",
+                  "uniprot"
+                ]
+              },
+              "data_notes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "build",
+              "build_defaulted",
+              "upstream_host",
+              "genome_nexus_version",
+              "transcript_id",
+              "isoform_source",
+              "data_notes"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "status",
+          "variant",
+          "gene",
+          "transcript",
+          "predictions",
+          "warnings",
+          "provenance"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    }
+  ]
+}
