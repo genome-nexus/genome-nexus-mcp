@@ -26,7 +26,7 @@ Three users count equally:
 - **B1** THE SERVER SHALL send requests for GRCh37 to the configured GRCh37 base URL and requests for GRCh38 to the configured GRCh38 base URL, and never send a request for one build to the other's URL, except the diagnostic call in B6.
 - **B2** IF a variant is given as genomic HGVS, chromosome/position/ref/alt or dbSNP rsID and `genome_build` is absent, THEN THE SERVER SHALL return `INVALID_INPUT` stating that the build is required for that input, without calling upstream.
 - **B3** WHEN the input is a gene, a gene plus a protein or cDNA change, or a transcript-based HGVS and `genome_build` is absent, THE SERVER SHALL use the configured default build (GRCh37 unless configured otherwise).
-- **B4** THE SERVER SHALL state in every response the build used and whether it was defaulted.
+- **B4** THE SERVER SHALL state the build used and whether it was defaulted in every successful response, and in every error returned after a build was chosen.
 - **B5** THE SERVER SHALL send `isoformOverrideSource` on every upstream request that accepts it, using the caller's `isoform_source` or else the configured default (`mskcc` unless configured otherwise), and SHALL report the transcript and isoform source used. (F6, F15)
 - **B6** IF upstream reports a reference-allele mismatch for coordinate input, THEN THE SERVER SHALL return `REF_MISMATCH`, and WHERE the other build is configured, SHALL make one diagnostic call to it and say whether the variant's reference allele matches there. THE SERVER SHALL NOT switch builds by itself. (F4)
 - **B7** THE SERVER SHALL state in every description of a tool that takes coordinates that a wrong build can annotate silently when the reference base matches by chance, so the agent confirms the build when the variant's source doesn't state it.
@@ -48,12 +48,13 @@ THE SERVER SHALL accept these inputs wherever a tool takes a variant:
 
 - **I1** IF an input matches none of the formats, THEN THE SERVER SHALL return `INVALID_INPUT` listing the accepted formats with one example each.
 - **I2** WHEN the input is a gene plus a protein or cDNA change, THE SERVER SHALL resolve it through the selected isoform's transcript (`ENSP…:p.` with three-letter codes, or `ENST…:c.`), so the reported transcript is the one the change was resolved on. (F15, F16)
-- **I3** IF resolution through the transcript fails because upstream can't locate the change, THEN THE SERVER SHALL fall back to `/search` with the query normalized to `GENE p.X123Y`, and drop candidates with null or malformed IDs. (F7, F8)
+- **I3** IF resolution through the transcript fails because upstream can't locate the change, THEN THE SERVER SHALL fall back to `/search` with the query normalized to `GENE p.X123Y`; keep only candidates whose ID matches the genomic-HGVS format in this section; remove duplicates by HGVS-g; and WHEN at least one single-nucleotide candidate remains, drop multi-nucleotide (`delins`) candidates. (F7, F8)
 - **I4** **[open Q1]** WHEN a protein change maps to more than one genomic variant, THE SERVER SHALL return the protein-level annotation, set `status: needs_disambiguation`, list every candidate with its HGVS-g, and leave out genomic-level fields (ClinVar, population frequency, rsID) with a note to choose a candidate. Ambiguity is not an error. (F20)
-- **I5** WHEN the server builds a genomic HGVS from a response's `genomicLocation`, THE SERVER SHALL verify it by annotating it, and IF upstream reports a reference mismatch, THEN SHALL retry once with both alleles complemented and say that it did. IF both fail, THEN THE SERVER SHALL return `UPSTREAM_ERROR` naming the location. (F18)
+- **I5** WHEN the server builds a genomic HGVS for an SNV from a response's `genomicLocation`, THE SERVER SHALL verify it by annotating it, and IF upstream reports a reference mismatch, THEN SHALL retry once with both alleles complemented and say that it did. IF both fail, THEN THE SERVER SHALL return `UPSTREAM_ERROR` naming the location. (F18)
+- **I5a** WHEN a transcript-based input or resolved change is not an SNV, THE SERVER SHALL annotate it as given and report its location without building a genomic HGVS, with a note saying so. (F18)
 - **I6** WHEN the input is an rsID, THE SERVER SHALL report the ref and alt alleles that upstream annotated, with a warning that the site may be multi-allelic and that genomic HGVS pins the allele. (F19)
-- **I7** IF a gene symbol or transcript ID is not found, THEN THE SERVER SHALL return `NOT_FOUND` with up to five suggested symbols or IDs when upstream offers close matches.
-- **I8** WHEN a RefSeq version doesn't exist in the selected build, THE SERVER SHALL say so in the error, rather than reporting the variant as invalid. (F16)
+- **I7** IF a gene symbol or transcript ID is not found, THEN THE SERVER SHALL return `NOT_FOUND` naming the identifier and build, with up to five suggested symbols or IDs WHEN a suggestion source returns any. Which upstream endpoint can supply suggestions is to be confirmed at G2; no spike finding shows one yet.
+- **I8** IF a RefSeq version doesn't exist in the selected build, THEN THE SERVER SHALL return `NOT_FOUND` saying that the version is missing from that build, rather than `INVALID_INPUT`. (F16)
 
 ## 5. Tools
 
@@ -62,9 +63,9 @@ Every tool is read-only and idempotent (`readOnlyHint`, `idempotentHint`), decla
 **`annotate_variant`** — one variant. Input: `variant`, `genome_build?`, `isoform_source?`, `transcripts?` (`selected` default, or `all`), `include?` ⊆ {`clinvar`, `hotspots`, `population_frequency`, `signal`, `ptms`, `mutation_assessor`}.
 - **A1** THE SERVER SHALL return by default: the variant (HGVS-g when known, chromosome, position, ref, alt, type), gene, transcript and RefSeq ID, HGVS c. and p., consequence, variant classification, exon, SIFT, PolyPhen and AlphaMissense, and no enrichment unless listed in `include`.
 - **A2** THE SERVER SHALL state in the `annotate_variant` description which question each `include` value answers (e.g. "is it a hotspot" → `hotspots`), so an agent knows to request it.
-- **A3** WHEN `include` lists an enrichment, THE SERVER SHALL return it trimmed: ClinVar clinical significance and review status; hotspot hits with type and tumour count; gnomAD exome and genome allele frequencies; SIGNAL top tumour types; PTMs at the affected residue only; Mutation Assessor score and impact. (F9)
+- **A3** WHEN `include` lists an enrichment, THE SERVER SHALL return it trimmed: ClinVar clinical significance, review status and condition names; hotspot hits with type and tumour count; gnomAD exome and genome allele frequencies; SIGNAL's five most frequent tumour types; PTMs at the affected residue only; Mutation Assessor score and impact. (F9)
 - **A4** IF an enrichment is not available on the selected build (e.g. `signal` on GRCh38), THEN THE SERVER SHALL report it as unavailable on that build, never as "no data". (F2)
-- **A5** WHEN `include` lists `hotspots` and upstream returns no hotspot, THE SERVER SHALL cross-check the gene's hotspots across all its transcripts (as `get_cancer_hotspots` does), report any match at the same residue, and say that the cross-check found it. (F13, F17)
+- **A5** WHEN `include` lists `hotspots` and upstream returns no hotspot, THE SERVER SHALL cross-check the gene's hotspots across all its transcripts (as `get_cancer_hotspots` does) and report a hotspot only when its position and reference amino acid equal the variant's protein change in the selected isoform's numbering, stating the hotspot's transcript and that the cross-check found it. (F13, F17)
 - **A6** THE SERVER SHALL never return COSMIC fields.
 - **A7** WHEN `transcripts` is `all`, THE SERVER SHALL return one row per transcript with transcript ID, HGVS p. and consequence, marking the selected one.
 - **A8** WHEN the selected transcript's protein numbering differs from the Ensembl canonical transcript's for the same change, THE SERVER SHALL add a warning showing both (e.g. GRCh38 BRAF V600E vs V640E). (F6)
@@ -90,7 +91,7 @@ Every tool is read-only and idempotent (`readOnlyHint`, `idempotentHint`), decla
 - **A18** THE SERVER SHALL query hotspots for all of the gene's transcripts and return each hotspot residue with its type and tumour count, the transcript it is keyed to, and a note WHEN that transcript's numbering differs from the selected isoform's. (F13)
 
 **`get_server_info`** — `genome_build?` (both when absent).
-- **A19** THE SERVER SHALL return, per build: whether it is reachable, the Genome Nexus server version, the VEP version, each data source's version, and the data notes (B8). (F1, F2)
+- **A19** THE SERVER SHALL return, per build: whether it is disabled (B9) or reachable, the Genome Nexus server version, the VEP version, each data source's version, and the data notes (B8). (F1, F2)
 
 ## 5a. Workflow skill
 
@@ -107,11 +108,12 @@ Changes to the skill's text are behaviour changes, like tool descriptions: they 
 - **E1** THE SERVER SHALL include provenance in every successful response: build and whether defaulted, upstream host, Genome Nexus server version, transcript and isoform source where applicable, and data notes.
 - **E2** THE SERVER SHALL list each data source included in a response with its version and licence URL.
 - **E3** THE SERVER SHALL put warnings that affect interpretation (build, isoform numbering, multi-allelic rsID, workarounds used) in the response's `warnings[]`, not only in server instructions, because many clients don't show server instructions.
-- **E4** IF a call fails, THEN THE SERVER SHALL return `isError: true` with one code from {`INVALID_INPUT`, `REF_MISMATCH`, `NOT_FOUND`, `BUILD_UNAVAILABLE`, `UPSTREAM_TIMEOUT`, `UPSTREAM_ERROR`, `UPSTREAM_NON_JSON`} and a message saying what the caller can change.
+- **E4** IF a call fails, THEN THE SERVER SHALL return `isError: true` with one code from {`INVALID_INPUT`, `REF_MISMATCH`, `NOT_FOUND`, `BUILD_UNAVAILABLE`, `UPSTREAM_TIMEOUT`, `UPSTREAM_ERROR`, `UPSTREAM_NON_JSON`, `RATE_LIMITED`} and a message saying what the caller can change.
 - **E5** IF an upstream request doesn't complete within `GENOME_NEXUS_TIMEOUT_MS` (default 30 s), or fails with a network error or HTTP 502, 503 or 504, THEN THE SERVER SHALL retry it once, and IF that fails too, return `UPSTREAM_TIMEOUT` or `UPSTREAM_ERROR`. (F10)
 - **E6** IF upstream returns a body that isn't JSON, THEN THE SERVER SHALL return `UPSTREAM_NON_JSON`. (F3)
-- **E7** WHEN upstream returns `successfully_annotated: false`, THE SERVER SHALL map its `errorMessage` to a code in E4 (a reference-allele mismatch → `REF_MISMATCH`). (F4)
+- **E7** WHEN upstream returns `successfully_annotated: false`, THE SERVER SHALL map its `errorMessage` to a code in E4 (a reference-allele mismatch → `REF_MISMATCH`), and IF the message matches no known pattern, THEN return `UPSTREAM_ERROR` with the message quoted (X4). (F4)
 - **E8** THE SERVER SHALL state in its server instructions and in the description of `annotate_variant` that it is for research use only and is not a diagnostic device.
+- **E9** WHEN a lookup succeeds but finds nothing (no candidates from `find_variants`, no hotspots for a gene, no Pfam domains for a transcript), THE SERVER SHALL return an empty list with a note, not an error.
 
 ## 7. Upstream use
 
@@ -145,9 +147,9 @@ Tool arguments come from an agent that may be carrying injected text, and upstre
 - **C2** WHILE running over stdio, THE SERVER SHALL write only protocol messages to stdout and all logging to stderr.
 
 **Streamable HTTP** (criteria for the hosted release; not released in the first stdio version):
-- **H1** WHERE the HTTP transport is enabled, THE SERVER SHALL serve MCP at `/mcp`, and an optional `?build=` parameter SHALL set only the default build.
-- **H2** WHERE the HTTP transport is enabled, THE SERVER SHALL cap upstream requests across all clients at a configured global concurrency, and apply a per-client rate limit **[open Q3]**, returning a rate-limit error that says when to retry.
-- **H3** WHERE the HTTP transport is bound to localhost, THE SERVER SHALL reject requests whose `Host` header isn't an allowed host (DNS-rebinding protection).
+- **H1** WHERE the HTTP transport is enabled, THE SERVER SHALL serve MCP at `/mcp`. An optional `?build=` parameter, validated like `GENOME_NEXUS_DEFAULT_BUILD`, SHALL set only the default build of B3 and SHALL NOT satisfy B2.
+- **H2** WHERE the HTTP transport is enabled, THE SERVER SHALL cap upstream requests across all clients at a configured global concurrency, and apply a per-client rate limit **[open Q3]**, returning `RATE_LIMITED` with the number of seconds after which to retry.
+- **H3** WHERE the HTTP transport is enabled, THE SERVER SHALL reject requests whose `Origin` header is present and not an allowed origin, and WHERE it is bound to localhost, SHALL also reject requests whose `Host` header isn't an allowed host (DNS-rebinding protection).
 - **H4** WHERE the HTTP transport is enabled, THE SERVER SHALL serve a health endpoint reporting each build's reachability, and report a degraded build there rather than failing calls to the other build.
 - **H5** WHERE the HTTP transport is enabled, THE SERVER SHALL write logs as JSON to stdout with tool, build, latency and status only (X5).
 
