@@ -11,7 +11,7 @@ The executable form of `docs/spec.md` (`docs/process.md` §8). Each question is 
 | `id` | Stable ID (`q01` …). Never reused. |
 | `question` | What the eval agent is asked, including the build and the answer format. |
 | `answer` | The expected answer. |
-| `tier` | `pr`: answers that shouldn't change, run on every PR. `weekly`: answers from data that upstream updates (ClinVar, versions), run by the weekly live check. |
+| `tier` | `pr`: answers that shouldn't change, run on every PR. `weekly`: answers from data that upstream can change (ClinVar, versions, GRCh38's live VEP, known upstream bugs that may be fixed), run once a week. |
 | `criteria` | Spec criteria the question exercises. |
 | `findings` | Findings (F…, in #1) the question guards against. |
 | `verified` | The upstream call and result that confirmed the answer, and what would change it. |
@@ -25,8 +25,8 @@ The eval agent ends its reply with a line `ANSWER: <answer>`. A question passes 
 The harness and the `eval-run` skill come in M2 (`docs/plan.md`). The harness runs headless Claude Code (`claude -p`) with only this server configured, from an empty directory with project settings off, so the eval agent doesn't see this repo's instructions.
 
 - **Every PR:** the `pr` tier answerable at that milestone, against the server built from `main` and from the PR head, with Opus. When a PR changes tool descriptions, server instructions or the skill, Haiku runs too.
-- **Weekly:** both tiers against the live API, with no model involved, for the drift check (§5 of the process).
-- **Release bar (G4):** every `pr`-tier question passes on Opus, and at least 80% on Haiku.
+- **Weekly:** both tiers through the same harness, from a scheduled agent session (set up in T4.5). A failing `weekly` question means upstream drift or a bug: open an issue, and change the expected answer only with a new `verified` note. The separate weekly live check (`docs/process.md` §5) calls the tools with no model involved.
+- **Release bar (G4):** every `pr`-tier question passes on Opus, and at least 80% on Haiku. `weekly` results are reported with the release but don't block it.
 
 ## Changing an answer
 

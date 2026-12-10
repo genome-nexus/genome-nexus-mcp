@@ -12,22 +12,22 @@ Vertical slices: something usable after M2, then one slice per milestone.
 |---|---|---|
 | T2.1 Scaffolding | C2 | Node 22 LTS, TypeScript (strict, ESM), the official MCP SDK, zod; Vitest; ESLint with `max-lines` 400 and no `.skip`/`.only`; `npm run check` (typecheck, lint, test); CI on `pull_request` with `contents: read`; the Stop hook and dependency install in the SessionStart hook (`docs/process.md` §5); `AGENTS.md` Commands section. |
 | T2.2 Config and upstream client | C1, B1, B9, E5, E5a, E5b, E6, U1, U2, X1 | Build→URL map, timeouts, one retry, JSON guard, error mapping, `/version` cache. Fixtures recorded through the real client (record/replay), re-recordable with one script. |
-| T2.3 `annotate_variant`, genomic HGVS and chr/start/end/ref/alt | B2–B8, I1, A1–A4, A6–A9, E1–E4, E7–E9, X2–X5 | stdio server with server instructions; behaviour snapshots in `test/behavior/`. |
+| T2.3 `annotate_variant`, genomic HGVS and chr/start/end/ref/alt | B2, B4–B8, I1, A1–A4, A6–A9, E1–E4, E7, E8, X2–X5 | stdio server with server instructions; behaviour snapshots in `test/behavior/`. |
 | T2.4 Eval harness and `eval-run` skill | — | Isolated `claude -p` runs, the comparison report for PRs (`docs/process.md` §8). From here on, every PR carries an eval report. |
 
-Evals answerable after M2: q01, q02, q03, q05, q06, q10, q19.
+Evals answerable after M2 (the first milestone whose tools can answer them; a question's `criteria` can include criteria from later milestones that it also exercises): `pr` q01, q10, q14, q18, q21; `weekly` q02, q03, q19.
 
 ### M3 — the other inputs
 
 | Task | Criteria | Notes |
 |---|---|---|
-| T3.1 Gene + protein and gene + cDNA, through the selected transcript | I2, I3, I4 | `/search` fallback with filtering; disambiguation result. |
+| T3.1 Gene + protein and gene + cDNA, through the selected transcript | B3, I2, I3, I4 | `/search` fallback with filtering; disambiguation result. Report the official symbol: upstream resolves synonyms (F23). |
 | T3.2 Transcript HGVS and HGVS-g verification | I5, I5a, I8 | The complement retry for the minus-strand bug (F18). |
 | T3.3 rsID | I6 | Alleles from `allele_string`; ambiguous when there are several (F22). |
 | T3.4 Hotspot cross-check | A5 | Possible vs confirmed hotspots (F13, F17). |
-| T3.5 Did-you-mean source | I7 | Find an upstream source for suggestions (spec Q5); if none, I7 returns none. |
+| T3.5 Unknown gene or transcript | I7 | No suggestions (spec Q5, answered at G2). Detect not-found from upstream's HTTP 200 HTML or empty body (F23). |
 
-Evals answerable after M3: add q07, q08, q09, q11, q15, q16, q17.
+Evals answerable after M3: add `pr` q05, q06, q07, q08, q11, q15, q16, q22; `weekly` q09, q17.
 
 ### M4 — the other tools and batch
 
@@ -37,9 +37,9 @@ Evals answerable after M3: add q07, q08, q09, q11, q15, q16, q17.
 | T4.2 `find_variants` | A15 | Reuses M3's resolution. |
 | T4.3 `annotate_variants_batch` | A10–A14 | Measure 200-item batches on both builds and set the defaults of `GENOME_NEXUS_BATCH_TIMEOUT_MS`, `GENOME_NEXUS_CALL_TIMEOUT_MS` and `GENOME_NEXUS_UPSTREAM_CONCURRENCY` from the measurements. |
 | T4.4 `get_server_info` | A19 | |
-| T4.5 Weekly live check | — | Scheduled workflow that calls the tools against the live API with no model, and opens an issue on drift. |
+| T4.5 Weekly live check | — | Scheduled workflow that calls the tools against the live API with no model, and opens an issue on drift. A scheduled agent session runs the `weekly` eval tier the same week (`evals/README.md`). |
 
-Evals answerable after M4: all `pr`-tier questions (add q04, q12, q13, q14, q18) and the weekly tier (q20).
+Evals answerable after M4: add `pr` q04, q12, q13; `weekly` q20. That is every question.
 
 ### M5 — skill and stdio alpha
 

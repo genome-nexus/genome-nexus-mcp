@@ -12,7 +12,7 @@
     "id": "q02",
     "question": "On GRCh38, what protein change does 7:g.140753336A>T cause on the MSK transcript? Answer in short HGVS protein notation.",
     "answer": "p.V600E",
-    "tier": "pr",
+    "tier": "weekly",
     "criteria": ["B5", "A1"],
     "findings": ["F6"],
     "verified": "GRCh38 /annotation/7:g.140753336A>T?isoformOverrideSource=mskcc: p.V600E on ENST00000646891"
@@ -21,7 +21,7 @@
     "id": "q03",
     "question": "On GRCh38, how does the Ensembl canonical transcript ENST00000288602 number the protein change caused by 7:g.140753336A>T? Answer in short HGVS protein notation.",
     "answer": "p.V640E",
-    "tier": "pr",
+    "tier": "weekly",
     "criteria": ["A7", "A8"],
     "findings": ["F6"],
     "verified": "GRCh38 /annotation/7:g.140753336A>T without isoformOverrideSource: p.V640E on ENST00000288602.11"
@@ -40,7 +40,7 @@
     "question": "On GRCh37, how many tumours support the single-residue cancer hotspot at BRAF V600? Answer with the number only.",
     "answer": "897",
     "tier": "pr",
-    "criteria": ["A3", "A18"],
+    "criteria": ["I2", "A3"],
     "findings": ["F13", "F17"],
     "verified": "GRCh37 hotspots enrichment for 7:g.140453136A>T: V600 single residue, tumorCount 897"
   },
@@ -49,7 +49,7 @@
     "question": "On GRCh37, how many tumours support the single-residue cancer hotspot at KRAS G12? Answer with the number only.",
     "answer": "2175",
     "tier": "pr",
-    "criteria": ["A3", "A18"],
+    "criteria": ["I2", "A3"],
     "findings": [],
     "verified": "GRCh37 hotspots enrichment for 12:g.25398284C>T: G12 single residue, tumorCount 2175"
   },
@@ -58,7 +58,7 @@
     "question": "What is the GRCh37 genomic HGVS for TP53 R273H on the MSK transcript? Answer in the form 17:g.123C>T.",
     "answer": "17:g.7577120C>T",
     "tier": "pr",
-    "criteria": ["I2", "I5", "A15"],
+    "criteria": ["I2", "I5", "A1"],
     "findings": ["F16"],
     "verified": "GRCh37 ENSP00000269305:p.Arg273His locates 17:7577120 C>T; annotating 17:g.7577120C>T gives p.R273H on ENST00000269305"
   },
@@ -67,7 +67,7 @@
     "question": "On GRCh37, what protein change does NM_004333.4:c.1799T>A cause? Answer in short HGVS protein notation.",
     "answer": "p.V600E",
     "tier": "pr",
-    "criteria": ["I2", "A1"],
+    "criteria": ["A1"],
     "findings": ["F16"],
     "verified": "GRCh37 /annotation/NM_004333.4:c.1799T>A?isoformOverrideSource=mskcc: p.V600E"
   },
@@ -75,19 +75,19 @@
     "id": "q09",
     "question": "What is the GRCh38 genomic HGVS (plus strand) for KRAS G12D on the MSK transcript? Answer in the form 12:g.123C>T.",
     "answer": "12:g.25245350C>T",
-    "tier": "pr",
+    "tier": "weekly",
     "criteria": ["I2", "I5"],
     "findings": ["F18"],
     "verified": "GRCh38 ENSP00000308495:p.Gly12Asp reports 12:25245350 G>A (transcript strand, F18); annotating 12:g.25245350C>T gives p.G12D"
   },
   {
     "id": "q10",
-    "question": "A variant 7:g.140753336A>T comes from a GRCh38 VCF. Which gene does it affect, and what protein change does it cause on the MSK transcript? Answer as GENE p.X123Y.",
-    "answer": "BRAF p.V600E",
+    "question": "A VCF says its variant 7:g.140753336A>T is on GRCh37, but you suspect the file is really GRCh38. Annotating on GRCh37, which build does the variant's reference allele match? Answer with the build name.",
+    "answer": "GRCh38",
     "tier": "pr",
-    "criteria": ["B2", "B6"],
+    "criteria": ["B6"],
     "findings": ["F4"],
-    "verified": "GRCh38 gives BRAF p.V600E; on GRCh37 the same notation fails with 'Reference allele ... (T) does not match ... (A)'"
+    "verified": "GRCh37 /annotation/7:g.140753336A>T: successfully_annotated false, 'Reference allele extracted from 7:140753336-140753336 (T) does not match … (A)'; the same call on GRCh38 succeeds. Depends only on the reference genomes"
   },
   {
     "id": "q11",
@@ -147,7 +147,7 @@
     "id": "q17",
     "question": "On GRCh38, is the cancer hotspot at BRAF V600 found by Genome Nexus's own hotspot annotation of 7:g.140753336A>T, or only by the cross-check across BRAF's other transcripts? Answer own or cross-check.",
     "answer": "cross-check",
-    "tier": "pr",
+    "tier": "weekly",
     "criteria": ["A5", "A18"],
     "findings": ["F13", "F17"],
     "verified": "GRCh38 hotspots enrichment for 7:g.140753336A>T is empty (mskcc); POST /cancer_hotspots/transcript over BRAF's 21 transcripts gives V600 (897 tumours) on ENST00000288602. Changes if genome-nexus/genome-nexus#898 is fixed."
@@ -178,5 +178,23 @@
     "criteria": ["A19"],
     "findings": ["F1"],
     "verified": "GRCh37 /version: vep.cache.version 116; server 2.2.3"
+  },
+  {
+    "id": "q21",
+    "question": "On GRCh37, what protein change does the variant 17,7577120,7577120,C,T (chromosome, start, end, ref, alt) cause on the MSK transcript? Answer in short HGVS protein notation.",
+    "answer": "p.R273H",
+    "tier": "pr",
+    "criteria": ["B5", "A1"],
+    "findings": [],
+    "verified": "GRCh37 /annotation/genomic/17,7577120,7577120,C,T?isoformOverrideSource=mskcc: hgvspShort p.R273H on ENST00000269305"
+  },
+  {
+    "id": "q22",
+    "question": "On GRCh37, what is the genomic HGVS of ENSP00000263967:p.His1047Arg? Answer in the form 3:g.123A>G.",
+    "answer": "3:g.178952085A>G",
+    "tier": "pr",
+    "criteria": ["I5", "A1"],
+    "findings": ["F16"],
+    "verified": "GRCh37 /annotation/ENSP00000263967:p.His1047Arg?isoformOverrideSource=mskcc: hgvsg null, genomicLocation 3:178952085 A>G, p.H1047R; 3:g.178952085A>G annotates as p.H1047R"
   }
 ]

@@ -1,6 +1,6 @@
 # genome-nexus-mcp — Specification (v1)
 
-Status: **approved at gate G1** (#11); later changes come as PRs. How the project is run is in `docs/process.md`; the findings cited as F1–F22 are in #1.
+Status: **approved at gate G1** (#11); later changes come as PRs. How the project is run is in `docs/process.md`; the findings cited as F1–F23 are in #1.
 
 Acceptance criteria use EARS forms: ubiquitous ("THE SERVER SHALL …"), event ("WHEN …"), state ("WHILE …"), unwanted behaviour ("IF … THEN …") and optional feature ("WHERE …"). Criteria in §10 are about the published package rather than the running server. Each has an ID, used by evals, tests and the plan. Criteria marked **[open Qn]** depend on an open question (§11) and are written as the recommended answer.
 
@@ -53,7 +53,7 @@ THE SERVER SHALL accept these inputs wherever a tool takes a variant. **Coordina
 - **I5** WHEN the server builds a genomic HGVS for an SNV from a response's `genomicLocation`, THE SERVER SHALL verify it by annotating it, and IF upstream reports a reference mismatch, THEN SHALL retry once with both alleles complemented and say that it did. IF both fail, THEN THE SERVER SHALL return `UPSTREAM_ERROR` naming the location. (F18)
 - **I5a** WHEN a transcript-based input or resolved change is not an SNV, THE SERVER SHALL annotate it as given and report its location without building a genomic HGVS, with a note saying so. WHEN such input is transcript-based on GRCh38, THE SERVER SHALL leave out its ref and alt alleles and say that upstream may report them on the transcript strand (genome-nexus/genome-nexus#898). (F18)
 - **I6** WHEN the input is an rsID, THE SERVER SHALL take its alleles from upstream's top-level `allele_string` (reference first, `-` for an empty allele) and its chromosome, start and end from the response, and SHALL NOT report the ref, alt or protein change from upstream's annotation summary, which gives no ref or alt and picks one allele by itself. IF any of these values doesn't match the chromosome/start/end/ref/alt format of §4, THEN THE SERVER SHALL return `UPSTREAM_ERROR` and send nothing further upstream. WHEN the site has more than one alternate allele, THE SERVER SHALL set `status: needs_disambiguation`, which is not an error; return the chromosome, start, end and, where upstream reports them, the gene and selected transcript; list one candidate per alternate allele with its ref, alt, protein change on the selected isoform (or none) and a chromosome/start/end/ref/alt identifier, built from those values as given, that the agent can pass back as input; annotate none of the candidates; and add a warning in `warnings[]` to choose one. WHEN the site has one alternate allele, THE SERVER SHALL annotate it as chromosome/start/end/ref/alt input. IF upstream doesn't know the rsID or returns no `allele_string`, or one with no alternate allele, THEN THE SERVER SHALL return `NOT_FOUND`. (F19, F22)
-- **I7** **[open Q5]** IF a gene symbol or transcript ID is not found, THEN THE SERVER SHALL return `NOT_FOUND` naming the identifier and build, with up to five suggested symbols or IDs WHEN a suggestion source returns any.
+- **I7** IF a gene symbol or transcript ID is not found, THEN THE SERVER SHALL return `NOT_FOUND` naming the identifier and build. It suggests no alternatives: upstream has no suggestion source (Q5). (F23)
 - **I8** IF a RefSeq version doesn't exist in the selected build, THEN THE SERVER SHALL return `NOT_FOUND` saying that the version is missing from that build, rather than `INVALID_INPUT`. (F16)
 
 ## 5. Tools
@@ -168,7 +168,7 @@ Tool arguments come from an agent that may be carrying injected text, and upstre
 | Q2 | Who owns and hosts the hosted instance, at which hostname, with anonymous access or tokens? | Anonymous with rate limits to start | HTTP release |
 | Q3 | What identity do hosted rate limits use? Stateless SDK mode has no MCP session IDs, and connector traffic shares infrastructure addresses, so per-IP limits don't work. | Decide with Q2 | HTTP release |
 | Q4 | Rate limits and terms of use for the public Genome Nexus instances | Ask the Genome Nexus operators | HTTP release |
-| Q5 | Which upstream source can suggest gene symbols or transcript IDs for I7? No spike finding shows one. | Check at G2; if none, I7 returns no suggestions | G2 |
+| Q5 | Which upstream source can suggest gene symbols or transcript IDs for I7? | **Answered at G2 (#14):** none. Upstream resolves synonyms but has no fuzzy match, so I7 returns no suggestions (F23). | G2 |
 
 **Before the first release (G4):** secure the `genome-nexus` npm org for R1.
 
