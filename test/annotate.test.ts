@@ -210,6 +210,18 @@ describe('annotateVariant input and errors', () => {
     expect(a.provenance.genome_nexus_version).toBe('9.9');
   });
 
+  it.each(['p.V600=', 'p.M1?'])('gives no OncoKB link for %s, which changes no amino acid it can name (A9)', async (short) => {
+    const { fetch } = fake(() => ({
+      successfully_annotated: true,
+      annotation_summary: {
+        transcriptConsequenceSummary: { transcriptId: 'ENST00000288602', hugoGeneSymbol: 'BRAF', hgvspShort: short, hgvsp: 'p.X' },
+      },
+    }));
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37' }, {}, fetch);
+    expect(a.transcript.protein_change).toBe(short);
+    expect(a.oncokb_link).toBeUndefined();
+  });
+
   it('returns long alleles whole, and drops values that are not alleles (A1, X3)', async () => {
     const long = 'A'.repeat(1001);
     const { fetch } = fake(() => ({
@@ -249,7 +261,7 @@ describe('annotateVariant input and errors', () => {
     const started = Date.now();
     const a = await annotate({ variant: '1:g.1A>T', genome_build: 'GRCh37' }, { GENOME_NEXUS_TIMEOUT_MS: '60000' }, fetch);
     expect(a.provenance.genome_nexus_version).toBeNull();
-    expect(Date.now() - started).toBeLessThan(8_000);
+    expect(Date.now() - started).toBeLessThan(6_000);
   }, 15_000);
 
   it('still annotates when /version fails', async () => {

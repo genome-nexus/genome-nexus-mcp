@@ -198,7 +198,10 @@ async function annotate(
       alphamissense: prediction(alphaMissense['score'], alphaMissense['pathogenicity']),
     },
     ...(args.transcripts === 'all' ? { transcripts: transcriptRows(summary['transcriptConsequenceSummaries'], transcriptId) } : {}),
-    ...(isoform === 'mskcc' && gene !== null && proteinChange !== null ? { oncokb_link: oncokbLink(gene, proteinChange) } : {}),
+    // A9 needs a protein change: a synonymous (p.V600=) or unknown (p.M1?) one gets no link.
+    ...(isoform === 'mskcc' && gene !== null && proteinChange !== null && !/[=?]$/.test(proteinChange)
+      ? { oncokb_link: oncokbLink(gene, proteinChange) }
+      : {}),
     warnings,
     provenance: {
       build,
