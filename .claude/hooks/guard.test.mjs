@@ -340,7 +340,10 @@ test('rm: never a .git path; recursive only inside the project or scratchpad (#3
     'env FOO=1 rm -rf dist', 'flock /tmp/l npm test',
     // round 2 of review
     "find /usr/lib -name x -exec sh -c 'echo $1' _ {} +", 'git rm --cached $(git ls-files -i -c --exclude-standard)',
-    'echo rm "$(date)"', "watch -n 5 'ls dist'"];
+    'echo rm "$(date)"', "watch -n 5 'ls dist'",
+    // round 3 of review
+    'ls -l /bin/sh', 'readlink -f /bin/sh', 'file /usr/bin/bash', 'node x.mjs --shell bash', 'rm -f {a,b}{c,d}',
+    "git commit -F - <<'EOF'\nguard: deny `rm -rf .git`\nEOF", 'find dist -name "*.map" -exec rm {} +'];
   for (const cmd of pass) assert.equal(d(cmd, c), 'pass', cmd);
   const denied = [
     // .git, however it is named
@@ -371,6 +374,11 @@ test('rm: never a .git path; recursive only inside the project or scratchpad (#3
     'rm -rf /tmp/claude-0/s/1/scratchpad/*/', 'rm -rf /tmp/claude-0/s/1/sp/*/', "flock /tmp/l -c 'rm -rf .git'",
     "watch 'rm -rf .git'", 'find -L src -delete', 'find src -follow -delete', 'flock /tmp/l rm -rf $(echo /etc)',
     "find . -exec sh -c 'rm -rf \"$1\"' _ {} +",
+    // round 3 of review
+    'shopt -s dotglob && rm -rf *', 'GLOBIGNORE=x && rm -rf *', 'find src -maxdepth 0 -exec rm -rf /etc ;',
+    'find src -exec rm -rf ~ +', "ls | xargs -I{} sh -c 'rm -rf {}'", 'parallel "rm -rf {}" ::: /etc',
+    'git commit -F - <<EOF\nguard: deny `rm -rf .git`\nEOF', `rm -f ${'{a,b}'.repeat(26)} x`,
+    'rm -rf /tmp/claude-0/-home-user-genome-nexus-mcp', 'rm -rf /tmp/claude-0/*',
   ];
   for (const cmd of denied) assert.equal(d(cmd, c), 'deny', cmd);
 });

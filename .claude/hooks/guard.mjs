@@ -4,6 +4,7 @@
 // Known gaps, inherent to pattern matching: commands run by other interpreters (python -c, node -e, which can also
 // delete files the rm rule protects), mv of a .git directory, deletion by other tools (git clean, rsync --delete),
 // a checkout that is neither the project nor one of its worktrees, inside a directory or glob being removed,
+// npx rimraf and su -c, a shell script whose rm is disguised by quoting, a symlink matched by a glob,
 // commands named through variables ($GH), find -exec of commands other than rm and shells, process substitution, git aliases already in config,
 // pushes run in another repository (git -C, --git-dir, GIT_DIR, a fresh clone) whose origin is elsewhere,
 // config keys that run a command other than those in PROTECTED_CONFIG (core.pager, credential.helper, ...),
@@ -58,11 +59,11 @@ export function stripHeredocs(cmd) {
     out.push(line);
     for (const m of line.matchAll(/(?<!<)<<(?!<)(-?)\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\2/g)) {
       if (insideQuotes(line, m.index)) continue;
-      pending.push({ delim: m[3], dash: m[1] === '-', opener: line, body: [] });
+      pending.push({ delim: m[3], dash: m[1] === '-', quoted: m[2] !== '', opener: line, body: [] });
     }
   }
   bodies.push(...pending);
-  return { text: out.join('\n'), bodies: bodies.map((b) => ({ opener: b.opener, body: b.body.join('\n') })) };
+  return { text: out.join('\n'), bodies: bodies.map((b) => ({ opener: b.opener, quoted: b.quoted, body: b.body.join('\n') })) };
 }
 
 // Split a shell command into simple commands (arrays of words). Handles quotes, escapes,
@@ -484,7 +485,8 @@ function insideAllowed(path, roots) {
   return roots.tmps.some((t) => {
     if (!path.startsWith(t + sep)) return false;
     const parts = path.slice(t.length + 1).split(sep);
-    return parts[0].startsWith('claude-') && parts.length >= 2;
+    const pad = parts.indexOf('scratchpad');
+    return parts[0].startsWith('claude-') && pad > 0 && pad < parts.length - 1;
   });
 }
 /** What an operand can mean: one per directory the command may be running in (null: unknown). `raw` keeps `..`. */
@@ -527,7 +529,7 @@ function checkRecursiveTargets(operands, ctx) {
         if (!insideAllowed(probe(target), roots)) return deny(OUTSIDE(`${path}, which resolves to ${target}`));
         if (namesGitDir(target)) return deny(`don't remove a .git directory or anything in it; ${path} resolves to ${target} (#39)`);
         if ([path, target].some((x) => roots.checkouts.some((c) => covers(x, c)) || (!glob && isCheckout(x)))) {
-          return deny(`don't remove a git checkout or worktree, or a directory holding one (${path}); use git worktree remove (#39)`);
+          return deny(`don't remove a git checkout or worktree, or a directory holding one (${path}); a worktree goes with git worktree remove (#39)`);
         }
       }
     }
@@ -565,8 +567,9 @@ function execDeletes(run) {
   if (!DELETERS.has(run[0] ?? '')) return false;
   if (!SHELLS.has(run[0])) return true;
   const c = run.findIndex((a) => /^-[a-z]*c[a-z]*$/.test(a));
-  return c === -1 || /(^|[^\w.-])(rm|unlink|rmdir|find|xargs|busybox|toybox)([^\w.-]|$)/.test(run[c + 1] ?? '');
+  return c === -1 || REMOVER_WORD.test(run[c + 1] ?? '');
 }
+const REMOVER_WORD = /(^|[^\w.-])(rm|unlink|rmdir|find|xargs|busybox|toybox)([^\w.-]|$)/;
 function checkFind(args, ctx) {
   const deletes = args.includes('-delete')
     || args.some((a, i) => /^-(exec|execdir|ok|okdir)$/.test(a) && execDeletes(commandWords(args.slice(i + 1))));
@@ -586,6 +589,16 @@ function checkFind(args, ctx) {
       if (p !== null && roots.checkouts.includes(p.path)) {
         return deny(`find that deletes, started at a git checkout's root (${p.path}), can reach its .git; start in a subdirectory (#39)`);
       }
+    }
+  }
+  // What -exec runs on: its own literal operands, with {} standing for the start paths.
+  for (let k = 0; k < args.length; k++) {
+    if (!/^-(exec|execdir|ok|okdir)$/.test(args[k])) continue;
+    const end = args.findIndex((a, j) => j > k && (a === ';' || a === '+'));
+    const run = commandWords(args.slice(k + 1, end === -1 ? args.length : end));
+    if (['rm', 'unlink', 'rmdir'].includes(run[0])) {
+      const r = checkRm(run.slice(1).flatMap((a) => (a === '{}' ? starts : [a.replaceAll('{}', starts[0])])), ctx);
+      if (r) return r;
     }
   }
   return checkRecursiveTargets(starts, ctx);
@@ -625,8 +638,10 @@ function checkSegment(words, ctx, depth) {
     // Any remover word, wherever xargs's options end (a long option's value is a separate word).
     if (args.some((a) => REMOVERS.test(a))) return deny('run rm directly, not through xargs, so the guard can check its paths (#39)');
     const k = args.findIndex((a) => RUNS_ARGS.has(a.split('/').pop()));
+    if (k !== -1 && execDeletes(commandWords(args.slice(k)))) return deny('run rm directly, not through xargs, so the guard can check its paths (#39)');
     if (k !== -1) return checkSegment(args.slice(k), ctx, depth);
   }
+  if (cmd === 'parallel' && args.some((a) => REMOVER_WORD.test(a))) return deny('run rm directly, not through parallel, so the guard can check its paths (#39)');
   // Wrappers that take a command string.
   if (cmd === 'flock' || cmd === 'watch') {
     const c = args.findIndex((a) => a === '-c' || a === '--command');
@@ -635,6 +650,9 @@ function checkSegment(words, ctx, depth) {
   }
   if (['busybox', 'toybox'].includes(cmd) && args.length) return checkSegment(args, ctx, depth);
   if (cmd === 'trap' && args.length) return depth < 4 ? decide(args[0], ctx, depth + 1) : deny('nesting too deep');
+  if (['rm', 'unlink', 'rmdir', 'find'].includes(cmd) && args.some((a) => (a.match(/\{/g) ?? []).length > 8)) {
+    return deny('too many brace expansions for the guard to check; list the paths (#39)');
+  }
   if (['rm', 'unlink', 'rmdir'].includes(cmd)) return checkRm(args, ctx);
   if (cmd === 'find') return checkFind(args, ctx);
   if (cmd === 'git') return checkGit(args, ctx, env);
@@ -643,7 +661,8 @@ function checkSegment(words, ctx, depth) {
   if (['curl', 'wget', 'http', 'https'].includes(cmd)) return checkHttp(args, cmd);
   // An unknown wrapper (setsid, flock, …) may run git, gh, rm or a shell: check from there too.
   if (!PRINTERS.has(cmd)) {
-    const k = args.findIndex((a) => RUNS_ARGS.has(a.split('/').pop()));
+    // A shell word counts only as `sh -c …`: `ls -l /bin/sh` names a shell, it doesn't run one.
+    const k = args.findIndex((a, j) => RUNS_ARGS.has(a.split('/').pop()) && (!SHELLS.has(a.split('/').pop()) || /^-[a-z]*c[a-z]*$/.test(args[j + 1] ?? '')));
     if (k !== -1) return checkSegment([...env, ...args.slice(k)], ctx, depth);
   }
   return null;
@@ -690,11 +709,22 @@ export function decide(command, ctx, depth = 0) {
     return false;
   };
   // Heredoc bodies fed to a shell are commands too.
-  for (const { opener, body } of stripHeredocs(command).bodies) {
+  for (const { opener, quoted, body } of stripHeredocs(command).bodies) {
+    // An unquoted heredoc's command substitutions run, whatever reads the body (git commit -F -).
+    if (!quoted) {
+      for (const m of body.matchAll(/`([^`]*)`|\$\(([^()]*)\)/g)) {
+        const r = depth < 4 ? decide(m[1] ?? m[2] ?? '', ctx, depth + 1) : deny('nesting too deep');
+        if (take(r)) return r;
+      }
+    }
     if (/(^|[|;&(]\s*)(sudo\s+)?(ba|z|da)?sh\b/.test(opener)) {
       const r = depth < 4 ? decide(body, ctx, depth + 1) : deny('nesting too deep');
       if (take(r)) return r;
     }
+  }
+  // The rm checks assume `*` skips dot names, as bash does by default.
+  if (/dotglob|GLOBIGNORE|globdots/.test(command) && /(^|[\s;&|(])(\S*\/)?(rm|find|unlink|rmdir)\s/.test(command)) {
+    return deny('rm or find with dotglob or GLOBIGNORE set: globs could match .git; list the paths (#39)');
   }
   let local = { ...ctx, branchMayChange: ctx.branchMayChange || false, cwds: ctx.cwds ?? [ctx.cwd] };
   for (const words of splitCommands(command)) {
