@@ -20,18 +20,23 @@ const MAX_REASON = 4000;
  */
 export const CHECKED_PATHS = ['.', ':(exclude,glob)**/*.md', `:(exclude)${PASS_FILE}`, ':(exclude,glob)coverage/**'];
 
-/** What to hash for one listed path: a file's bytes, a link's target, or a marker for anything else. */
+/**
+ * What to hash for one listed path, starting with a type tag so no file's bytes can pass for a
+ * marker: `f` and a file's bytes, `l` and a link's target, `d` for a deleted or unreadable path,
+ * `x` for anything else.
+ */
 function contents(path) {
-  let stat;
   try {
     // lstat, not exists: existsSync follows links, so a dangling link would read as deleted.
-    stat = lstatSync(path);
+    const stat = lstatSync(path);
+    if (stat.isFile()) return Buffer.concat([Buffer.from('f'), readFileSync(path)]);
+    if (stat.isSymbolicLink()) return `l${readlinkSync(path)}`;
+    // A nested repository or worktree is listed as a directory (`vendor/`); its files are its own.
+    return 'x';
   } catch {
-    return '<deleted>';
+    // Deleted (or made unreadable) since git listed it.
+    return 'd';
   }
-  if (stat.isFile()) return readFileSync(path);
-  // A nested repository or worktree is listed as a directory (`vendor/`); its files are its own.
-  return stat.isSymbolicLink() ? `<link>${readlinkSync(path)}` : '<other>';
 }
 
 /** Hash of the paths and contents of the tracked and untracked (not ignored) files in CHECKED_PATHS. */

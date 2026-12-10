@@ -107,8 +107,14 @@ test('fingerprint: hashes symlinks by target, including dangling links and links
     mkdirSync(join(root, 'dir'));
     writeFileSync(join(root, 'dir/a.ts'), 'one');
     // A link to a directory threw EISDIR before it was hashed by target.
+    mkdirSync(join(root, 'other'));
+    writeFileSync(join(root, 'other/b.ts'), 'two');
     symlinkSync('dir', join(root, 'to-dir'));
+    const before = fingerprint(root);
+    unlinkSync(join(root, 'to-dir'));
+    symlinkSync('other', join(root, 'to-dir'));
     const first = fingerprint(root);
+    assert.notEqual(first, before, 'retargeting a link to a directory changes the fingerprint');
     symlinkSync('missing-1', join(root, 'dangling'));
     const second = fingerprint(root);
     assert.notEqual(second, first);
