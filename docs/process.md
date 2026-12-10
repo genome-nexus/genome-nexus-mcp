@@ -109,7 +109,7 @@ This section covers the development workflow. How the server itself handles untr
 5. Run `eval-run`.
 6. Run `spec-reviewer`, with the draft description as a file.
 7. Open a draft PR with the template's evidence.
-8. Subscribe to PR activity; fix CI failures and act on maintainers' comments (§6). Run a new `spec-reviewer` and reread the description when `AGENTS.md` ("Independent review", "Description matches the diff") calls for it.
+8. Subscribe to PR activity; fix CI failures and act on maintainers' comments (§6). Run a new `spec-reviewer` and reread the description when `AGENTS.md` ("Independent review", "Description matches the diff") calls for it, up to its three-round cap.
 9. **Lessons:** fill in the PR's "Lessons" section (`AGENTS.md`).
 
 **`eval-run`** — runs the eval comparison and writes the report for the PR (§8).
@@ -139,7 +139,7 @@ Evals for `retro` itself are deferred; notes are in #1.
 
 ## 9. Learning loop
 
-- **Earned rules only:** a rule is added when a mistake repeats, a review catches something the agent should have known, or a maintainer repeats a correction.
+- **Earned rules only:** a rule is added when a mistake repeats, a review catches something the agent should have known (a subagent reviewer's finding only on a second PR), or a maintainer repeats a correction.
 - **Order of preference:** automation (test, lint, hook), then a path-scoped rule, then `AGENTS.md` (or `CLAUDE.md` if Claude-specific).
 - **Provenance:** every rule links to the PR or comment it came from, so it can be audited and pruned.
 - **Signals**, recorded as a table in each milestone retro's learnings entry:
