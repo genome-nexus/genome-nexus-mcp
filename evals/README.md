@@ -11,7 +11,7 @@ The executable form of `docs/spec.md` (`docs/process.md` §8). Each question is 
 | `id` | Stable ID (`q01` …). Never reused. |
 | `question` | What the eval agent is asked, including the build and the answer format. |
 | `answer` | The expected answer. |
-| `tier` | `pr`: answers that shouldn't change, run on every PR. `weekly`: answers that an upstream change could change (ClinVar, versions and source lists, anything resolved through GRCh38's live VEP, known upstream bugs that may be fixed), run once a week. A GRCh38 question is `pr` only when nothing upstream updates without a release can change its answer: the reference genome (q10) or upstream's own isoform-override table (q04). |
+| `tier` | `pr`: answers that shouldn't change, run on every PR. `weekly`: answers that an upstream change could change (ClinVar, versions and source lists, anything resolved through GRCh38's live VEP, known upstream bugs that may be fixed), run once a week. A GRCh38 question is `pr` only when nothing upstream updates without a release can change its answer: the reference genome (q10, a reference-allele check against GRCh38 that live VEP can't change) or upstream's own isoform-override table (q04). |
 | `milestone` | The first milestone whose tools are meant to answer it (`docs/plan.md`), even if an agent could find an earlier route (q04 and q14 through `annotate_variant`); the harness runs only questions whose milestone is done. |
 | `criteria` | Spec criteria the question exercises. |
 | `findings` | Findings (F…, in #1) the question guards against. |
