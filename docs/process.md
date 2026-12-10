@@ -1,6 +1,6 @@
 # genome-nexus-mcp — Development Process
 
-Status: **proposal under review (gate G0), revision 2.** Comment inline on the PR; merging it means the process is approved. Nothing described here exists yet: the scaffolding (`CLAUDE.md`, skills, reviewer agent, hooks, PR template) follows in a separate PR once this is agreed. Recommendations marked *[judgment]* are the author's rather than taken from a source. Tracking issue: #1.
+Status: **proposal under review (gate G0), revision 3.** Comment inline on the PR; merging it means the process is approved. Nothing described here exists yet: the scaffolding (`CLAUDE.md`, skills, reviewer agent, hooks, PR template) follows in a separate PR once this is agreed. Recommendations marked *[judgment]* are the author's rather than taken from a source. Tracking issue: #1.
 
 ## 1. Goals
 
@@ -44,8 +44,7 @@ All of these live in the repo and change only through PRs.
 | **G1 Spec** | `docs/spec.md`: scope, users, tool contracts, acceptance criteria. The agent proposes wording; the maintainer decides. | merging the spec PR |
 | **G2 Evals + plan** | Eval questions and expected answers (domain review matters most here), plus the plan | merging the evals PR |
 | **G3 Each implementation PR** | Intent and behaviour, with the evidence the PR template asks for | merging |
-| **G4 Release** | npm alpha (stdio) | explicit approval |
-| **Hosted instance** | A later milestone with its own gate, after the stdio release: host, owner, terms of use, rate limits | explicit approval |
+| **G4 Release or deployment** | Any npm publish or deployment, as the plan sequences them | explicit approval |
 
 - **Instruction changes:** edits to `CLAUDE.md` or `.claude/**` always come as their own small PR.
 - **Evals may change inside implementation PRs.** Any change to an existing **expected answer** must be listed in the PR description.
@@ -84,7 +83,8 @@ The repo is public, so anyone can comment on its issues and PRs, and comments ca
 - The agent acts only on **CI results** and on comments from logins in `.claude/trusted-reviewers`.
 - Any other comment is quoted to the maintainer and not acted on.
 - Only trusted reviewers' comments are distilled into instructions (§9).
-- GitHub access from skills uses `gh api` (REST). GraphQL, and with it `gh pr` / `gh issue`, isn't available in cloud sessions.
+
+This section covers the development workflow. How the server itself handles untrusted input (tool arguments from calling agents, and upstream API data that flows back into their context) is a product requirement and belongs in the spec's security section.
 
 ## 7. Skills and reviewer agent
 
@@ -121,7 +121,7 @@ Rule: every bug becomes a test or an eval.
 ## 8. Evals for the MCP server
 
 - **Tasks:** 15–20 independent, read-only, realistic questions, including multi-step ones, modeled on Anthropic's `mcp-builder` evaluation format. Each has one answer checkable by string match, e.g. "What protein change does 7:g.140453136A>T cause on the MSK transcript?" → `p.V600E`.
-- **Stability:** questions whose answers depend on GRCh38 live data (which can change without notice) belong to the weekly live tier, not the per-PR tier.
+- **Stability:** questions whose answers depend on live data that can change belong to the weekly live tier, not the per-PR tier. For example, the GRCh38 instance takes VEP results live from Ensembl, which can change without notice.
 - **Harness:** headless Claude Code (`claude -p --mcp-config`) with the server configured as an MCP server, so no custom agent loop is needed. A custom loop on the Messages API is the fallback; the API's MCP connector only reaches remote servers.
 - **Metrics:**
   - accuracy
@@ -159,12 +159,10 @@ Please answer one per PR comment; the document is updated before merge.
 **Before G1**
 3. **Spec location:** repo Markdown in a PR (recommended) or a shared document.
 
-**Before G2 / the npm alpha**
+**Before G2**
 4. **Eval credentials and budget:** whether to add an Anthropic API key or Claude OAuth token as a repo secret (which enables CI evals and, optionally, the `@claude` GitHub Action), and a monthly spend ceiling.
-5. **npm package name:** `genome-nexus-mcp` or `@genome-nexus/…`.
 
-**Before the hosted instance**
-6. Host, owner, public-instance terms of use and rate limits.
+Product questions, such as the npm package name and whether and where to run a hosted instance, are open questions for the spec (G1), not for this process.
 
 ## 11. Bootstrapping order
 
@@ -172,7 +170,7 @@ Please answer one per PR comment; the document is updated before merge.
 2. **G0:** this document (PR 1), then the scaffolding PR (`CLAUDE.md`, three skills, `spec-reviewer`, hooks, PR template, trusted-reviewers file).
 3. **G1:** `docs/spec.md` rewritten as acceptance criteria. The agent interviews the maintainer one question at a time, then discussion continues in the PR.
 4. **G2:** evals and plan.
-5. Implementation milestones (G3), each followed by `retro`; then the npm alpha (G4); then the hosted instance.
+5. Implementation milestones (G3), each followed by `retro`, and releases (G4) in the order the plan sets.
 
 ## 12. To confirm when building
 
