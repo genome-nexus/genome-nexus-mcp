@@ -18,6 +18,11 @@ export function upstreamFields(includes: readonly Include[]): string {
   return ['annotation_summary', ...includes.map((i) => UPSTREAM_FIELD[i])].join(',');
 }
 
+/** The requested enrichments upstream sent a block for: only their sources are in the response (E2). */
+export function sentBlocks(body: Record<string, unknown>, includes: readonly Include[]): Include[] {
+  return includes.filter((i) => UPSTREAM_FIELD[i] in body);
+}
+
 export type ClinvarEnrichment =
   | {
       readonly status: 'found';
@@ -132,8 +137,17 @@ export function enrichments(
   if (includes.includes('population_frequency')) {
     out.population_frequency = sent('population_frequency') ? frequency(record(record(body['my_variant_info'])['annotation'])) : { status: 'unavailable' };
   }
-  if (includes.includes('ptms')) out.ptms = ptms(record(body['ptms'])['annotation'], record(record(body['annotation_summary'])['transcriptConsequenceSummary']));
-  if (includes.includes('mutation_assessor')) out.mutation_assessor = mutationAssessor(body['mutation_assessor']);
+  const selected = record(record(body['annotation_summary'])['transcriptConsequenceSummary']);
+  if (includes.includes('ptms')) out.ptms = ptms(record(body['ptms'])['annotation'], selected, warnings);
+  if (includes.includes('mutation_assessor')) {
+    out.mutation_assessor = mutationAssessor(body['mutation_assessor']);
+    const ours = text(selected['hgvspShort']);
+    if (out.mutation_assessor.status === 'found' && out.mutation_assessor.protein_change !== null && ours !== null && out.mutation_assessor.protein_change !== ours) {
+      warnings.push(
+        `Mutation Assessor scored ${out.mutation_assessor.protein_change}, in its UniProt numbering, but the selected transcript's protein change is ${ours}; check they are the same residue before using the score.`,
+      );
+    }
+  }
   return out;
 }
 
@@ -155,11 +169,16 @@ function frequency(mvi: Record<string, unknown>): PopulationFrequency {
 
 /**
  * PTMs at the affected residue only. Upstream lists PTMs by UniProt position with the transcripts it maps
- * them to, so a PTM counts when it names the selected transcript, sits in the variant's protein positions
- * and its sequence window (centred on the residue) shows the variant's reference amino acid.
+ * them to, so a PTM counts when it names the selected transcript at the same version (another version can
+ * number the protein differently, e.g. ENST00000288602.11 on GRCh38), sits in the variant's protein
+ * positions, and its sequence window (centred on the residue) shows the variant's reference amino acid there.
  */
-function ptms(value: unknown, selected: Record<string, unknown>): PtmsEnrichment {
+function ptms(value: unknown, selected: Record<string, unknown>, warnings: string[]): PtmsEnrichment {
   const transcript = text(selected['transcriptId']);
+  // The selected transcript's version, from its HGVSc (e.g. "ENST00000288602.6:c.1799T>A").
+  const hgvsc = text(selected['hgvsc']);
+  const versioned = transcript !== null && hgvsc?.startsWith(`${transcript}.`) ? hgvsc.slice(0, hgvsc.indexOf(':')) : transcript;
+  const otherVersions = new Set<string>();
   const position = record(selected['proteinPosition']);
   const [start, end] = [num(position['start']), num(position['end'])];
   const ref = text(selected['aminoAcidRef']);
@@ -170,12 +189,16 @@ function ptms(value: unknown, selected: Record<string, unknown>): PtmsEnrichment
     for (const item of Array.isArray(list) ? list : []) {
       const r = record(item);
       const at = num(r['position']);
-      const ids = Array.isArray(r['ensemblTranscriptIds']) ? r['ensemblTranscriptIds'].map((id) => text(id)?.split('.')[0]) : [];
+      const ids = Array.isArray(r['ensemblTranscriptIds']) ? r['ensemblTranscriptIds'].flatMap((id) => text(id) ?? []) : [];
+      // An unversioned ID on either side matches on the ID alone.
+      const same = (id: string) => id === versioned || (id.split('.')[0] === transcript && (!id.includes('.') || versioned === transcript));
+      for (const id of ids) if (!same(id) && id.split('.')[0] === transcript) otherVersions.add(id);
       const window = typeof r['sequence'] === 'string' ? r['sequence'] : '';
       const residue = window.length % 2 === 1 ? window[(window.length - 1) / 2] : undefined;
-      if (at === null || at < start || at > end || !ids.includes(transcript)) continue;
-      if (ref !== null && residue !== undefined && !ref.includes(residue)) continue;
-      const pubmed = Array.isArray(r['pubmedIds']) ? r['pubmedIds'].flatMap((id) => (typeof id === 'string' && /^\d+$/.test(id) ? [id] : [])) : [];
+      if (at === null || at < start || at > end || !ids.some(same)) continue;
+      const expected = ref !== null && ref.length === end - start + 1 ? ref[at - start] : undefined;
+      if (expected !== undefined && residue !== undefined && residue !== expected) continue;
+      const pubmed = Array.isArray(r['pubmedIds']) ? r['pubmedIds'].flatMap((id) => (typeof id === 'string' && /^\d{1,9}$/.test(id) ? [id] : [])) : [];
       const ptm = { type: text(r['type']), position: at, uniprot_accession: text(r['uniprotAccession']), pubmed_ids: pubmed };
       const key = JSON.stringify(ptm);
       if (!seen.has(key)) {
@@ -183,6 +206,11 @@ function ptms(value: unknown, selected: Record<string, unknown>): PtmsEnrichment
         found.push(ptm);
       }
     }
+  }
+  if (found.length === 0 && otherVersions.size > 0) {
+    warnings.push(
+      `Upstream maps this protein's PTMs to ${[...otherVersions].join(', ')}, not the selected ${versioned ?? 'transcript'}, whose numbering can differ, so none are reported at this residue; they may still be there.`,
+    );
   }
   return found.length > 0 ? { status: 'found', ptms: found } : { status: 'none_found' };
 }
@@ -275,10 +303,11 @@ export interface Carried {
 }
 
 /**
- * E2: every source whose data the response carries, with upstream's version for it (null if unknown).
+ * E2: every source whose data the response carries, with upstream's version for it (null if unknown). An
+ * enrichment's source is listed only when upstream sent its block, even if that block holds no record.
  * Hotspot hits carry their own data version, which wins over /version's when they agree.
  */
-export function dataSources(carried: Carried, enriched: Enrichments | null, includes: readonly Include[], versionBody: unknown): DataSource[] {
+export function dataSources(carried: Carried, enriched: Enrichments | null, sent: readonly Include[], versionBody: unknown): DataSource[] {
   const v = record(versionBody);
   const info = new Map<string, string | null>();
   for (const s of Array.isArray(v['annotationSourcesInfo']) ? v['annotationSourcesInfo'] : []) {
@@ -297,7 +326,7 @@ export function dataSources(carried: Carried, enriched: Enrichments | null, incl
     ...(carried.sift ? (['sift'] as const) : []),
     ...(carried.polyphen ? (['polyphen'] as const) : []),
     ...(carried.alphamissense ? (['alphamissense'] as const) : []),
-    ...includes,
+    ...sent,
     ...(hits.some((h) => h.type === '3d') ? (['hotspots3d'] as const) : []),
   ];
   return keys.map((k) => {

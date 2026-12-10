@@ -161,8 +161,9 @@ describe('annotateVariant on recorded responses', () => {
     const a = await annotate({ variant: '7:g.140753336A>T', genome_build: 'GRCh38', include: ['clinvar', 'hotspots'] });
     expect(a.enrichments?.clinvar).toMatchObject({ status: 'found', variation_id: '13961' });
     if (a.enrichments?.clinvar?.status === 'found') expect(a.enrichments.clinvar.conflicting_classifications).toMatch(/Pathogenic\(\d+\)/);
-    expect(a.enrichments?.hotspots).toEqual({ status: 'none_found' });
-    expect(a.warnings.join(' ')).toContain('known to miss hotspots');
+    // Upstream misses BRAF V600E on GRCh38 (genome-nexus/genome-nexus#898); the warning goes with "none found".
+    if (a.enrichments?.hotspots?.status === 'none_found') expect(a.warnings.join(' ')).toContain('known to miss hotspots');
+    else expect(a.enrichments?.hotspots?.status).toBe('found');
     expect(a.provenance.data_sources.map((d) => d.source)).not.toContain('AlphaMissense');
   });
 
@@ -175,15 +176,32 @@ describe('annotateVariant on recorded responses', () => {
     expect(a.provenance.data_sources.map((d) => d.source).slice(4)).toEqual(['gnomAD, through MyVariant.info', 'dbPTM', 'Mutation Assessor']);
   });
 
+  it('reports no PTM on GRCh38 when upstream maps PTMs to another version of the transcript (A3, F17)', async () => {
+    // ENST00000288602.11 numbers T599 as T639; upstream's PTMs are on ENST00000288602.6 (UniProt numbering).
+    const a = await annotate({ variant: '7:g.140753339G>A', genome_build: 'GRCh38', isoform_source: 'uniprot', include: ['ptms', 'mutation_assessor'] });
+    expect(a.transcript.protein_change).toBe('p.T639I');
+    expect(a.enrichments?.ptms).toEqual({ status: 'none_found' });
+    expect(a.warnings.join(' ')).toContain('ENST00000288602.6, not the selected ENST00000288602.11');
+    expect(a.enrichments?.mutation_assessor).toEqual({ status: 'none_found' });
+  });
+
+  it('says none found for PTMs and Mutation Assessor on an intergenic variant, whose blocks upstream leaves out (A3, A4)', async () => {
+    const a = await annotate({ variant: '13:g.55000000G>A', genome_build: 'GRCh37', include: ['population_frequency', 'ptms', 'mutation_assessor'] });
+    expect(a.enrichments?.ptms).toEqual({ status: 'none_found' });
+    expect(a.enrichments?.mutation_assessor).toEqual({ status: 'none_found' });
+    expect(a.enrichments?.population_frequency?.status).not.toBe('unavailable');
+  });
+
   it('gives gnomAD exome and genome frequencies (A3)', async () => {
     const a = await annotate({ variant: '17,7577120,7577120,C,T', genome_build: 'GRCh37', include: ['population_frequency'] });
     expect(a.enrichments?.population_frequency).toMatchObject({ status: 'found', gnomad_exome: { allele_count: expect.any(Number) } });
   });
 
-  it('gives no record of ClinVar or hotspots for an intergenic variant, and lists VEP alone (A3, E2)', async () => {
+  it('gives no record of ClinVar or hotspots for an intergenic variant, and lists only ClinVar beside VEP (A3, E2)', async () => {
     const a = await annotate({ variant: '13:g.55000000G>A', genome_build: 'GRCh37', include: ['clinvar', 'hotspots'] });
     expect(a.enrichments).toEqual({ clinvar: { status: 'none_found' }, hotspots: { status: 'none_found' } });
-    expect(a.provenance.data_sources.map((d) => d.source)).toEqual(['Ensembl VEP', 'ClinVar', 'Cancer Hotspots']);
+    // Upstream sends no hotspots block for it, so Cancer Hotspots isn't a source of this response.
+    expect(a.provenance.data_sources.map((d) => d.source)).toEqual(['Ensembl VEP', 'ClinVar']);
   });
 
   it('adds no enrichment unless asked (A1)', async () => {
@@ -263,6 +281,13 @@ describe('annotateVariant input and errors', () => {
       'grch38.genomenexus.org',
       'www.genomenexus.org',
     ]);
+  });
+
+  it('asks the other build for the summary only, whatever include asks for (B6)', async () => {
+    const { fetch, urls } = fake(() => ({ successfully_annotated: false, errorMessage: 'Reference allele extracted from 7:1-1 (T) does not match given reference allele (A)' }));
+    await failure(annotate({ variant: '7,1,1,A,T', genome_build: 'GRCh38', include: ['clinvar'] }, {}, fetch));
+    const fields = urls.filter((u) => u.includes('/annotation/genomic/')).map((u) => new URL(u).searchParams.get('fields'));
+    expect(fields).toEqual(['annotation_summary,clinvar', 'annotation_summary']);
   });
 
   it('times out the call if the deadline passes during the diagnostic call (B6, E5b)', async () => {
@@ -468,11 +493,56 @@ describe('annotateVariant input and errors', () => {
     const ptm = (position: number, ids: string[], sequence: string) => ({ position, ensemblTranscriptIds: ids, sequence, type: 'Phosphorylation', uniprotAccession: 'P1', pubmedIds: ['1', 'x'] });
     const { fetch } = fake(() => ({
       successfully_annotated: true,
-      annotation_summary: { transcriptConsequenceSummary: { transcriptId: 'ENST1', proteinPosition: { start: 10, end: 10 }, aminoAcidRef: 'T' } },
-      ptms: { annotation: [[ptm(10, ['ENST1.2'], 'AAAAATAAAAA'), ptm(10, ['ENST1.2'], 'AAAAATAAAAA'), ptm(10, ['ENST2.1'], 'AAAAATAAAAA'), ptm(11, ['ENST1.2'], 'AAAAATAAAAA'), ptm(10, ['ENST1.2'], 'AAAAASAAAAA')]] },
+      annotation_summary: { transcriptConsequenceSummary: { transcriptId: 'ENST1', hgvsc: 'ENST1.2:c.29C>T', proteinPosition: { start: 10, end: 10 }, aminoAcidRef: 'T' } },
+      ptms: {
+        annotation: [
+          [
+            ptm(10, ['ENST1.2'], 'AAAAATAAAAA'),
+            ptm(10, ['ENST1.2'], 'AAAAATAAAAA'),
+            ptm(10, ['ENST2.1'], 'AAAAATAAAAA'),
+            ptm(10, ['ENST1.3'], 'AAAAATAAAAA'),
+            ptm(11, ['ENST1.2'], 'AAAAATAAAAA'),
+            ptm(10, ['ENST1.2'], 'AAAAASAAAAA'),
+          ],
+        ],
+      },
     }));
     const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['ptms'] }, {}, fetch);
     expect(a.enrichments).toEqual({ ptms: { status: 'found', ptms: [{ type: 'Phosphorylation', position: 10, uniprot_accession: 'P1', pubmed_ids: ['1'] }] } });
+  });
+
+  it('reports no PTM mapped to another version of the selected transcript, and says why (A3, F17)', async () => {
+    const ptm = { position: 10, ensemblTranscriptIds: ['ENST1.6'], sequence: 'AAAAATAAAAA', type: 'Phosphorylation', pubmedIds: ['1'] };
+    const { fetch } = fake(() => ({
+      successfully_annotated: true,
+      annotation_summary: { transcriptConsequenceSummary: { transcriptId: 'ENST1', hgvsc: 'ENST1.11:c.29C>T', proteinPosition: { start: 10, end: 10 }, aminoAcidRef: 'T' } },
+      ptms: { annotation: [[ptm]] },
+    }));
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh38', include: ['ptms'] }, {}, fetch);
+    expect(a.enrichments).toEqual({ ptms: { status: 'none_found' } });
+    expect(a.warnings.join(' ')).toContain('Upstream maps this protein\'s PTMs to ENST1.6, not the selected ENST1.11');
+  });
+
+  it('matches each residue of a multi-residue variant at its own position, and caps PubMed IDs (A3, X3)', async () => {
+    const ptm = (position: number, sequence: string) => ({ position, ensemblTranscriptIds: ['ENST1'], sequence, type: 'Acetylation', pubmedIds: ['12', '1234567890'] });
+    const { fetch } = fake(() => ({
+      successfully_annotated: true,
+      annotation_summary: { transcriptConsequenceSummary: { transcriptId: 'ENST1', proteinPosition: { start: 10, end: 11 }, aminoAcidRef: 'VK' } },
+      // K at 10 and V at 11 are in the reference, but not at those positions.
+      ptms: { annotation: [[ptm(10, 'AAAAAKAAAAA'), ptm(11, 'AAAAAKAAAAA'), ptm(11, 'AAAAAVAAAAA')]] },
+    }));
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['ptms'] }, {}, fetch);
+    expect(a.enrichments).toEqual({ ptms: { status: 'found', ptms: [{ type: 'Acetylation', position: 11, uniprot_accession: null, pubmed_ids: ['12'] }] } });
+  });
+
+  it('warns when Mutation Assessor scored a different protein change from the selected one (A3, E3)', async () => {
+    const { fetch } = fake(() => ({
+      successfully_annotated: true,
+      annotation_summary: { transcriptConsequenceSummary: { transcriptId: 'ENST1', hgvspShort: 'p.T639I' } },
+      mutation_assessor: { hgvspShort: 'p.T599I', functionalImpactScore: 3, functionalImpactPrediction: 'high' },
+    }));
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['mutation_assessor'] }, {}, fetch);
+    expect(a.warnings.join(' ')).toContain("Mutation Assessor scored p.T599I, in its UniProt numbering, but the selected transcript's protein change is p.T639I");
   });
 
   it('says none found when upstream has no Mutation Assessor score or gnomAD record (A3)', async () => {
@@ -493,6 +563,7 @@ describe('annotateVariant input and errors', () => {
       ptms: { status: 'none_found' },
       mutation_assessor: { status: 'none_found' },
     });
+    expect(a.provenance.data_sources.map((d) => d.source)).toEqual(['Ensembl VEP']);
     expect(a.warnings).toEqual([
       'Upstream sent no ClinVar data for this call, so it is unavailable here; that does not mean there is no record.',
       'Upstream sent no Cancer hotspot data for this call, so it is unavailable here; that does not mean there is no record.',
@@ -512,6 +583,23 @@ describe('annotateVariant input and errors', () => {
     expect(a.warnings).toEqual([
       "Hotspot residues use the numbering of the transcript each hit is keyed to (ENST2), which can differ from the selected transcript's protein change, notably on GRCh38.",
     ]);
+  });
+
+  it('warns about hotspot numbering on GRCh38 even on the selected transcript (A3, F17)', async () => {
+    const { fetch } = withEnrichment({ hotspots: { annotation: [[{ transcriptId: 'ENST1', residue: 'V600', type: 'single residue', tumorCount: 1 }]] } });
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh38', include: ['hotspots'] }, {}, fetch);
+    expect(a.warnings).toContain(
+      "Hotspot residues use the numbering of the transcript each hit is keyed to (ENST1), which can differ from the selected transcript's protein change, notably on GRCh38.",
+    );
+  });
+
+  it('lists SIFT and PolyPhen-2 only when they have a value, not for null fields (E2)', async () => {
+    const { fetch } = fake(() => ({
+      successfully_annotated: true,
+      annotation_summary: { transcriptConsequenceSummary: { transcriptId: 'ENST1', siftScore: null, polyphenPrediction: null } },
+    }));
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37' }, {}, fetch);
+    expect(a.provenance.data_sources.map((d) => d.source)).toEqual(['Ensembl VEP']);
   });
 
   it('gives each data source the version /version reports, or null (E2)', async () => {
