@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// PreToolUse guard for Bash commands. Backs up "Never" in AGENTS.md; design in docs/process.md §5.
+// PreToolUse guard for shell commands (Bash and Monitor tools). Backs up "Never" in AGENTS.md; design in docs/process.md §5.
 // It matches command patterns, so it is a speed bump against mistakes and injection, not a security boundary.
 // Known gaps, inherent to pattern matching: commands run by other interpreters (python -c, node -e),
 // commands named through variables ($GH), find -exec, process substitution, git aliases already in config.
@@ -91,6 +91,8 @@ export function splitCommands(cmd) {
       i++;
     } else if (c === '$' && src[i + 1] === '(') {
       endSegment(); i++;
+    } else if (c === '&' && (src[i - 1] === '>' || src[i - 1] === '<' || src[i + 1] === '>')) {
+      word += c; inWord = true; // part of a redirect: 2>&1, <&3, &>file
     } else if (c === '`' || c === ')' || c === '(' || c === ';' || c === '\n' || c === '|' || c === '&') {
       endSegment();
     } else if (c === ' ' || c === '\t') {
@@ -106,7 +108,11 @@ export function splitCommands(cmd) {
   return segments;
 }
 
-const WRAPPERS = new Set(['sudo', 'env', 'command', 'nohup', 'time', 'exec', 'nice']);
+// Wrappers that run the command after them, with their options that take a value.
+const WRAPPERS = {
+  sudo: ['-u', '-g', '-C', '-D', '-h', '-p', '-U', '-r', '-t', '-T'], env: ['-u', '-C', '--unset', '--chdir'],
+  command: [], nohup: [], time: ['-f', '-o'], exec: ['-a'], nice: ['-n', '--adjustment'], stdbuf: ['-i', '-o', '-e'],
+};
 const KEYWORDS = new Set(['do', 'then', 'else', 'elif', 'if', 'while', 'until', '!', '{', '}']);
 
 // Drop leading VAR=value assignments, shell keywords and wrappers such as sudo or env.
@@ -116,7 +122,14 @@ function commandWords(words) {
     const w = words[i];
     if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(w) || KEYWORDS.has(w)) { i++; continue; }
     const base = w.split('/').pop();
-    if (WRAPPERS.has(base)) { i++; while (i < words.length && words[i].startsWith('-')) i++; continue; }
+    if (Object.hasOwn(WRAPPERS, base)) {
+      i++;
+      while (i < words.length && words[i].startsWith('-')) {
+        if (base === 'env' && /^(-S|--split-string)/.test(words[i])) return ['eval', ...words.slice(i + 1)];
+        i += WRAPPERS[base].includes(words[i]) ? 2 : 1;
+      }
+      continue;
+    }
     if (base === 'timeout') { i++; while (i < words.length && /^-|^\d/.test(words[i])) i++; continue; }
     break;
   }
@@ -188,7 +201,7 @@ function checkGit(args, ctx) {
     const a = args[i];
     if (a === '-C') { gitDir = args[i + 1]; i += 2; continue; }
     if (a === '-c') {
-      if (PROTECTED_CONFIG.test(args[i + 1] || '')) return deny(`git -c ${args[i + 1]} is not allowed`);
+      if (PROTECTED_CONFIG.test((args[i + 1] || '').split('=')[0])) return deny(`git -c ${args[i + 1]} is not allowed`);
       i += 2; continue;
     }
     if (['--git-dir', '--work-tree', '--namespace', '--config-env', '--exec-path', '--super-prefix'].includes(a)) { i += 2; continue; }
@@ -271,6 +284,7 @@ function checkGhApi(args, ctx) {
   }
   if (endpoint === 'graphql') return deny('GraphQL is not used; use REST');
   const labelFields = fields.filter((f) => /^labels/.test(f));
+  if (labelFields.some((f) => /=@/.test(f))) return deny('write labels literally, not from a file, so the guard can check them');
   // Labels: only POST to add, or DELETE one named label; never `ready`.
   const labels = endpoint.match(new RegExp(`^${R}/issues/\\d+/labels(?:/(.+))?$`));
   if (labels) {
@@ -291,9 +305,11 @@ function checkGhApi(args, ctx) {
   for (const [m, pat] of ALLOW_WRITES) if (m === method && pat.test(endpoint)) return null;
   for (const [m, pat, target] of OWN_ONLY) {
     if (m === method && pat.test(endpoint)) {
-      let body;
-      try { body = ctx.fetchBody(target(endpoint)); } catch { return deny(`could not read ${target(endpoint)} to check who wrote it`); }
-      return isAgentText(body) ? null : deny("only change posts and PRs you wrote (no agent footer found)");
+      let post;
+      let me;
+      try { post = ctx.fetchPost(target(endpoint)); me = ctx.ownLogin(); } catch { return deny(`could not read ${target(endpoint)} to check who wrote it`); }
+      if (!me || post.login !== me) return deny('only change posts and PRs written from this account');
+      return isAgentText(post.body) ? null : deny('only change posts and PRs an agent wrote (no agent footer found)');
     }
   }
   return deny(`gh api ${method} ${endpoint} is not on the guard's allowlist (docs/process.md §5)`);
@@ -320,6 +336,7 @@ function checkPackageManager(args) {
 
 function checkHttp(args) {
   if (!args.some((a) => /(api|uploads)\.github\.com/i.test(a))) return null;
+  if (args.some((a) => /^(POST|PUT|PATCH|DELETE)$/i.test(a))) return deny('use gh api for GitHub writes');
   const getMode = args.some((a) => a === '-G' || a === '--get' || /^-[a-zA-Z]*G[a-zA-Z]*$/.test(a));
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -341,6 +358,7 @@ function checkSegment(words, ctx, depth) {
   if (SHELLS.has(cmd)) {
     const i = args.findIndex((a) => /^-[a-z]*c[a-z]*$/.test(a));
     if (i !== -1 && args[i + 1] !== undefined) return depth < 4 ? decide(args[i + 1], ctx, depth + 1) : deny('nesting too deep');
+    if (args.some((a) => a === '--version' || a === '--help')) return null;
     if (!args.some((a) => !a.startsWith('-'))) return deny("don't pipe commands into a shell; run them directly so the guard can check them");
     return null;
   }
@@ -356,7 +374,8 @@ function checkSegment(words, ctx, depth) {
 }
 
 const BRANCH_CHANGERS = (w) => ['cd', 'pushd', 'popd'].includes(w[0])
-  || (w[0] === 'git' && w.some((a) => ['checkout', 'switch', 'worktree'].includes(a)));
+  || (w[0] === 'git' && w.some((a) => ['switch', 'worktree'].includes(a)))
+  || (w[0] === 'git' && w.includes('checkout') && !w.includes('--'));
 
 // Returns {decision, reason} or null. Deny wins over ask.
 export function decide(command, ctx, depth = 0) {
@@ -388,10 +407,12 @@ function defaultContext(cwd) {
     cwd,
     currentBranch: (dir) => {
       try {
-        return execFileSync('git', ['-C', dir || cwd, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' }).trim();
+        return execFileSync('git', ['-C', dir || cwd, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8', timeout: 15000 }).trim();
       } catch { return ''; }
     },
-    fetchBody: (endpoint) => execFileSync('gh', ['api', endpoint, '--jq', '.body // ""'], { encoding: 'utf8' }),
+    fetchPost: (endpoint) => JSON.parse(execFileSync('gh', ['api', endpoint, '--jq', '{body: (.body // ""), login: .user.login}'],
+      { encoding: 'utf8', timeout: 15000 })),
+    ownLogin: () => execFileSync('gh', ['api', 'user', '--jq', '.login'], { encoding: 'utf8', timeout: 15000 }).trim(),
   };
 }
 
@@ -399,7 +420,7 @@ function main() {
   let decision;
   try {
     const input = JSON.parse(readFileSync(0, 'utf8'));
-    if (input.tool_name !== 'Bash') return;
+    if (!['Bash', 'Monitor'].includes(input.tool_name)) return;
     decision = decide(String(input.tool_input?.command ?? ''), defaultContext(input.cwd || process.cwd()));
   } catch (err) {
     decision = deny(`guard error, failing closed: ${err.message}`);

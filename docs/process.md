@@ -29,7 +29,7 @@ All of these live in the repo and change only through PRs.
 | `.claude/settings.json`, `.claude/hooks/` | PreToolUse guard (`guard.mjs`, with tests) and SessionStart sentinel now; Stop hook and dependency install with the first code (§5). |
 | `.claude/trusted-reviewers` | Maintainers' GitHub logins (§6). A file, because the collaborator API is not readable from cloud sessions. |
 | `.github/workflows/` | CI on every PR and the weekly live check (§5). |
-| `.github/pull_request_template.md` | Linked issue; criteria covered; commands run with output; eval report (§8); evidence for any claimed improvement; snapshot changes; reviewer findings; changed expected answers; instruction changes; lessons (§7). |
+| `.github/pull_request_template.md` | Linked issue; what and why; criteria covered; commands run with their results; eval report (§8); evidence for any claimed improvement; snapshot changes; changed expected answers; instruction changes; reviewer findings; assumptions; lessons (§7). |
 | `docs/learnings/` | One entry per milestone retro: the lessons kept, each linked to the PR or comment that motivated it, and the signals table (§9). |
 
 ## 3. Issues and pull requests
@@ -58,7 +58,7 @@ Rules for PRs at G3 (evidence before claims, small PRs, listing changed expected
 
 **What the agent never does** is listed under "Never" in `AGENTS.md`, which every session loads even when hooks don't. Because the token has admin rights, the guard and the ruleset back those rules up where they can.
 
-**Guard (PreToolUse hook)**, an allowlist rather than a list of blocked commands. Allowed: read-only `gh api` calls; creating issues, PRs and comments, and editing or deleting its own (those with an agent footer); adding labels other than `ready`; marking its own PRs ready or draft; resolving review threads; re-running CI; non-force pushes to the agent's own `claude/*` branches. Merges, auto-merge, releases and `npm publish` raise a permission prompt (§3, §12). Every other `gh` command, `gh api` write and `git push` is blocked. It matches command patterns, so it is a speed bump against mistakes and injection, not a security boundary.
+**Guard (PreToolUse hook)**, an allowlist rather than a list of blocked commands. Allowed: read-only `gh api` calls; creating issues, PRs and comments, and editing or deleting its own (written from this account and carrying an agent footer); adding labels other than `ready`; marking its own PRs ready or draft; resolving review threads; re-running CI; non-force pushes to the agent's own `claude/*` branches. Merges, auto-merge, releases and `npm publish` raise a permission prompt (§3, §12). Every other `gh` command, `gh api` write and `git push` is blocked. It matches command patterns, so it is a speed bump against mistakes and injection, not a security boundary.
 
 **Ruleset on `main`**, set by maintainers before the scaffolding PR merges:
 - require a pull request

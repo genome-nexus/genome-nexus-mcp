@@ -1,4 +1,5 @@
-<!-- Fill in every section. Write "n/a" with a reason where a section doesn't apply. -->
+<!-- Fill in every section. Write "n/a" with a reason where a section doesn't apply.
+     Agents: end the description with your footer line (AGENTS.md, Trust); marking ready and editing your own PR depend on it. -->
 
 ## Linked issue
 
