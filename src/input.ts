@@ -37,29 +37,36 @@ export function isCoordinateInput(input: VariantInput): boolean {
 
 const CHROM = String.raw`(?:chr|Chr|CHR)?([1-9]|1[0-9]|2[0-2]|X|Y|M|MT)`;
 const POS = String.raw`([1-9][0-9]{0,8})`;
-const BASES = '[ACGTN]+';
+// Reference bases are ACGT only: upstream reads N in a reference as a mismatch. Alternate and
+// inserted bases may be N.
+const REF = '[ACGT]';
+const ALT = '[ACGTN]';
 const GENOMIC = new RegExp(
-  String.raw`^${CHROM}:g\.${POS}(?:_${POS})?(?:([ACGTN])>([ACGTN])|(del(?:${BASES})?|dup(?:${BASES})?|ins${BASES}|delins${BASES}))$`,
+  String.raw`^${CHROM}:g\.${POS}(?:_${POS})?(?:(${REF})>(${ALT})|(del(?:${REF}+)?|dup(?:${REF}+)?|ins${ALT}+|delins${ALT}+))$`,
 );
-const ALLELE = String.raw`([ACGTN]+|-)`;
-const COMMA = new RegExp(String.raw`^${CHROM},${POS},${POS},${ALLELE},${ALLELE}$`);
-const COLON = new RegExp(String.raw`^${CHROM}:${POS} ${ALLELE}>${ALLELE}$`);
+const REF_ALLELE = String.raw`(${REF}+|-)`;
+const ALT_ALLELE = String.raw`(${ALT}+|-)`;
+const COMMA = new RegExp(String.raw`^${CHROM},${POS},${POS},${REF_ALLELE},${ALT_ALLELE}$`);
+const COLON = new RegExp(String.raw`^${CHROM}:${POS} ${REF_ALLELE}>${ALT_ALLELE}$`);
 const RSID = /^rs([1-9][0-9]{0,11})$/i;
 const VERSION = String.raw`(?:\.[1-9][0-9]{0,3})?`;
 // A cDNA change: a position or range (with intron offsets, 5' UTR `-` or 3' UTR `*`), then an edit.
-const C_POS = String.raw`[-*]?[1-9][0-9]{0,5}(?:[+-][1-9][0-9]{0,4})?`;
-const C_CHANGE = String.raw`c\.${C_POS}(?:_${C_POS})?(?:[ACGT]>[ACGT]|del[ACGT]*|dup[ACGT]*|ins[ACGT]+|delins[ACGT]+)`;
+const C_POS = String.raw`[-*]?[1-9][0-9]{0,5}(?:[+-][1-9][0-9]{0,5})?`;
+const C_CHANGE = String.raw`c\.${C_POS}(?:_${C_POS})?(?:[ACGT]>[ACGT]|del[ACGT]*|dup[ACGT]*|ins[ACGT]+|delins[ACGT]+|inv)`;
 // A protein change: amino acid and position, an optional range end, then an edit (V600E, Arg273Cys,
-// G12fs*4, E746_A750del, L747_T751delinsP, V600=).
-const AA = String.raw`(?:[A-Z][a-z]{2}|[A-Z])`;
-const P_POS = String.raw`${AA}[1-9][0-9]{0,4}`;
+// G12fs*4, E746_A750del, L747_T751delinsP, V600=, *394L). Only the 20 amino acids, and * or Ter
+// for a stop: upstream refuses X, B, Xaa and the like.
+const AA = String.raw`(?:Ala|Arg|Asn|Asp|Cys|Gln|Glu|Gly|His|Ile|Leu|Lys|Met|Phe|Pro|Ser|Thr|Trp|Tyr|Val|[ACDEFGHIKLMNPQRSTVWY])`;
+const P_POS = String.raw`(?:${AA}|\*|Ter)[1-9][0-9]{0,4}`;
 const P_EDIT = String.raw`(?:${AA}?fs(?:\*|Ter)?[0-9]{0,4}|delins${AA}+|ins${AA}+|del|dup|=|\*|Ter|${AA})`;
 const P_CHANGE = String.raw`${P_POS}(?:_${P_POS})?${P_EDIT}`;
 const TRANSCRIPT = new RegExp(
   String.raw`^(?:(?:ENST[0-9]{11}|NM_[0-9]{6,9})${VERSION}:${C_CHANGE}|(?:ENSP[0-9]{11}|NP_[0-9]{6,9})${VERSION}:p\.${P_CHANGE})$`,
 );
-const GENE = String.raw`([A-Za-z0-9][A-Za-z0-9-]{0,19})`;
-const GENE_PROTEIN = new RegExp(String.raw`^${GENE} +(?:p\.)?(${P_CHANGE})$`);
+// A symbol starts with a letter and isn't another identifier (ENST…, NM_…, rs…).
+const GENE = String.raw`((?!ENS[TPG][0-9]|N[MP]_|[Rr][Ss][0-9])[A-Za-z][A-Za-z0-9-]{0,19})`;
+// The change may be in parentheses, as predicted changes are written: p.(V600E).
+const GENE_PROTEIN = new RegExp(String.raw`^${GENE} +(?:p\.)?(?:\((${P_CHANGE})\)|(${P_CHANGE}))$`);
 const GENE_CDNA = new RegExp(String.raw`^${GENE} +(${C_CHANGE})$`);
 
 function chromosome(raw: string): string {
@@ -104,7 +111,7 @@ function parse(text: string): VariantInput | undefined {
   m = GENE_CDNA.exec(text);
   if (m) return { kind: 'gene_cdna', gene: m[1] ?? '', change: m[2] ?? '' };
   m = GENE_PROTEIN.exec(text);
-  if (m) return { kind: 'gene_protein', gene: m[1] ?? '', change: `p.${m[2] ?? ''}` };
+  if (m) return { kind: 'gene_protein', gene: m[1] ?? '', change: `p.${m[2] ?? m[3] ?? ''}` };
   return undefined;
 }
 

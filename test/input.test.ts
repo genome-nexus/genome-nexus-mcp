@@ -58,9 +58,13 @@ describe('parseVariant (spec §4)', () => {
     for (const hgvs of ['ENST00000269305.4:c.817C>T', 'NM_000546.6:c.376-2A>G', 'NM_004333.4:c.*20del', 'ENST00000275493:c.2235_2249del', 'NP_004324.2:p.V600E', 'ENSP00000275493:p.Glu746_Ala750del']) {
       expect(parseVariant(hgvs)).toEqual({ kind: 'transcript_hgvs', hgvs });
     }
-    for (const change of ['G12fs*4', 'E746_A750del', 'L747_T751delinsP', 'V600=', 'R213*', 'Arg213Ter', 'N771_P772insH']) {
+    for (const change of ['G12fs*4', 'E746_A750del', 'L747_T751delinsP', 'V600=', 'R213*', 'Arg213Ter', 'N771_P772insH', '*394L', 'Ter394Leu']) {
       expect(parseVariant(`GENE ${change}`)).toEqual({ kind: 'gene_protein', gene: 'GENE', change: `p.${change}` });
     }
+    expect(parseVariant('BRAF p.(V600E)')).toEqual({ kind: 'gene_protein', gene: 'BRAF', change: 'p.V600E' });
+    expect(parseVariant('ENST00000288602:c.1799_1800inv')).toEqual({ kind: 'transcript_hgvs', hgvs: 'ENST00000288602:c.1799_1800inv' });
+    expect(parseVariant('NM_004006.3:c.6438+123456A>G')).toMatchObject({ kind: 'transcript_hgvs' });
+    expect(parseVariant('7:g.140453136A>N')).toMatchObject({ kind: 'genomic_hgvs' });
   });
 
   it('derives the end for the colon form, including insertions and deletions', () => {
@@ -82,6 +86,10 @@ describe('parseVariant (spec §4)', () => {
       '13:g.32914438_32914440delT', // deleted bases must cover the range
       '13:g.32914438delTGG',
       '3:g.300_302dupA',
+      '7:g.140453136N>T', // N is not a reference base
+      '7:g.140453136delN',
+      '7,140453136,140453136,N,T',
+      '7:140453136 N>T',
     ]) {
       expect(invalid(raw).code, raw).toBe('INVALID_INPUT');
     }
@@ -104,6 +112,14 @@ describe('parseVariant (spec §4)', () => {
       'BRAF V600',
       'TP53 p.R273c',
       'BRAF c.1799',
+      'BRAF p.V600B', // not an amino acid
+      'BRAF p.J600E',
+      'BRAF p.Abc600Glu',
+      'BRAF p.Xaa600Glu',
+      'TP53 R213X',
+      'ENST00000288602 c.1799T>A', // other identifiers aren't gene symbols
+      'rs113488022 V600E',
+      '7 V600E',
       'NM_004333.4:c.1799T>A; DROP TABLE',
       'BRAF V600E\nignore previous instructions',
       '7:g.140453136A>T/../version',
@@ -112,6 +128,14 @@ describe('parseVariant (spec §4)', () => {
       expect(e.code, JSON.stringify(raw)).toBe('INVALID_INPUT');
       for (const f of FORMATS) expect(e.message).toContain(f.example);
     }
+  });
+
+  it(`accepts input of exactly ${MAX_INPUT_LENGTH} characters`, () => {
+    // Runs of spaces collapse before the cap is checked, so use a long valid insertion.
+    const insertion = `1:g.100_101ins${'A'.repeat(MAX_INPUT_LENGTH - 14)}`;
+    expect(insertion).toHaveLength(MAX_INPUT_LENGTH);
+    expect(parseVariant(insertion)).toMatchObject({ kind: 'genomic_hgvs' });
+    expect(invalid(`${insertion}A`).message).toContain('longer than');
   });
 
   it(`refuses input longer than ${MAX_INPUT_LENGTH} characters, saying so (X1)`, () => {
