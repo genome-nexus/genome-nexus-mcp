@@ -91,7 +91,7 @@ function main() {
   const output = tail(`${run.stdout ?? ''}${run.stderr ?? run.error?.message ?? ''}`);
   const message = lastPass
     ? 'npm run check failed after changes to the repository'
-    : 'npm run check failed (first check this session)';
+    : 'npm run check failed (no passing check recorded yet)';
   process.stdout.write(
     JSON.stringify(
       action === 'block'
