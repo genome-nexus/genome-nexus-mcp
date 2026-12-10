@@ -3,7 +3,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  // .claude/hooks has its own tests and CI (guard-tests.yml).
+  // .claude/hooks are plain Node scripts with node:test tests, run in CI (ci.yml, guard-tests.yml).
   { ignores: ['dist/', 'node_modules/', 'coverage/', '.claude/'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -21,6 +21,14 @@ export default tseslint.config(
       'no-restricted-properties': [
         'error',
         { object: 'process', property: 'stdout', message: 'stdout is for MCP protocol messages only (spec C2).' },
+      ],
+      'no-restricted-imports': [
+        'error',
+        ...['process', 'node:process'].map((name) => ({
+          name,
+          importNames: ['stdout', 'default'],
+          message: 'stdout is for MCP protocol messages only (spec C2); use the global process.stderr for logs.',
+        })),
       ],
     },
   },

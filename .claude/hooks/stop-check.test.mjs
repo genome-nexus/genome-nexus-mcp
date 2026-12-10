@@ -6,17 +6,40 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { decide, fingerprint, tail } from './stop-check.mjs';
 
-test('decide: never blocks twice in a row (loop guard)', () => {
-  assert.equal(decide({ stopHookActive: true, current: 'a', lastPass: 'b' }), 'allow');
+test('decide: on the loop guard pass it only warns, never blocks twice in a row', () => {
+  assert.equal(decide({ stopHookActive: true, current: 'a', lastPass: 'b', cleanTree: false }), 'warn');
+  assert.equal(decide({ stopHookActive: true, current: 'a', lastPass: 'a', cleanTree: false }), 'allow');
 });
 
 test('decide: allows when nothing changed since the last pass', () => {
-  assert.equal(decide({ stopHookActive: false, current: 'a', lastPass: 'a' }), 'allow');
+  assert.equal(decide({ stopHookActive: false, current: 'a', lastPass: 'a', cleanTree: false }), 'allow');
 });
 
-test('decide: runs the check after a change', () => {
-  assert.equal(decide({ stopHookActive: false, current: 'a', lastPass: 'b' }), 'run');
-  assert.equal(decide({ stopHookActive: false, current: 'a', lastPass: '' }), 'run');
+test('decide: blocks on a change since the last pass', () => {
+  assert.equal(decide({ stopHookActive: false, current: 'a', lastPass: 'b', cleanTree: true }), 'block');
+  assert.equal(decide({ stopHookActive: false, current: 'a', lastPass: '', cleanTree: false }), 'block');
+});
+
+test('decide: a first run with src/ and test/ as at HEAD records without running', () => {
+  assert.equal(decide({ stopHookActive: false, current: 'a', lastPass: '', cleanTree: true }), 'record');
+});
+
+test('isEntryPoint: follows symlinks', async () => {
+  const { mkdtempSync, symlinkSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const { isEntryPoint } = await import('./stop-check.mjs');
+  const self = new URL('./stop-check.mjs', import.meta.url).href;
+  const tmp = mkdtempSync(join(tmpdir(), 'stop-'));
+  try {
+    symlinkSync(fileURLToPath(self), join(tmp, 'stop-check.mjs'));
+    assert.equal(isEntryPoint(join(tmp, 'stop-check.mjs'), self), true);
+    assert.equal(isEntryPoint(undefined, self), false);
+    assert.equal(isEntryPoint(join(tmp, 'other.mjs'), self), false);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
 test('fingerprint: changes with src/ and test/ contents, not with other files', () => {

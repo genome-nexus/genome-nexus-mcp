@@ -1,10 +1,10 @@
 # genome-nexus-mcp
 
-An MCP server, in TypeScript, over the [Genome Nexus](https://www.genomenexus.org) variant-annotation REST API. No code yet; the spec (`docs/spec.md`) arrives at gate G1. How the project is run, and why, is in `docs/process.md`; this file holds the rules every coding agent follows. Tracker: #1.
+An MCP server, in TypeScript, over the [Genome Nexus](https://www.genomenexus.org) variant-annotation REST API. What it must do is in `docs/spec.md`, the build plan in `docs/plan.md`. How the project is run, and why, is in `docs/process.md`; this file holds the rules every coding agent follows. Tracker: #1.
 
 ## Commands
 
-Node 22 or later. Dependencies install at session start (`.claude/hooks/install-deps.mjs`); otherwise run `npm ci`.
+Node 22.13 or later, but not 23 or 25 (the toolchain's range is `engines` in `package.json`). Dependencies install at session start (`.claude/hooks/install-deps.mjs`); otherwise run `npm ci`.
 
 - `npm run check`: typecheck, lint and unit tests. The Stop hook runs it when `src/` or `test/` changed since its last pass.
 - `npm run build`: compiles `src/` to `dist/`.

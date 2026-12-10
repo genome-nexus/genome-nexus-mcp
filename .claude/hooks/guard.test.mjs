@@ -307,3 +307,31 @@ test('MCP: origin parsing and the settings matcher', () => {
     assert.notEqual(decideMcp(t, {}, ctx), null, t);
   }
 });
+
+test('the hook runs when started through a symlinked project dir', async () => {
+  const { mkdtempSync, symlinkSync, rmSync } = await import('node:fs');
+  const { execFileSync } = await import('node:child_process');
+  const { tmpdir } = await import('node:os');
+  const { join, dirname, relative } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const hooks = dirname(fileURLToPath(import.meta.url));
+  const tmp = mkdtempSync(join(tmpdir(), 'guard-'));
+  try {
+    symlinkSync(hooks, join(tmp, 'hooks'));
+    const input = JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git push --force origin main' }, cwd: tmp });
+    for (const script of [join(tmp, 'hooks', 'guard.mjs'), relative(process.cwd(), join(hooks, 'guard.mjs'))]) {
+      const out = execFileSync(process.execPath, [script], { input, encoding: 'utf8' });
+      assert.equal(JSON.parse(out).hookSpecificOutput.permissionDecision, 'deny', script);
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('isEntryPoint', async () => {
+  const { isEntryPoint } = await import('./guard.mjs');
+  const self = new URL('./guard.mjs', import.meta.url).href;
+  assert.equal(isEntryPoint(undefined, self), false);
+  assert.equal(isEntryPoint('/nonexistent/guard.mjs', self), false);
+  assert.equal(isEntryPoint(new URL(self).pathname, self), true);
+});
