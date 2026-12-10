@@ -37,6 +37,7 @@ function loadFixtures() {
 async function serveFixtures() {
   const fixtures = loadFixtures();
   const misses = [];
+  const hits = [];
   const server = createServer((req, res) => {
     const chunks = [];
     req.on('data', (c) => chunks.push(c));
@@ -49,6 +50,7 @@ async function serveFixtures() {
         res.writeHead(599).end();
         return;
       }
+      hits.push(`${req.method} ${req.url}`);
       const headers = {};
       if (fixture.contentType) headers['content-type'] = fixture.contentType;
       if (fixture.retryAfter) headers['retry-after'] = fixture.retryAfter;
@@ -56,7 +58,7 @@ async function serveFixtures() {
     });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return { base: `http://127.0.0.1:${server.address().port}`, misses, close: () => server.close() };
+  return { base: `http://127.0.0.1:${server.address().port}`, hits, misses, close: () => server.close() };
 }
 
 /** Runs the Inspector CLI; resolves with its exit code and output. */
@@ -95,6 +97,8 @@ try {
   ]);
   if (upstream.misses.length > 0) fail(`no fixture for: ${upstream.misses.join(', ')}`, call);
   if (call.code !== 0) fail('tools/call failed', call);
+  // The answer must have come from the fixtures, not from anywhere else the server could reach.
+  if (upstream.hits.length === 0) fail('the server never asked the fixture server', call);
   const change = JSON.parse(call.stdout).structuredContent?.transcript?.protein_change;
   if (change !== 'p.V600E') fail(`tools/call returned protein change ${JSON.stringify(change)}, expected "p.V600E"`, call);
   console.log('smoke: tools/call annotate_variant on fixtures passed (BRAF p.V600E)');

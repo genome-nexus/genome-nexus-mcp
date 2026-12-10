@@ -26,14 +26,16 @@ const NOT_YET: Readonly<Record<string, string>> = {
 };
 
 /**
- * Repository paths named in a Markdown file: backticked or linked text that starts with an entry at
- * the repository root and has no placeholder or glob. API routes, branches and git refs are left out,
- * since they don't start with a root entry.
+ * Repository paths named in a Markdown file: backticked or linked text with no placeholder or glob that
+ * starts with an entry at the repository root, or that has a folder and a file extension (so a file
+ * in a folder that doesn't exist counts too). API routes, branches and git refs are left out, since
+ * they have neither.
  */
 function namedPaths(markdown: string): string[] {
   const root = new Set(readdirSync(ROOT));
   const candidates = [...markdown.matchAll(/`([^`\s]+)`/g), ...markdown.matchAll(/\]\(([^)\s#]+)(?:#[^)]*)?\)/g)].map((m) => m[1] ?? '');
-  return candidates.filter((p) => !/^[a-z]+:/.test(p) && !/[{}<>*]|YYYY/.test(p) && root.has(p.replace(/^\.\//, '').split('/')[0] ?? ''));
+  const pathLike = (p: string) => root.has(p.replace(/^\.\//, '').split('/')[0] ?? '') || /^[\w.-]+\/[\w./-]*\.[a-z]{2,4}$/.test(p);
+  return candidates.filter((p) => !/^[a-z]+:/.test(p) && !/[{}<>*]|YYYY/.test(p) && pathLike(p));
 }
 
 describe('consistency', () => {
@@ -43,10 +45,9 @@ describe('consistency', () => {
   });
 
   it('finds the paths it is meant to check', () => {
-    expect(namedPaths('See `docs/spec.md`, [the plan](docs/plan.md#m2) and `claude/*`, `/annotation`, `src/{a}.ts`.')).toEqual([
-      'docs/spec.md',
-      'docs/plan.md',
-    ]);
+    expect(
+      namedPaths('See `docs/spec.md`, [the plan](docs/plan.md#m2), `bench/run.mjs` and `claude/*`, `/annotation`, `src/{a}.ts`, `origin/main`.'),
+    ).toEqual(['docs/spec.md', 'bench/run.mjs', 'docs/plan.md']);
   });
 
   it('names only tools the server has, in its instructions and tool descriptions', async () => {
