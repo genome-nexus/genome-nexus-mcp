@@ -109,7 +109,7 @@ This section covers the development workflow. How the server itself handles untr
 5. Run `eval-run`.
 6. Run `spec-reviewer`.
 7. Open a draft PR with the template's evidence.
-8. Subscribe to PR activity; fix CI failures and act on maintainers' comments (§6), rerunning `spec-reviewer` after each push that responds to them.
+8. Subscribe to PR activity; fix CI failures and act on maintainers' comments (§6). After each push that responds to review findings or maintainers' comments, rerun `spec-reviewer` and reread the description against the diff (`AGENTS.md`).
 9. **Lessons:** fill in the PR's "Lessons" section (`AGENTS.md`).
 
 **`eval-run`** — runs the eval comparison and writes the report for the PR (§8).

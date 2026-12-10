@@ -35,7 +35,7 @@ Closes #  <!-- or "Part of #N" -->
 
 ## Reviewer findings
 
-<!-- spec-reviewer output, and what was done about each finding. -->
+<!-- Independent review findings (AGENTS.md), per round, and what was done about each. -->
 
 ## Assumptions
 
