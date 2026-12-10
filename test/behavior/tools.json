@@ -4,7 +4,7 @@
     {
       "name": "annotate_variant",
       "title": "Annotate a variant",
-      "description": "Annotate one human variant: gene, transcript and RefSeq ID, HGVS c. and p., consequence, variant classification, exon, SIFT, PolyPhen and AlphaMissense, with provenance and warnings. For research use only; not a diagnostic device. Do not use its output for clinical decisions. This version accepts genomic HGVS and chromosome,start,end,ref,alt input, and needs genome_build for them. Coordinates mean different variants on GRCh37 and GRCh38, and a wrong build can annotate silently when the reference base happens to match, so confirm the build with the user when the variant's source does not state it. A REF_MISMATCH error says whether the reference allele matches on the other build, when that build is turned on; call again with that genome_build only if the variant's source supports it. Extra data comes only when asked for with include: \"clinvar\" answers \"what clinical significance (e.g. pathogenic) has ClinVar recorded for it?\" (mostly germline classifications, not somatic oncogenicity) and \"hotspots\" answers \"is it a cancer hotspot?\". Read warnings[] before interpreting the result.",
+      "description": "Annotate one human variant: gene, transcript and RefSeq ID, HGVS c. and p., consequence, variant classification, exon, SIFT, PolyPhen and AlphaMissense, with provenance and warnings. For research use only; not a diagnostic device. Do not use its output for clinical decisions. This version accepts genomic HGVS and chromosome,start,end,ref,alt input, and needs genome_build for them. Coordinates mean different variants on GRCh37 and GRCh38, and a wrong build can annotate silently when the reference base happens to match, so confirm the build with the user when the variant's source does not state it. A REF_MISMATCH error says whether the reference allele matches on the other build, when that build is turned on; call again with that genome_build only if the variant's source supports it. Extra data comes only when asked for with include: \"clinvar\" answers \"what clinical significance (e.g. pathogenic) has ClinVar recorded for it?\" (mostly germline classifications, not somatic oncogenicity), \"hotspots\" \"is it a cancer hotspot?\", \"population_frequency\" \"how common is it?\", \"ptms\" \"does it hit a modification site?\" and \"mutation_assessor\" \"how damaging is the protein change?\". Read warnings[] before interpreting the result.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -37,13 +37,16 @@
             ]
           },
           "include": {
-            "description": "Extra data to add, none by default. \"clinvar\": what clinical significance (e.g. pathogenic) has ClinVar recorded for it? (mostly germline classifications, not somatic oncogenicity; clinical significance, conflicting classifications, variation ID and a link to its ClinVar page). \"hotspots\": is it a cancer hotspot? (hotspot residue, type and tumour count).",
+            "description": "Extra data to add, none by default. \"clinvar\": what clinical significance (e.g. pathogenic) has ClinVar recorded for it? (mostly germline classifications, not somatic oncogenicity; clinical significance, conflicting classifications, variation ID and a link to its ClinVar page). \"hotspots\": is it a cancer hotspot? (hotspot residue, type and tumour count). \"population_frequency\": how common is it in the general population? (gnomAD exome and genome allele frequencies). \"ptms\": does it hit a post-translational modification site? (PTMs at the affected residue). \"mutation_assessor\": how damaging is the protein change predicted to be? (Mutation Assessor score and impact).",
             "type": "array",
             "items": {
               "type": "string",
               "enum": [
                 "clinvar",
-                "hotspots"
+                "hotspots",
+                "population_frequency",
+                "ptms",
+                "mutation_assessor"
               ]
             }
           }
@@ -432,7 +435,7 @@
                       "status": {
                         "type": "string",
                         "const": "unavailable",
-                        "description": "Upstream sent no data for this enrichment; this does not mean no record."
+                        "description": "This enrichment could not be checked for this call (see warnings); this does not mean no record."
                       }
                     },
                     "required": [
@@ -526,7 +529,264 @@
                       "status": {
                         "type": "string",
                         "const": "unavailable",
-                        "description": "Upstream sent no data for this enrichment; this does not mean no record."
+                        "description": "This enrichment could not be checked for this call (see warnings); this does not mean no record."
+                      }
+                    },
+                    "required": [
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "population_frequency": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "found"
+                      },
+                      "gnomad_exome": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "allele_frequency": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "allele_count": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "allele_number": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "allele_frequency",
+                              "allele_count",
+                              "allele_number"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "gnomad_genome": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "allele_frequency": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "allele_count": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "allele_number": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "allele_frequency",
+                              "allele_count",
+                              "allele_number"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "gnomad_exome",
+                      "gnomad_genome"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "none_found",
+                        "description": "gnomAD has no record of this variant."
+                      }
+                    },
+                    "required": [
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "unavailable",
+                        "description": "This enrichment could not be checked for this call (see warnings); this does not mean no record."
+                      }
+                    },
+                    "required": [
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "ptms": {
+                "description": "Post-translational modifications at the affected residue only.",
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "found"
+                      },
+                      "ptms": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "position": {
+                              "description": "UniProt position of the modified residue.",
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "uniprot_accession": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "pubmed_ids": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "position",
+                            "uniprot_accession",
+                            "pubmed_ids"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "ptms"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "none_found"
+                      }
+                    },
+                    "required": [
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "unavailable",
+                        "description": "This enrichment could not be checked for this call (see warnings); this does not mean no record."
+                      }
+                    },
+                    "required": [
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "mutation_assessor": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "found"
+                      },
+                      "score": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "impact": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "protein_change": {
+                        "description": "The protein change Mutation Assessor scored, in its UniProt numbering.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "score",
+                      "impact",
+                      "protein_change"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "none_found"
                       }
                     },
                     "required": [

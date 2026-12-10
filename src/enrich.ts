@@ -2,11 +2,17 @@
 import type { Build } from './config.js';
 import { num, record, text } from './fields.js';
 
-export const INCLUDES = ['clinvar', 'hotspots'] as const;
+export const INCLUDES = ['clinvar', 'hotspots', 'population_frequency', 'ptms', 'mutation_assessor'] as const;
 export type Include = (typeof INCLUDES)[number];
 
 /** The `fields` value upstream's /annotation takes for each enrichment. */
-const UPSTREAM_FIELD: Record<Include, string> = { clinvar: 'clinvar', hotspots: 'hotspots' };
+const UPSTREAM_FIELD: Record<Include, string> = {
+  clinvar: 'clinvar',
+  hotspots: 'hotspots',
+  population_frequency: 'my_variant_info',
+  ptms: 'ptms',
+  mutation_assessor: 'mutation_assessor',
+};
 
 export function upstreamFields(includes: readonly Include[]): string {
   return ['annotation_summary', ...includes.map((i) => UPSTREAM_FIELD[i])].join(',');
@@ -47,12 +53,45 @@ export type HotspotsEnrichment =
   | { readonly status: 'none_found' }
   | Unavailable;
 
+export interface AlleleFrequency {
+  readonly allele_frequency: number | null;
+  readonly allele_count: number | null;
+  readonly allele_number: number | null;
+}
+
+export type PopulationFrequency =
+  | { readonly status: 'found'; readonly gnomad_exome: AlleleFrequency | null; readonly gnomad_genome: AlleleFrequency | null }
+  | { readonly status: 'none_found' }
+  | Unavailable;
+
+export interface Ptm {
+  readonly type: string | null;
+  readonly position: number | null;
+  readonly uniprot_accession: string | null;
+  readonly pubmed_ids: readonly string[];
+}
+
+export type PtmsEnrichment = { readonly status: 'found'; readonly ptms: readonly Ptm[] } | { readonly status: 'none_found' } | Unavailable;
+
+export type MutationAssessor =
+  | { readonly status: 'found'; readonly score: number | null; readonly impact: string | null; readonly protein_change: string | null }
+  | { readonly status: 'none_found' };
+
 export interface Enrichments {
   readonly clinvar?: ClinvarEnrichment | undefined;
   readonly hotspots?: HotspotsEnrichment | undefined;
+  readonly population_frequency?: PopulationFrequency | undefined;
+  readonly ptms?: PtmsEnrichment | undefined;
+  readonly mutation_assessor?: MutationAssessor | undefined;
 }
 
-const NAMES: Record<Include, string> = { clinvar: 'ClinVar', hotspots: 'Cancer hotspot' };
+const NAMES: Record<Include, string> = {
+  clinvar: 'ClinVar',
+  hotspots: 'Cancer hotspot',
+  population_frequency: 'gnomAD',
+  ptms: 'PTM',
+  mutation_assessor: 'Mutation Assessor',
+};
 
 /** A3: each requested enrichment, trimmed. Warnings about them go to `warnings`. */
 export function enrichments(
@@ -62,9 +101,23 @@ export function enrichments(
   selectedTranscript: string | null,
   warnings: string[],
 ): Enrichments {
-  const out: { clinvar?: ClinvarEnrichment; hotspots?: HotspotsEnrichment } = {};
-  // With no transcript (intergenic), upstream sends no hotspots block: there is nothing to key a hit to.
-  const sent = (include: Include) => include in body || (include === 'hotspots' && selectedTranscript === null);
+  const out: {
+    clinvar?: ClinvarEnrichment;
+    hotspots?: HotspotsEnrichment;
+    population_frequency?: PopulationFrequency;
+    ptms?: PtmsEnrichment;
+    mutation_assessor?: MutationAssessor;
+  } = {};
+  // Upstream sends no hotspots or ptms block when there is nothing to key a record to (no transcript, or
+  // for PTMs no protein position), and no mutation_assessor block when it has no score. Otherwise a
+  // missing block means unavailable: upstream sends one for every coding variant, empty lists included.
+  const selected = record(record(body['annotation_summary'])['transcriptConsequenceSummary']);
+  const noProtein = selectedTranscript === null || num(record(selected['proteinPosition'])['start']) === null;
+  const sent = (include: Include) =>
+    UPSTREAM_FIELD[include] in body ||
+    include === 'mutation_assessor' ||
+    (include === 'hotspots' && selectedTranscript === null) ||
+    (include === 'ptms' && noProtein);
   for (const include of includes) {
     if (sent(include)) continue;
     warnings.push(`Upstream sent no ${NAMES[include]} data for this call, so it is unavailable here; that does not mean there is no record.`);
@@ -84,7 +137,93 @@ export function enrichments(
       );
     }
   }
+  if (includes.includes('population_frequency')) {
+    out.population_frequency = sent('population_frequency') ? frequency(record(record(body['my_variant_info'])['annotation'])) : { status: 'unavailable' };
+  }
+  if (includes.includes('ptms')) out.ptms = sent('ptms') ? ptms(record(body['ptms'])['annotation'], selected, warnings) : { status: 'unavailable' };
+  if (includes.includes('mutation_assessor')) {
+    out.mutation_assessor = mutationAssessor(body['mutation_assessor']);
+    const ours = text(selected['hgvspShort']);
+    if (out.mutation_assessor.status === 'found' && out.mutation_assessor.protein_change !== null && ours !== null && out.mutation_assessor.protein_change !== ours) {
+      warnings.push(
+        `Mutation Assessor scored ${out.mutation_assessor.protein_change}, in its UniProt numbering, but the selected transcript's protein change is ${ours}; check they are the same residue before using the score.`,
+      );
+    }
+  }
   return out;
+}
+
+function alleleFrequency(value: unknown): AlleleFrequency | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const r = record(value);
+  return {
+    allele_frequency: num(record(r['alleleFrequency'])['af']),
+    allele_count: num(record(r['alleleCount'])['ac']),
+    allele_number: num(record(r['alleleNumber'])['an']),
+  };
+}
+
+function frequency(mvi: Record<string, unknown>): PopulationFrequency {
+  const exome = alleleFrequency(mvi['gnomadExome']);
+  const genome = alleleFrequency(mvi['gnomadGenome']);
+  return exome === null && genome === null ? { status: 'none_found' } : { status: 'found', gnomad_exome: exome, gnomad_genome: genome };
+}
+
+/**
+ * PTMs at the affected residue only. Upstream lists PTMs by UniProt position with the transcripts it maps
+ * them to, so a PTM counts when it names the selected transcript at the same version (another version can
+ * number the protein differently, e.g. ENST00000288602.11 on GRCh38), sits in the variant's protein
+ * positions, and its sequence window (centred on the residue) shows the variant's reference amino acid there.
+ */
+function ptms(value: unknown, selected: Record<string, unknown>, warnings: string[]): PtmsEnrichment {
+  const transcript = text(selected['transcriptId']);
+  // The selected transcript's version, from its HGVSc (e.g. "ENST00000288602.6:c.1799T>A").
+  const hgvsc = text(selected['hgvsc']);
+  const versioned = transcript !== null && hgvsc?.startsWith(`${transcript}.`) ? hgvsc.slice(0, hgvsc.indexOf(':')) : transcript;
+  const otherVersions = new Set<string>();
+  const position = record(selected['proteinPosition']);
+  const [start, end] = [num(position['start']), num(position['end'])];
+  const ref = text(selected['aminoAcidRef']);
+  const seen = new Set<string>();
+  const found: Ptm[] = [];
+  // An insertion (reference "-") changes no existing residue.
+  if (transcript === null || start === null || end === null || ref?.includes('-') === true) return { status: 'none_found' };
+  for (const list of Array.isArray(value) ? value : []) {
+    for (const item of Array.isArray(list) ? list : []) {
+      const r = record(item);
+      const at = num(r['position']);
+      const ids = Array.isArray(r['ensemblTranscriptIds']) ? r['ensemblTranscriptIds'].flatMap((id) => text(id) ?? []) : [];
+      // An unversioned PTM ID matches on the ID alone; a versioned one needs the selected transcript's version.
+      const same = (id: string) => id === versioned || (id === transcript);
+      for (const id of ids) if (!same(id) && id.split('.')[0] === transcript) otherVersions.add(id);
+      // dbPTM's window is 21 residues centred on the PTM; a shorter one can't be read from its centre.
+      const window = typeof r['sequence'] === 'string' ? r['sequence'] : '';
+      const residue = window.length === 21 ? window[10] : undefined;
+      if (at === null || at < start || at > end || !ids.some(same)) continue;
+      const expected = ref !== null && ref.length === end - start + 1 ? ref[at - start] : undefined;
+      if (expected !== undefined && residue !== undefined && residue !== expected) continue;
+      const pubmed = Array.isArray(r['pubmedIds']) ? r['pubmedIds'].flatMap((id) => (typeof id === 'string' && /^\d{1,9}$/.test(id) ? [id] : [])) : [];
+      const ptm = { type: text(r['type']), position: at, uniprot_accession: text(r['uniprotAccession']), pubmed_ids: pubmed };
+      const key = JSON.stringify(ptm);
+      if (!seen.has(key)) {
+        seen.add(key);
+        found.push(ptm);
+      }
+    }
+  }
+  if (found.length === 0 && otherVersions.size > 0) {
+    warnings.push(
+      `Upstream maps this protein's PTMs to ${[...otherVersions].join(', ')}, not the selected ${versioned ?? 'transcript'}, whose numbering can differ, so PTMs at this residue couldn't be checked; there may be some.`,
+    );
+    return { status: 'unavailable' };
+  }
+  return found.length > 0 ? { status: 'found', ptms: found } : { status: 'none_found' };
+}
+
+function mutationAssessor(value: unknown): MutationAssessor {
+  if (typeof value !== 'object' || value === null) return { status: 'none_found' };
+  const r = record(value);
+  return { status: 'found', score: num(r['functionalImpactScore']), impact: text(r['functionalImpactPrediction']), protein_change: text(r['hgvspShort']) };
 }
 
 const GERMLINE = ' ClinVar classifies mostly for inherited (germline) disease; its significance is not somatic oncogenicity.';
@@ -158,6 +297,9 @@ const SOURCES = {
   clinvar: { source: 'ClinVar', id: 'clinvar', licence: 'https://www.ncbi.nlm.nih.gov/home/about/policies/' },
   hotspots: { source: 'Cancer Hotspots', id: 'cancer_hotspots', licence: 'https://opendatacommons.org/licenses/odbl/1-0/' },
   hotspots3d: { source: '3D Hotspots', id: '3d_hotspots', licence: 'https://opendatacommons.org/licenses/odbl/1-0/' },
+  population_frequency: { source: 'gnomAD, through MyVariant.info', id: null, licence: 'https://creativecommons.org/publicdomain/zero/1.0/' },
+  ptms: { source: 'dbPTM', id: 'ptm', licence: 'https://biomics.lab.nycu.edu.tw/dbPTM/' },
+  mutation_assessor: { source: 'Mutation Assessor', id: 'mutation_assessor', licence: 'https://creativecommons.org/licenses/by/4.0/' },
 } as const;
 
 /** What the response carries, beyond VEP's own fields, for E2. */

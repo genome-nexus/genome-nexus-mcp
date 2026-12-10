@@ -27,6 +27,7 @@ const CALLS: Readonly<Record<string, Record<string, unknown>>> = {
   'unknown-argument': { variant: '7:g.140453136A>T', genome_build: 'GRCh37', fields: ['clinvar'] },
   'include-grch37': { variant: '17,7577120,7577120,C,T', genome_build: 'GRCh37', include: ['clinvar', 'hotspots'] },
   'include-grch38': { variant: '7:g.140753336A>T', genome_build: 'GRCh38', include: ['clinvar', 'hotspots'] },
+  'include-more-grch37': { variant: '7:g.140453139G>A', genome_build: 'GRCh37', include: ['population_frequency', 'ptms', 'mutation_assessor'] },
   'unparseable-variant': { variant: 'BRAF is mutated', genome_build: 'GRCh37' },
 };
 

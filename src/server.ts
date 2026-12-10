@@ -46,7 +46,7 @@ export const ANNOTATE_VARIANT_DESCRIPTION = [
   RESEARCH_USE,
   `This version accepts genomic HGVS and chromosome,start,end,ref,alt input, and needs genome_build for them. ${WRONG_BUILD}`,
   'A REF_MISMATCH error says whether the reference allele matches on the other build, when that build is turned on; call again with that genome_build only if the variant\'s source supports it.',
-  'Extra data comes only when asked for with include: "clinvar" answers "what clinical significance (e.g. pathogenic) has ClinVar recorded for it?" (mostly germline classifications, not somatic oncogenicity) and "hotspots" answers "is it a cancer hotspot?".',
+  'Extra data comes only when asked for with include: "clinvar" answers "what clinical significance (e.g. pathogenic) has ClinVar recorded for it?" (mostly germline classifications, not somatic oncogenicity), "hotspots" "is it a cancer hotspot?", "population_frequency" "how common is it?", "ptms" "does it hit a modification site?" and "mutation_assessor" "how damaging is the protein change?".',
   'Read warnings[] before interpreting the result.',
 ].join(' ');
 
@@ -156,5 +156,19 @@ function enrichmentLines(a: Annotation): string[] {
     const hits = hotspots.hits.map((h) => `${h.residue ?? '?'} (${h.type ?? 'type unknown'}, ${h.tumor_count ?? '?'} tumours) on ${h.transcript_id ?? 'an unnamed transcript'}`);
     lines.push(`Cancer hotspots: ${hits.join('; ')}.`);
   }
+  const freq = a.enrichments?.population_frequency;
+  if (freq?.status === 'none_found') lines.push('gnomAD: no record found.');
+  if (freq?.status === 'unavailable') lines.push('gnomAD: unavailable for this call.');
+  if (freq?.status === 'found') {
+    const af = (f: typeof freq.gnomad_exome) => (f === null ? 'no record' : `allele frequency ${f.allele_frequency ?? 'unknown'}`);
+    lines.push(`gnomAD: exomes ${af(freq.gnomad_exome)}; genomes ${af(freq.gnomad_genome)}.`);
+  }
+  const ptms = a.enrichments?.ptms;
+  if (ptms?.status === 'none_found') lines.push('PTMs at the affected residue: none found.');
+  if (ptms?.status === 'unavailable') lines.push('PTMs: unavailable for this call.');
+  if (ptms?.status === 'found') lines.push(`PTMs at the affected residue: ${ptms.ptms.map((p) => `${p.type ?? 'unknown'} at ${p.position ?? '?'}`).join('; ')}.`);
+  const ma = a.enrichments?.mutation_assessor;
+  if (ma?.status === 'none_found') lines.push('Mutation Assessor: no score.');
+  if (ma?.status === 'found') lines.push(`Mutation Assessor: ${ma.impact ?? 'impact unknown'} (score ${ma.score ?? 'unknown'}) for ${ma.protein_change ?? 'its protein change'}.`);
   return lines;
 }

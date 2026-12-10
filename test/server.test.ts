@@ -167,7 +167,7 @@ describe('server', () => {
       { variant: '7:g.140453136A>T', genome_build: 'GRCh37', fields: ['clinvar'] },
       'INVALID_INPUT: unknown argument "fields"; this version takes variant, genome_build, isoform_source, transcripts and include.',
     ],
-    [{ variant: '7:g.140453136A>T', genome_build: 'GRCh37', include: ['oncokb'] }, 'INVALID_INPUT: include takes "clinvar" and "hotspots".'],
+    [{ variant: '7:g.140453136A>T', genome_build: 'GRCh37', include: ['oncokb'] }, 'INVALID_INPUT: include takes "clinvar", "hotspots", "population_frequency", "ptms", "mutation_assessor".'],
     [{ variant: '7:g.140453136A>T', genome_build: 'GRCh37', include: 'clinvar' }, 'INVALID_INPUT: include must be a list, e.g. ["clinvar"].'],
     [
       { variant: 7, genome_build: 'hg19' },
