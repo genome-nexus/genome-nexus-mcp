@@ -14,6 +14,9 @@ export const ERROR_CODES = [
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
 export interface GnErrorDetails {
+  /** The build the call used, once one was chosen, and whether it was defaulted (spec B4). */
+  readonly build?: 'GRCh37' | 'GRCh38';
+  readonly buildDefaulted?: boolean;
   /** Text from upstream, shown as quoted upstream data, never as the server's own words (X4). Sanitized on construction (X3). */
   readonly upstreamText?: string;
   /** HTTP status of the failed upstream request. */

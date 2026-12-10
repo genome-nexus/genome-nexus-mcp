@@ -1,0 +1,275 @@
+// annotateVariant against recorded upstream responses (re-record: npm run fixtures:record), plus
+// fakes for paths a recording can't produce on demand. Assertions use fields that shouldn't drift.
+import { describe, expect, it } from 'vitest';
+import { annotateVariant, type AnnotateArgs } from '../src/annotate.js';
+import { GenomeNexusClient, callDeadline, type FetchLike } from '../src/client.js';
+import { loadConfig } from '../src/config.js';
+import { GnError } from '../src/errors.js';
+import { replayFetch } from './support/replay.js';
+
+function setup(env: Record<string, string> = {}, fetch: FetchLike = replayFetch()) {
+  const config = loadConfig(env);
+  return { config, client: new GenomeNexusClient(config, { fetch, retryDelayMs: 0 }) };
+}
+
+const annotate = (args: AnnotateArgs, env: Record<string, string> = {}, fetch?: FetchLike) => {
+  const { client, config } = setup(env, fetch);
+  return annotateVariant(client, config, args, callDeadline(60_000));
+};
+
+async function failure(p: Promise<unknown>): Promise<GnError> {
+  try {
+    await p;
+  } catch (e) {
+    if (e instanceof GnError) return e;
+    throw e;
+  }
+  throw new Error('expected a GnError');
+}
+
+/** A fetch that answers /version and returns `body` for everything else, counting calls. */
+function fake(body: (url: string) => unknown) {
+  const urls: string[] = [];
+  const fetch: FetchLike = (url) => {
+    urls.push(url);
+    const json = new URL(url).pathname === '/version' ? { genomeNexus: { server: { version: '9.9' } } } : body(url);
+    return Promise.resolve(new Response(JSON.stringify(json), { status: 200 }));
+  };
+  return { fetch, urls };
+}
+
+describe('annotateVariant on recorded responses', () => {
+  it('annotates genomic HGVS on GRCh37 with the default fields and provenance (q01: A1, B4, B5, E1, A9)', async () => {
+    const a = await annotate({ variant: '7:g.140453136A>T', genome_build: 'GRCh37' });
+    expect(a.variant).toEqual({ hgvsg: '7:g.140453136A>T', chromosome: '7', start: 140453136, end: 140453136, ref: 'A', alt: 'T', type: 'SNP' });
+    expect(a.gene).toEqual({ symbol: 'BRAF', entrez_id: '673' });
+    expect(a.transcript).toMatchObject({
+      transcript_id: 'ENST00000288602',
+      refseq_id: 'NM_004333.4',
+      protein_change: 'p.V600E',
+      hgvsp: 'p.Val600Glu',
+      consequence: 'missense_variant',
+      variant_classification: 'Missense_Mutation',
+      exon: '15/18',
+    });
+    expect(a.predictions.sift.prediction).toBe('deleterious');
+    expect(a.predictions.polyphen.prediction).toBe('probably_damaging');
+    expect(a.predictions.alphamissense.prediction).toBe('pathogenic');
+    expect(a.oncokb_link?.url).toBe('https://www.oncokb.org/gene/BRAF/V600E');
+    expect(a.oncokb_link?.label).toContain('No OncoKB data');
+    expect(a.transcripts).toBeUndefined();
+    expect(a.provenance).toMatchObject({
+      build: 'GRCh37',
+      build_defaulted: false,
+      upstream_host: 'www.genomenexus.org',
+      transcript_id: 'ENST00000288602',
+      isoform_source: 'mskcc',
+      data_notes: [],
+    });
+    expect(a.provenance.genome_nexus_version).toMatch(/^\d+\.\d+/);
+  });
+
+  it('annotates chromosome/start/end/ref/alt input (q21)', async () => {
+    const a = await annotate({ variant: '17,7577120,7577120,C,T', genome_build: 'GRCh37' });
+    expect(a.transcript.protein_change).toBe('p.R273H');
+    expect(a.transcript.transcript_id).toBe('ENST00000269305');
+  });
+
+  it('annotates on GRCh38 with the data note (q02: B5, B8)', async () => {
+    const a = await annotate({ variant: '7:g.140753336A>T', genome_build: 'GRCh38' });
+    expect(a.transcript.protein_change).toBe('p.V600E');
+    expect(a.provenance.upstream_host).toBe('grch38.genomenexus.org');
+    expect(a.provenance.data_notes.join(' ')).toContain('live from Ensembl');
+    // F2: a source missing from a build is unavailable, not "no data".
+    expect(a.predictions.alphamissense).toEqual({ score: null, prediction: null });
+    expect(a.provenance.data_notes.join(' ')).toContain('AlphaMissense is not available on GRCh38');
+  });
+
+  it('gives no protein change, and no OncoKB link, for an intronic variant (A1, A9)', async () => {
+    const a = await annotate({ variant: '17:g.7578600G>A', genome_build: 'GRCh37', transcripts: 'all' });
+    expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000269305', consequence: 'intron_variant', protein_change: null });
+    expect(a.oncokb_link).toBeUndefined();
+    // Upstream's placeholder (p.*126*) must not appear as a protein change anywhere.
+    expect(JSON.stringify(a)).not.toContain('*126*');
+  });
+
+  it('keeps a splice-site protein change, which upstream gives without hgvsp (A1, A9)', async () => {
+    const a = await annotate({ variant: '17:g.7578555C>T', genome_build: 'GRCh37' });
+    expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000269305', protein_change: 'p.X126_splice', hgvsp: null });
+    expect(a.oncokb_link?.url).toBe('https://www.oncokb.org/gene/TP53/X126_splice');
+  });
+
+  it('gives the variant-level consequence for an intergenic variant (A1)', async () => {
+    const a = await annotate({ variant: '13:g.55000000G>A', genome_build: 'GRCh37' });
+    expect(a.transcript).toMatchObject({ transcript_id: null, consequence: 'intergenic_variant', protein_change: null });
+    expect(a.gene.symbol).toBeNull();
+    expect(a.warnings.join(' ')).toContain('no transcript for this variant');
+  });
+
+  it('lists every transcript, marking the selected one (A7)', async () => {
+    const a = await annotate({ variant: '7:g.140453136A>T', genome_build: 'GRCh37', transcripts: 'all' });
+    expect(a.transcripts?.filter((t) => t.selected)).toEqual([
+      { transcript_id: 'ENST00000288602', protein_change: 'p.V600E', consequence: 'missense_variant', selected: true },
+    ]);
+    expect(a.transcripts?.length).toBeGreaterThan(1);
+  });
+
+  it('gives no OncoKB link unless the isoform source is mskcc (A9)', async () => {
+    const a = await annotate({ variant: '7:g.140453136A>T', genome_build: 'GRCh37', isoform_source: 'uniprot' });
+    expect(a.provenance.isoform_source).toBe('uniprot');
+    expect(a.oncokb_link).toBeUndefined();
+  });
+
+  it('reports a wrong build as REF_MISMATCH and checks the other build without switching (q10: B6, E7)', async () => {
+    const e = await failure(annotate({ variant: '7:g.140753336A>T', genome_build: 'GRCh37' }));
+    expect(e.code).toBe('REF_MISMATCH');
+    expect(e.message).toContain("doesn't match GRCh37");
+    expect(e.message).toContain('It matches GRCh38');
+    expect(e.message).toContain("doesn't switch builds");
+    expect(e.details.upstreamText).toMatch(/Reference allele .* does not match/);
+    expect(e.details).toMatchObject({ build: 'GRCh37', buildDefaulted: false });
+  });
+});
+
+describe('annotateVariant input and errors', () => {
+  it('requires the build for coordinate input, without calling upstream (B2)', async () => {
+    const { fetch, urls } = fake(() => ({}));
+    const e = await failure(annotate({ variant: '7:g.140453136A>T' }, {}, fetch));
+    expect(e.code).toBe('INVALID_INPUT');
+    expect(e.message).toContain('genome_build is required');
+    expect(urls).toEqual([]);
+  });
+
+  it.each(['rs113488022', 'BRAF V600E', 'ENST00000288602:c.1799T>A'])('says %s is not supported yet, without calling upstream', async (variant) => {
+    const { fetch, urls } = fake(() => ({}));
+    const e = await failure(annotate({ variant, genome_build: 'GRCh37' }, {}, fetch));
+    expect(e.code).toBe('INVALID_INPUT');
+    expect(e.message).toContain('genomic HGVS and chromosome/start/end/ref/alt input only');
+    expect(urls).toEqual([]);
+  });
+
+  it('refuses invalid input (I1)', async () => {
+    const { fetch, urls } = fake(() => ({}));
+    expect((await failure(annotate({ variant: 'not a variant', genome_build: 'GRCh37' }, {}, fetch))).code).toBe('INVALID_INPUT');
+    expect(urls).toEqual([]);
+  });
+
+  it('maps an unknown upstream error to UPSTREAM_ERROR, quoting it sanitized (E7, X3, X4)', async () => {
+    const { fetch } = fake(() => ({ successfully_annotated: false, errorMessage: 'Something\u0007 odd' }));
+    const e = await failure(annotate({ variant: '7:g.140453136A>T', genome_build: 'GRCh37' }, {}, fetch));
+    expect(e.code).toBe('UPSTREAM_ERROR');
+    expect(e.message).toContain('could not annotate 7:g.140453136A>T');
+    expect(e.details.upstreamText).toBe('Something odd');
+  });
+
+  it('does not check a disabled other build after a reference mismatch (B6, B9)', async () => {
+    const { fetch, urls } = fake(() => ({ successfully_annotated: false, errorMessage: 'Reference allele extracted from 7:1-1 (T) does not match given reference allele (A)' }));
+    const e = await failure(annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37' }, { GENOME_NEXUS_BASE_URL_GRCH38: 'disabled' }, fetch));
+    expect(e.code).toBe('REF_MISMATCH');
+    expect(e.message).toContain('GRCh38 is turned off');
+    expect(urls.every((u) => u.startsWith('https://www.genomenexus.org/'))).toBe(true);
+  });
+
+  it('says when the other build does not match either (B6)', async () => {
+    const { fetch, urls } = fake(() => ({ successfully_annotated: false, errorMessage: 'Reference allele extracted from 7:1-1 (T) does not match given reference allele (A)' }));
+    const e = await failure(annotate({ variant: '7,1,1,A,T', genome_build: 'GRCh38' }, {}, fetch));
+    expect(e.message).toContain("doesn't match GRCh37 either");
+    expect(urls.filter((u) => u.includes('/annotation/genomic/7%2C1%2C1%2CA%2CT')).map((u) => new URL(u).host)).toEqual([
+      'grch38.genomenexus.org',
+      'www.genomenexus.org',
+    ]);
+  });
+
+  it('times out the call if the deadline passes during the diagnostic call (B6, E5b)', async () => {
+    const mismatch = { successfully_annotated: false, errorMessage: 'Reference allele extracted from 7:1-1 (T) does not match given reference allele (A)' };
+    const fetch: FetchLike = (url, init) => {
+      const u = new URL(url);
+      if (u.pathname === '/version') return Promise.resolve(new Response('{}', { status: 200 }));
+      if (u.host === 'www.genomenexus.org') return Promise.resolve(new Response(JSON.stringify(mismatch), { status: 200 }));
+      return new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true }));
+    };
+    const { client, config } = setup({}, fetch);
+    const e = await failure(annotateVariant(client, config, { variant: '7:g.1A>T', genome_build: 'GRCh37' }, callDeadline(100)));
+    expect(e.code).toBe('UPSTREAM_TIMEOUT');
+    expect(e.details).toMatchObject({ build: 'GRCh37', buildDefaulted: false });
+  });
+
+  it('drops fields it does not declare and gives nulls for missing ones (X2)', async () => {
+    const { fetch } = fake(() => ({
+      successfully_annotated: true,
+      hgvsg: '1:g.1A>T',
+      colocatedVariants: [{ dbSnpId: 'COSV1' }],
+      annotation_summary: { genomicLocation: { chromosome: '1', start: 1 }, extra: 'x' },
+    }));
+    const a = await annotate({ variant: '1:g.1A>T', genome_build: 'GRCh37' }, {}, fetch);
+    expect(JSON.stringify(a)).not.toContain('COSV');
+    expect(a.transcript.transcript_id).toBeNull();
+    expect(a.variant.end).toBeNull();
+    expect(a.warnings.join(' ')).toContain('no transcript-level fields');
+    expect(a.oncokb_link).toBeUndefined();
+    expect(a.provenance.genome_nexus_version).toBe('9.9');
+  });
+
+  it.each(['p.V600=', 'p.M1?'])('gives no OncoKB link for %s, which changes no amino acid it can name (A9)', async (short) => {
+    const { fetch } = fake(() => ({
+      successfully_annotated: true,
+      annotation_summary: {
+        transcriptConsequenceSummary: { transcriptId: 'ENST00000288602', hugoGeneSymbol: 'BRAF', hgvspShort: short, hgvsp: 'p.X' },
+      },
+    }));
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37' }, {}, fetch);
+    expect(a.transcript.protein_change).toBe(short);
+    expect(a.oncokb_link).toBeUndefined();
+  });
+
+  it('returns long alleles whole, and drops values that are not alleles (A1, X3)', async () => {
+    const long = 'A'.repeat(1001);
+    const { fetch } = fake(() => ({
+      successfully_annotated: true,
+      annotation_summary: { genomicLocation: { referenceAllele: long, variantAllele: '-\u0007' } },
+    }));
+    const a = await annotate({ variant: '17:g.7577000_7578000del', genome_build: 'GRCh37' }, {}, fetch);
+    expect(a.variant.ref).toBe(long);
+    expect(a.variant.alt).toBeNull();
+  });
+
+  it('says when checking the other build failed (B6)', async () => {
+    const mismatch = { successfully_annotated: false, errorMessage: 'Reference allele extracted from 7:1-1 (T) does not match given reference allele (A)' };
+    const fetch: FetchLike = (url) => {
+      const u = new URL(url);
+      if (u.pathname === '/version') return Promise.resolve(new Response('{}', { status: 200 }));
+      return Promise.resolve(u.host === 'www.genomenexus.org' ? new Response(JSON.stringify(mismatch), { status: 200 }) : new Response('', { status: 500 }));
+    };
+    const e = await failure(annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37' }, {}, fetch));
+    expect(e.code).toBe('REF_MISMATCH');
+    expect(e.message).toContain('Checking GRCh38 failed');
+  });
+
+  it('returns BUILD_UNAVAILABLE for a disabled build, naming it (B4, B9)', async () => {
+    const { fetch, urls } = fake(() => ({}));
+    const e = await failure(annotate({ variant: '7:g.1A>T', genome_build: 'GRCh38' }, { GENOME_NEXUS_BASE_URL_GRCH38: 'disabled' }, fetch));
+    expect(e.code).toBe('BUILD_UNAVAILABLE');
+    expect(e.details).toMatchObject({ build: 'GRCh38', buildDefaulted: false });
+    expect(urls).toEqual([]);
+  });
+
+  it('does not let a slow /version hold up an annotation (E5b)', async () => {
+    const fetch: FetchLike = (url, init) =>
+      new URL(url).pathname === '/version'
+        ? new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true }))
+        : Promise.resolve(new Response(JSON.stringify({ successfully_annotated: true, annotation_summary: {} }), { status: 200 }));
+    const started = Date.now();
+    const a = await annotate({ variant: '1:g.1A>T', genome_build: 'GRCh37' }, { GENOME_NEXUS_TIMEOUT_MS: '60000' }, fetch);
+    expect(a.provenance.genome_nexus_version).toBeNull();
+    expect(Date.now() - started).toBeLessThan(6_000);
+  }, 15_000);
+
+  it('still annotates when /version fails', async () => {
+    const fetch: FetchLike = (url) =>
+      new URL(url).pathname === '/version'
+        ? Promise.resolve(new Response('', { status: 500 }))
+        : Promise.resolve(new Response(JSON.stringify({ successfully_annotated: true, annotation_summary: {} }), { status: 200 }));
+    const a = await annotate({ variant: '1:g.1A>T', genome_build: 'GRCh37' }, {}, fetch);
+    expect(a.provenance.genome_nexus_version).toBeNull();
+  });
+});

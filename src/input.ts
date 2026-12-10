@@ -63,8 +63,9 @@ const P_CHANGE = String.raw`${P_POS}(?:_${P_POS})?${P_EDIT}`;
 const TRANSCRIPT = new RegExp(
   String.raw`^(?:(?:ENST[0-9]{11}|NM_[0-9]{6,9})${VERSION}:${C_CHANGE}|(?:ENSP[0-9]{11}|NP_[0-9]{6,9})${VERSION}:p\.${P_CHANGE})$`,
 );
-// A symbol starts with a letter and isn't another identifier (ENST…, NM_…, rs…).
-const GENE = String.raw`((?!ENS[TPG][0-9]|N[MP]_|[Rr][Ss][0-9])[A-Za-z][A-Za-z0-9-]{0,19})`;
+// A symbol starts with a letter and isn't another identifier (ENST…, NM_…, rs…). Only lowercase
+// rs is excluded: HGNC symbols are uppercase, and RS1 is a gene.
+const GENE = String.raw`((?!ENS[TPG][0-9]|N[MP]_|rs[0-9])[A-Za-z][A-Za-z0-9-]{0,19})`;
 // The change may be in parentheses, as predicted changes are written: p.(V600E).
 const GENE_PROTEIN = new RegExp(String.raw`^${GENE} +(?:p\.)?(?:\((${P_CHANGE})\)|(${P_CHANGE}))$`);
 const GENE_CDNA = new RegExp(String.raw`^${GENE} +(${C_CHANGE})$`);

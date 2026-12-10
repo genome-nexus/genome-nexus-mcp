@@ -88,7 +88,7 @@ export function replayFetch(
     }
     if (!existsSync(file)) {
       noteMiss(method, url);
-      throw new Error(`No fixture for ${method} ${url} (${file}). Add the call to test/upstream.test.ts and run npm run fixtures:record.`);
+      throw new Error(`No fixture for ${method} ${url} (${file}). Add the call to a test file that npm run fixtures:record runs, and run it.`);
     }
     return toResponse(JSON.parse(readFileSync(file, 'utf8')) as Fixture);
   };
