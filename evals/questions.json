@@ -19,10 +19,10 @@
   },
   {
     "id": "q03",
-    "question": "On GRCh38, how does the Ensembl canonical transcript ENST00000288602 number the protein change caused by 7:g.140753336A>T? Answer in short HGVS protein notation.",
+    "question": "On GRCh38, how does transcript ENST00000288602 number the protein change caused by 7:g.140753336A>T? Answer in short HGVS protein notation.",
     "answer": "p.V640E",
     "tier": "weekly",
-    "criteria": ["A7", "A8"],
+    "criteria": ["B5", "A7"],
     "findings": ["F6"],
     "verified": "GRCh38 /annotation/7:g.140753336A>T without isoformOverrideSource: p.V640E on ENST00000288602.11"
   },
@@ -118,12 +118,12 @@
   },
   {
     "id": "q14",
-    "question": "Of these GRCh37 variants, which one is a nonsense (stop-gained) variant: 7:g.140453136A>T, 12:g.25398284C>T, 17:g.7578212G>A, 7:g.55259515T>G? Answer with its protein change in short HGVS notation.",
+    "question": "Annotating on GRCh37, which of these variants is a nonsense (stop-gained) variant: 7:g.140453136A>T, 12:g.25398284C>T, 17:g.7578212G>A, 7:g.55259515T>G, 7:g.140753336A>T? Answer with its protein change in short HGVS notation.",
     "answer": "p.R213*",
     "tier": "pr",
-    "criteria": ["A10", "A11", "A12"],
+    "criteria": ["A11", "A12"],
     "findings": ["F5"],
-    "verified": "GRCh37: 17:g.7578212G>A is TP53 p.R213* (Nonsense_Mutation, stop_gained); the others are BRAF p.V600E, KRAS p.G12D, EGFR p.L858R"
+    "verified": "GRCh37 POST /annotation?isoformOverrideSource=mskcc with the five variants: p.V600E, p.G12D, p.R213*, p.L858R, and successfully_annotated false for 7:g.140753336A>T (a GRCh38 position)"
   },
   {
     "id": "q15",
@@ -156,7 +156,7 @@
     "id": "q18",
     "question": "Which genome build's public Genome Nexus instance provides SIGNAL germline data, GRCh37 or GRCh38? Answer with the build name.",
     "answer": "GRCh37",
-    "tier": "pr",
+    "tier": "weekly",
     "criteria": ["A4", "A19"],
     "findings": ["F2"],
     "verified": "/version annotationSourcesInfo: signal listed on GRCh37, absent on GRCh38"
