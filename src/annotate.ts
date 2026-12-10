@@ -1,7 +1,7 @@
 // annotate_variant on genomic HGVS and chromosome/start/end/ref/alt input (docs/plan.md T2.3):
 // one upstream annotation through /annotation (U1), mapped to the fields of spec A1, with
-// provenance (E1), the reference-mismatch diagnosis (B6) and upstream errors mapped to E4 codes (E7).
-// Enrichments (A2–A4, E2) and the protein-numbering warning (A8) come in later PRs.
+// provenance (E1), the reference-mismatch diagnosis (B6), upstream errors mapped to E4 codes (E7) and
+// the protein-numbering warning (A8). Enrichments (A2–A4, E2) come in a later PR.
 import { path, type Deadline, type GenomeNexusClient, type UpstreamPath } from './client.js';
 import type { Build, Config, IsoformSource } from './config.js';
 import { GnError } from './errors.js';
@@ -145,8 +145,18 @@ async function annotate(
   const query = { isoformOverrideSource: isoform, fields: 'annotation_summary' };
   const target = annotationPath(input);
 
+  const main = client.request(build, { path: target, query }, deadline);
+  // A8's reference request starts as soon as the main one is back, alongside /version.
+  const numbering = main.then((r) => {
+    const s = record(record(record(r)['annotation_summary'])['transcriptConsequenceSummary']);
+    const change = record(r)['successfully_annotated'] === true ? proteinChangeOf(s) : null;
+    if (change === null) return null;
+    const ids = { transcriptId: text(s['transcriptId']), proteinChange: change, gene: text(s['hugoGeneSymbol']) };
+    return numberingWarning(client, build, target, isoform, ids, deadline);
+  });
+  numbering.catch(() => undefined); // the main request's own failure is handled below
   const [raw, version] = await Promise.all([
-    client.request(build, { path: target, query }, deadline),
+    main,
     // The version must not hold up a finished annotation for long (E5b): it gets 5 s at most.
     client.version(build, { signal: AbortSignal.any([deadline.signal, AbortSignal.timeout(VERSION_WAIT_MS)]), ms: deadline.ms }).then(
       (v) => text(record(record(record(v)['genomeNexus'])['server'])['version']),
@@ -168,6 +178,8 @@ async function annotate(
   const alphaMissense = record(selected['alphaMissense']);
   const warnings: string[] = [];
   if (transcriptId === null) warnings.push('Upstream reports no transcript for this variant (e.g. an intergenic variant), so no transcript-level fields are given.');
+  const numberingNote = await numbering;
+  if (numberingNote !== null) warnings.push(numberingNote);
 
   return {
     status: 'annotated',
@@ -213,6 +225,51 @@ async function annotate(
       data_notes: build === 'GRCh38' ? [GRCH38_NOTE, ALPHAMISSENSE_NOTE] : [],
     },
   };
+}
+
+/**
+ * A8: compare the selected transcript's protein change with the reference transcript's, which is the
+ * one upstream selects by default (`uniprot`), or the `mskcc` one when `uniprot` is selected. A failed
+ * or late reference request gives a warning and never fails the call (A8 takes precedence over E5b).
+ */
+async function numberingWarning(
+  client: GenomeNexusClient,
+  build: Build,
+  target: UpstreamPath,
+  isoform: IsoformSource,
+  selected: { readonly transcriptId: string | null; readonly proteinChange: string; readonly gene: string | null },
+  deadline: Deadline,
+): Promise<string | null> {
+  const reference: IsoformSource = isoform === 'uniprot' ? 'mskcc' : 'uniprot';
+  const named = reference === 'uniprot' ? "the uniprot transcript (upstream's default)" : 'the mskcc transcript';
+  let body: Record<string, unknown>;
+  try {
+    body = record(await client.request(build, { path: target, query: { isoformOverrideSource: reference, fields: 'annotation_summary' } }, deadline));
+  } catch (e) {
+    if (!(e instanceof GnError)) throw e;
+    const why = e.code === 'UPSTREAM_TIMEOUT' ? "that request didn't finish in time" : 'that request failed';
+    return `Protein numbering wasn't checked against ${named}: ${why}.`;
+  }
+  if (body['successfully_annotated'] !== true) return `Protein numbering wasn't checked against ${named}: that request failed.`;
+  const other = record(record(body['annotation_summary'])['transcriptConsequenceSummary']);
+  const otherChange = proteinChangeOf(other);
+  if (otherChange === null || otherChange === selected.proteinChange) return null;
+  const otherId = text(other['transcriptId']) ?? 'its transcript';
+  const here = `${selected.proteinChange} on ${selected.transcriptId ?? 'the selected transcript'} (${isoform})`;
+  // Overlapping genes: the reference transcript is in another gene, so its change is not the same one.
+  const otherGene = text(other['hugoGeneSymbol']);
+  if (selected.gene !== null && otherGene !== null && otherGene !== selected.gene) {
+    return (
+      `Protein change differs between isoform sources: ${here} is ${otherChange} on ${otherId}, in gene ${otherGene} (${reference}). ` +
+      `The two isoform sources pick transcripts in different genes; use the gene and protein change that match your source.`
+    );
+  }
+  // The same amino acids at another position is a numbering difference; anything else is a different change.
+  const numberingOnly = selected.proteinChange.replace(/\d+/g, '#') === otherChange.replace(/\d+/g, '#');
+  return (
+    `Protein ${numberingOnly ? 'numbering' : 'change'} differs between isoforms: ${here} is ${otherChange} on ${otherId} (${reference}). ` +
+    'Use the protein change that matches the transcript your source uses.'
+  );
 }
 
 /** A7: one row per transcript, marking the selected one. */
