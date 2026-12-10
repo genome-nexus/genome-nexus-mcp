@@ -51,7 +51,7 @@ describe('server', () => {
     expect(tool?.annotations).toMatchObject({ readOnlyHint: true, idempotentHint: true, destructiveHint: false });
     // The advertised schema is the one the handler validates with.
     const withoutDialect = (schema: object) => Object.fromEntries(Object.entries(schema).filter(([key]) => key !== '$schema'));
-    expect(withoutDialect(tool?.inputSchema ?? {})).toEqual(withoutDialect(z.toJSONSchema(annotateVariantInput, { io: 'input' })));
+    expect(withoutDialect(tool?.inputSchema ?? {})).toEqual(withoutDialect(z.toJSONSchema(annotateVariantInput, { io: 'input', target: 'draft-7' })));
     expect(tool?.inputSchema.properties?.['genome_build']).toMatchObject({ enum: ['GRCh37', 'GRCh38'] });
     expect(tool?.inputSchema.required).toEqual(['variant']);
     expect(tool?.inputSchema['additionalProperties']).toBe(false);
@@ -75,6 +75,46 @@ describe('server', () => {
       /^genome-nexus-mcp annotates human variants with the Genome Nexus API, on GRCh37 \(gn\.example\.org\)\. GRCh38 is turned off on this server\.\n/,
     );
     expect(client.getInstructions()).not.toContain('genomenexus.org');
+    expect(client.getInstructions()).toContain('the server cannot check the other build, which is turned off here');
+    expect(serverInstructions(loadConfig({}))).toContain('the server checks the other build once');
+  });
+
+  it('gives the location as chromosome:start ref>alt in the summary when upstream gives no HGVS-g', async () => {
+    const fetch: FetchLike = (url) =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify(
+            new URL(url).pathname === '/version'
+              ? {}
+              : { successfully_annotated: true, annotation_summary: { genomicLocation: { chromosome: '7', start: 140453136, end: 140453136, referenceAllele: 'A', variantAllele: 'T' } } },
+          ),
+          { status: 200 },
+        ),
+      );
+    const r = await call({ variant: '7,140453136,140453136,A,T', genome_build: 'GRCh37' }, {}, fetch);
+    expect(texts(r)[0]).toMatch(/^7:140453136 A>T on GRCh37: /);
+  });
+
+  it('gives the build with an unexpected error in a call (B4, X5)', async () => {
+    const config = loadConfig({});
+    const broken = {
+      request: () => Promise.reject(new TypeError('7:g.140453136A>T broke')),
+      version: () => Promise.resolve({}),
+    } as unknown as GenomeNexusClient;
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await createServer(config, broken).connect(serverSide);
+    const client = new Client({ name: 'test', version: '0.0.0' });
+    await client.connect(clientSide);
+    const original = console.error;
+    console.error = () => undefined;
+    try {
+      const r = (await client.callTool({ name: 'annotate_variant', arguments: { variant: '7:g.140453136A>T', genome_build: 'GRCh38' } })) as CallToolResult;
+      expect(texts(r)).toEqual([
+        'UPSTREAM_ERROR: The server failed unexpectedly. Try again; if it fails again, the server has a bug.\nBuild: GRCh38 (as given).',
+      ]);
+    } finally {
+      console.error = original;
+    }
   });
 
   it('gives the GRCh38 data note on GRCh38 (B8, q02)', async () => {

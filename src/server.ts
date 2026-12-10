@@ -26,13 +26,17 @@ export function serverInstructions(config: Config): string {
     `genome-nexus-mcp annotates human variants with the Genome Nexus API, on ${builds.length > 0 ? builds.join(' and ') : 'no build'}.${
       off.length > 0 ? ` ${off.join(' and ')} ${off.length > 1 ? 'are' : 'is'} turned off on this server.` : ''
     }`,
+    RESEARCH_USE,
+    `Pass genome_build for genomic coordinates. ${WRONG_BUILD} ${
+      off.length === 0
+        ? 'On a reference-allele mismatch the server checks the other build once and says whether the variant matches there; it never switches builds by itself.'
+        : 'On a reference-allele mismatch the server cannot check the other build, which is turned off here, and it never switches builds by itself.'
+    }`,
     ...GUIDANCE,
   ].join('\n\n');
 }
 
 const GUIDANCE = [
-  RESEARCH_USE,
-  `Pass genome_build for genomic coordinates. ${WRONG_BUILD} On a reference-allele mismatch the server checks the other build once and says whether the variant matches there; it never switches builds by itself.`,
   'Protein numbering depends on the isoform source (mskcc by default, or uniprot): the same variant can be BRAF V600E on one transcript and V640E on another. Report the transcript with the protein change.',
   'Every result has warnings[] and provenance (build, whether it was defaulted, transcript, isoform source, data notes). Pass the warnings on to the user. GRCh38 results come from older server software and live Ensembl VEP, so they can change.',
 ];
@@ -41,7 +45,7 @@ export const ANNOTATE_VARIANT_DESCRIPTION = [
   'Annotate one human variant: gene, transcript and RefSeq ID, HGVS c. and p., consequence, variant classification, exon, SIFT, PolyPhen and AlphaMissense, with provenance and warnings.',
   RESEARCH_USE,
   `This version accepts genomic HGVS and chromosome,start,end,ref,alt input, and needs genome_build for them. ${WRONG_BUILD}`,
-  'A REF_MISMATCH error says whether the reference allele matches on the other build; call again with that genome_build only if the variant\'s source supports it.',
+  'A REF_MISMATCH error says whether the reference allele matches on the other build, when that build is turned on; call again with that genome_build only if the variant\'s source supports it.',
   'Read warnings[] before interpreting the result.',
 ].join(' ');
 
@@ -63,8 +67,9 @@ export function createServer(config: Config, client: GenomeNexusClient): McpServ
       // X1: arguments are checked here, not by the SDK, so the error is the server's own (E4).
       if (!parsed.success) return failure(new GnError('INVALID_INPUT', parsed.error.issues.map((i) => i.message).join(' ')));
       const args = parsed.data;
-      // B4 for an unexpected error, which carries no build of its own.
-      const chosen = { build: args.genome_build ?? config.defaultBuild, buildDefaulted: args.genome_build === undefined };
+      // B4 for an unexpected error, which carries no build of its own. This version defaults no build
+      // (coordinate input needs one), so a call without genome_build has no build to report.
+      const chosen = args.genome_build === undefined ? null : { build: args.genome_build, buildDefaulted: false };
       try {
         const result = await annotateVariant(client, config, args, deadlineFor(config, extra.signal));
         return success(summarize(result), annotateVariantOutput.parse(result));
@@ -119,8 +124,10 @@ function errorResult(text: string): CallToolResult {
 }
 
 function summarize(a: Annotation): string {
-  const located = [a.variant.chromosome, a.variant.start, a.variant.ref, a.variant.alt];
-  const where = a.variant.hgvsg ?? (located.every((v) => v !== null) ? located.join(':') : 'The variant');
+  const { chromosome, start, ref, alt } = a.variant;
+  // Without HGVS-g, the location in §4's chromosome:start ref>alt form.
+  const located = chromosome !== null && start !== null && ref !== null && alt !== null ? `${chromosome}:${start} ${ref}>${alt}` : null;
+  const where = a.variant.hgvsg ?? located ?? 'The variant';
   const change = a.transcript.protein_change ?? a.transcript.hgvsc ?? 'no protein change';
   const gene = a.gene.symbol === null ? '' : `${a.gene.symbol} `;
   const transcript = a.transcript.transcript_id === null ? 'no transcript' : `${a.transcript.transcript_id} (${a.provenance.isoform_source})`;
