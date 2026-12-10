@@ -163,6 +163,20 @@ describe('annotateVariant on recorded responses', () => {
     expect(a.provenance.data_sources.map((d) => d.source)).not.toContain('AlphaMissense');
   });
 
+  it('adds PTMs at the residue, Mutation Assessor and gnomAD when asked (A3, E2)', async () => {
+    const a = await annotate({ variant: '7:g.140453139G>A', genome_build: 'GRCh37', include: ['population_frequency', 'ptms', 'mutation_assessor'] });
+    expect(a.transcript.protein_change).toBe('p.T599I');
+    expect(a.enrichments?.ptms).toEqual({ status: 'found', ptms: [expect.objectContaining({ type: 'Phosphorylation', position: 599, uniprot_accession: 'P15056' })] });
+    expect(a.enrichments?.mutation_assessor).toMatchObject({ status: 'found', impact: 'high', protein_change: 'p.T599I' });
+    expect(a.enrichments?.population_frequency).toEqual({ status: 'none_found' });
+    expect(a.provenance.data_sources.map((d) => d.source).slice(4)).toEqual(['gnomAD, through MyVariant.info', 'dbPTM', 'Mutation Assessor']);
+  });
+
+  it('gives gnomAD exome and genome frequencies (A3)', async () => {
+    const a = await annotate({ variant: '17,7577120,7577120,C,T', genome_build: 'GRCh37', include: ['population_frequency'] });
+    expect(a.enrichments?.population_frequency).toMatchObject({ status: 'found', gnomad_exome: { allele_count: expect.any(Number) } });
+  });
+
   it('adds no enrichment unless asked (A1)', async () => {
     const a = await annotate({ variant: '7:g.140453136A>T', genome_build: 'GRCh37' });
     expect(a.enrichments).toBeUndefined();
@@ -437,6 +451,23 @@ describe('annotateVariant input and errors', () => {
     const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['hotspots', 'hotspots'] }, {}, fetch);
     expect(a.enrichments).toEqual({ hotspots: { status: 'found', hits: [{ transcript_id: 'ENST1', residue: 'V600', type: 'single residue', tumor_count: 897 }] } });
     expect(a.warnings).toEqual([]);
+  });
+
+  it('counts a PTM only on the selected transcript, at the variant\'s position and reference residue (A3)', async () => {
+    const ptm = (position: number, ids: string[], sequence: string) => ({ position, ensemblTranscriptIds: ids, sequence, type: 'Phosphorylation', uniprotAccession: 'P1', pubmedIds: ['1', 'x'] });
+    const { fetch } = fake(() => ({
+      successfully_annotated: true,
+      annotation_summary: { transcriptConsequenceSummary: { transcriptId: 'ENST1', proteinPosition: { start: 10, end: 10 }, aminoAcidRef: 'T' } },
+      ptms: { annotation: [[ptm(10, ['ENST1.2'], 'AAAAATAAAAA'), ptm(10, ['ENST1.2'], 'AAAAATAAAAA'), ptm(10, ['ENST2.1'], 'AAAAATAAAAA'), ptm(11, ['ENST1.2'], 'AAAAATAAAAA'), ptm(10, ['ENST1.2'], 'AAAAASAAAAA')]] },
+    }));
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['ptms'] }, {}, fetch);
+    expect(a.enrichments).toEqual({ ptms: { status: 'found', ptms: [{ type: 'Phosphorylation', position: 10, uniprot_accession: 'P1', pubmed_ids: ['1'] }] } });
+  });
+
+  it('says none found when upstream has no Mutation Assessor score or gnomAD record (A3)', async () => {
+    const { fetch } = withEnrichment({ mutation_assessor: null, my_variant_info: { annotation: {} } });
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh38', include: ['mutation_assessor', 'population_frequency', 'ptms'] }, {}, fetch);
+    expect(a.enrichments).toEqual({ population_frequency: { status: 'none_found' }, ptms: { status: 'none_found' }, mutation_assessor: { status: 'none_found' } });
   });
 
   it('gives each data source the version /version reports, or null (E2)', async () => {

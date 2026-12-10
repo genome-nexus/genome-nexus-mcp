@@ -29,12 +29,12 @@ export const annotateVariantInput = z.strictObject(
       .optional()
       .describe('"selected" (default) returns the selected transcript only; "all" adds one row per transcript.'),
     include: z
-      .array(z.enum(INCLUDES, { error: `include takes ${INCLUDES.map((i) => `"${i}"`).join(' and ')}.` }), {
+      .array(z.enum(INCLUDES, { error: `include takes ${INCLUDES.map((i) => `"${i}"`).join(', ')}.` }), {
         error: 'include must be a list, e.g. ["clinvar"].',
       })
       .optional()
       .describe(
-        'Extra data to add, none by default. "clinvar": what does ClinVar say, is it pathogenic? (clinical significance, conflicting classifications, variation ID and a link to its ClinVar page). "hotspots": is it a cancer hotspot? (hotspot residue, type and tumour count).',
+        'Extra data to add, none by default. "clinvar": what does ClinVar say, is it pathogenic? (clinical significance, conflicting classifications, variation ID and a link to its ClinVar page). "hotspots": is it a cancer hotspot? (hotspot residue, type and tumour count). "population_frequency": how common is it in the general population? (gnomAD exome and genome allele frequencies). "ptms": does it hit a post-translational modification site? (PTMs at the affected residue). "mutation_assessor": how damaging is the protein change predicted to be? (Mutation Assessor score and impact).',
       ),
   },
   {
@@ -61,6 +61,7 @@ function withoutDialect(schema: Record<string, unknown>): Record<string, unknown
 
 const nullableString = z.string().nullable();
 const prediction = z.object({ score: z.number().nullable(), prediction: nullableString });
+const frequency = z.object({ allele_frequency: z.number().nullable(), allele_count: z.number().nullable(), allele_number: z.number().nullable() });
 
 export const annotateVariantOutput = z.object({
   status: z.literal('annotated'),
@@ -129,6 +130,40 @@ export const annotateVariantOutput = z.object({
                 tumor_count: z.number().nullable(),
               }),
             ),
+          }),
+          z.object({ status: z.literal('none_found') }),
+        ])
+        .optional(),
+      population_frequency: z
+        .discriminatedUnion('status', [
+          z.object({ status: z.literal('found'), gnomad_exome: frequency.nullable(), gnomad_genome: frequency.nullable() }),
+          z.object({ status: z.literal('none_found').describe('gnomAD has no record of this variant.') }),
+        ])
+        .optional(),
+      ptms: z
+        .discriminatedUnion('status', [
+          z.object({
+            status: z.literal('found'),
+            ptms: z.array(
+              z.object({
+                type: nullableString,
+                position: z.number().nullable().describe('UniProt position of the modified residue.'),
+                uniprot_accession: nullableString,
+                pubmed_ids: z.array(z.string()),
+              }),
+            ),
+          }),
+          z.object({ status: z.literal('none_found') }),
+        ])
+        .optional()
+        .describe('Post-translational modifications at the affected residue only.'),
+      mutation_assessor: z
+        .discriminatedUnion('status', [
+          z.object({
+            status: z.literal('found'),
+            score: z.number().nullable(),
+            impact: nullableString,
+            protein_change: nullableString.describe('The protein change Mutation Assessor scored, in its UniProt numbering.'),
           }),
           z.object({ status: z.literal('none_found') }),
         ])
