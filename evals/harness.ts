@@ -14,7 +14,7 @@
 // Plain TypeScript with no relative imports, so Node can strip the types and run it as it is.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -242,6 +242,7 @@ export function compareReports(
     '',
     ...questionChanges(questions, headIds),
   ];
+  if (base.label === head.label) lines.push('', `Warning: both runs are labelled "${head.label}"; give each run its own --label.`);
   if (base.model !== head.model) lines.push('', `Warning: the two runs used different models (${base.model}, ${head.model}).`);
   if (base.questionsSha256 !== head.questionsSha256) {
     lines.push('', 'Warning: the two runs answered different questions; run both with the head\'s question file.');
@@ -294,7 +295,10 @@ function serverEnv(): Record<string, string> {
 /** One question, from a fresh empty directory that is removed afterwards. */
 function askOne(q: Question, server: string, model: string, env: Record<string, string>): Promise<QuestionResult> {
   const dir = mkdtempSync(join(tmpdir(), 'gn-eval-'));
-  const config = join(dir, '.mcp-eval.json');
+  // The agent works in an empty folder; its MCP config sits beside it, not in it.
+  const work = join(dir, 'work');
+  mkdirSync(work);
+  const config = join(dir, 'mcp.json');
   writeFileSync(config, JSON.stringify({ mcpServers: { [SERVER_NAME]: { command: process.execPath, args: [server], env } } }));
   const args = [
     '-p', `${q.question}\n\n${ANSWER_FORMAT}`,
@@ -308,16 +312,21 @@ function askOne(q: Question, server: string, model: string, env: Record<string, 
   ];
   const started = Date.now();
   return new Promise((done) => {
-    const child = spawn('claude', args, { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'], timeout: QUESTION_TIMEOUT_MS });
+    const child = spawn('claude', args, { cwd: work, stdio: ['ignore', 'pipe', 'pipe'], timeout: QUESTION_TIMEOUT_MS });
+    // If claude ignores the timeout's SIGTERM, stop it for good.
+    const kill = setTimeout(() => child.kill('SIGKILL'), QUESTION_TIMEOUT_MS + 10_000);
     let out = '';
     let err = '';
     let finished = false;
-    child.stdout.on('data', (d: Buffer) => (out += d.toString('utf8')));
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (d: string) => (out += d));
     // Only the tail, to say why claude stopped (e.g. not logged in).
-    child.stderr.on('data', (d: Buffer) => (err = (err + d.toString('utf8')).slice(-200)));
+    child.stderr.on('data', (d: string) => (err = (err + d).slice(-200)));
     const finish = (problem: string | null) => {
       if (finished) return;
       finished = true;
+      clearTimeout(kill);
       rmSync(dir, { recursive: true, force: true });
       const result = scoreQuestion(q, parseStream(out.split('\n')), Date.now() - started);
       // A specific setup problem from the stream beats the exit; the exit (e.g. a timeout) beats a generic one.
@@ -416,7 +425,8 @@ async function main(argv: readonly string[]): Promise<void> {
   );
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// realpath: import.meta.url is the resolved path, so a symlinked checkout would otherwise do nothing.
+if (process.argv[1] !== undefined && realpathSync(resolve(process.argv[1])) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2)).catch((err: unknown) => {
     process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
     process.exitCode = 1;
