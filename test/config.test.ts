@@ -86,6 +86,9 @@ describe('loadConfig', () => {
     ['GENOME_NEXUS_BASE_URL_GRCH37', 'https:example.org', 'an http or https URL'],
     ['GENOME_NEXUS_BASE_URL_GRCH37', 'https:/example.org', 'an http or https URL'],
     ['GENOME_NEXUS_BASE_URL_GRCH38', 'example.org', 'an http or https URL'],
+    ['GENOME_NEXUS_BASE_URL_GRCH38', 'https://ex\nample.org', 'an http or https URL'],
+    ['GENOME_NEXUS_BASE_URL_GRCH38', 'https://example.org\\path', 'an http or https URL'],
+    ['GENOME_NEXUS_BASE_URL_GRCH38', 'https://example.org:0', 'an http or https URL'],
   ])('refuses %s=%s, naming the variable and the accepted values (C1)', (variable, value, accepted) => {
     const e = error({ [variable]: value });
     expect(e.variable).toBe(variable);
