@@ -15,7 +15,7 @@ function failOnMisses(): void {
   const missed = takeMisses();
   if (missed.length > 0) {
     throw new Error(
-      `No fixture for: ${missed.join(', ')}. Use replayFetch, add the call to test/upstream.test.ts and run npm run fixtures:record.`,
+      `No fixture for: ${missed.join(', ')}. Use replayFetch, add the call to a test file that npm run fixtures:record runs, and run it.`,
     );
   }
 }
