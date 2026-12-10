@@ -58,7 +58,7 @@ Rules for PRs at G3 (evidence before claims, small PRs, listing changed expected
 
 **What the agent never does** is listed under "Never" in `AGENTS.md`, which every session loads even when hooks don't. Because the token has admin rights, the guard and the ruleset back those rules up where they can.
 
-**Guard (PreToolUse hook)**, an allowlist rather than a list of blocked commands. Allowed: read-only `gh api` calls; creating issues, PRs and comments, and editing or deleting its own (written from this account and carrying an agent footer); adding labels other than `ready`; marking its own PRs ready or draft; resolving review threads; re-running CI; non-force pushes to the agent's own `claude/*` branches. Merges, auto-merge, releases, tags and `npm publish` raise a permission prompt (§3, §12). Every other `gh` command, `gh api` write and `git push` is blocked. It matches command patterns, so it is a speed bump against mistakes and injection, not a security boundary.
+**Guard (PreToolUse hook)**, an allowlist rather than a list of blocked commands. Allowed: read-only `gh api` calls; creating issues, PRs and comments, and editing or deleting its own (written from this account and carrying an agent footer); adding labels other than `ready`; marking its own PRs ready or draft; resolving review threads; re-running CI; non-force pushes to the agent's own `claude/*` branches. Merges, auto-merge, releases, tags and `npm publish` raise a permission prompt (§3, §12). Every other `gh` command, `gh api` write and `git push` is blocked. Pushes go only to `origin`, and adding or changing git remotes is blocked, so a push target can't be redirected. The same allowlist covers GitHub MCP tools (matcher `mcp__.*github.*`): reads pass, a merge asks, writes pass only to the agent's own `claude/*` branches, and everything else is denied. It matches command patterns, so it is a speed bump against mistakes and injection, not a security boundary.
 
 **Ruleset on `main`**, set by maintainers before the scaffolding PR merges:
 - require a pull request
@@ -82,6 +82,8 @@ The ruleset stops direct pushes but not merges: the agent acts as a maintainer's
 - **Behaviour snapshots:** CI regenerates `test/behavior/` (tool names, descriptions and schemas, and the outputs of a fixed set of tool calls on fixtures) and fails on any difference from the committed files. A PR that changes behaviour on purpose updates the snapshots, so the PR diff is the behaviour report maintainers review.
 - **Consistency tests**, so docs can't drift from code: every path named in `AGENTS.md`, `CLAUDE.md` and the skills exists; server instructions and tool descriptions name only tools that exist.
 - **File size:** ESLint `max-lines` (about 400) on hand-written `src/**`; an exception is an inline disable comment with a reason.
+
+**Guard tests** run in CI on every PR (`.github/workflows/guard-tests.yml`).
 
 **Weekly live check** (scheduled workflow): a script calls the tools directly against the live API, with no model and no Anthropic key, and opens an issue on any drift.
 

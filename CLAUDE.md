@@ -9,4 +9,4 @@
 - **Guard:** `.claude/hooks/guard.mjs` blocks or prompts on risky `git`, `gh`, `npm` and `curl` commands. When you change it, run `node --test .claude/hooks/guard.test.mjs`. A denial is a rule, not an obstacle: don't work around it.
 - **Independent review** (`AGENTS.md`): a new `spec-reviewer` subagent each time. If it doesn't load, brief a general-purpose subagent with `.claude/agents/spec-reviewer.md`. (Puts the `AGENTS.md` rule into practice; https://github.com/genome-nexus/genome-nexus-mcp/issues/1#issuecomment-7572363101.)
 - **Retro:** at each retro point in `AGENTS.md`, run the `retro` skill (`pr <n>`, `session` or `milestone`).
-- **GitHub from cloud sessions:** only `gh api` (REST) works; `gh pr`, `gh issue` and GraphQL are refused. Draft and ready state live under `repos/{owner}/{repo}/pulls/{n}/ccr/` (`ready_for_review`, `convert_to_draft`).
+- **GitHub CLI:** use `gh api` (REST). The guard blocks `gh pr`, `gh issue` and `gh repo` in every session, and cloud sessions also refuse GraphQL. Draft and ready state live under `repos/{owner}/{repo}/pulls/{n}/ccr/` (`ready_for_review`, `convert_to_draft`).

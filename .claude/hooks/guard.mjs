@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// PreToolUse guard for shell commands (Bash and Monitor tools). Backs up "Never" in AGENTS.md; design in docs/process.md §5.
+// PreToolUse guard for shell commands (Bash and Monitor tools) and for GitHub MCP tools (decideMcp). Backs up "Never" in AGENTS.md; design in docs/process.md §5.
 // It matches command patterns, so it is a speed bump against mistakes and injection, not a security boundary.
 // Known gaps, inherent to pattern matching: commands run by other interpreters (python -c, node -e),
 // commands named through variables ($GH), find -exec, process substitution, git aliases already in config,
@@ -180,16 +180,20 @@ const isForbiddenPushOption = (a) => {
   return name.startsWith('--') && name.length >= 4 && PUSH_FORBIDDEN_LONG.some((o) => o.startsWith(name) || name.startsWith(o));
 };
 const UNSAFE_REF = /[$`{}*\[\]?]/;
+// The only remote an agent may push to. A fork workflow changes this in a reviewed PR.
+const PUSH_REMOTE = 'origin';
 
 function checkGitPush(args, ctx, gitDir) {
   const positional = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (isForbiddenPushOption(a)) return deny(`git push ${a} is not allowed (AGENTS.md: Never)`);
-    if (['--repo', '-o', '--push-option', '--receive-pack', '--exec'].includes(a)) { i++; continue; }
+    if (['-o', '--push-option', '--receive-pack', '--exec'].includes(a)) { i++; continue; }
+    if (a.split('=')[0] === '--repo') return deny('git push --repo is not allowed; push to origin');
     if (a.startsWith('-')) continue;
     positional.push(a);
   }
+  if (positional.length && positional[0] !== PUSH_REMOTE) return deny(`push only to the ${PUSH_REMOTE} remote, not "${positional[0]}"`);
   if (positional.some((p) => UNSAFE_REF.test(p))) return deny('write the remote and branch literally in git push, so the guard can check them');
   const refspecs = positional.slice(1);
   const implicit = !refspecs.length || refspecs.some((s) => /^(HEAD|@)(:|$)/.test(s));
@@ -212,7 +216,7 @@ function checkGitPush(args, ctx, gitDir) {
 }
 
 // Config keys an agent must not set: identity, aliases (which can hide a push), push targets.
-const PROTECTED_CONFIG = /^(user\.|alias\.|push\.default$|remote\.[^.]+\.(push|mirror|url|pushurl)$|url\.)/i;
+const PROTECTED_CONFIG = /^(user\.|alias\.|core\.(hookspath|sshcommand)$|push\.default$|remote\.[^.]+\.(push|mirror|url|pushurl)$|url\.)/i;
 
 function checkGit(args, ctx, env = []) {
   if (env.some((a) => /^GIT_CONFIG/.test(a))) return deny('set git config through files reviewed in a PR, not GIT_CONFIG_* variables');
@@ -233,6 +237,9 @@ function checkGit(args, ctx, env = []) {
   const sub = args[i];
   const rest = args.slice(i + 1);
   if (sub === 'push') return checkGitPush(rest, ctx, gitDir);
+  if (sub === 'remote' && rest.some((a) => ['add', 'set-url', 'rename'].includes(a))) {
+    return deny('don\'t add or change git remotes; a push target change goes through a reviewed PR (AGENTS.md: Never)');
+  }
   if (sub === 'config') {
     const readOnly = rest.some((a) => /^(--get|--get-all|--get-regexp|-l|--list)$/.test(a));
     const keyIdx = rest.findIndex((a) => !a.startsWith('-') && PROTECTED_CONFIG.test(a));
@@ -448,6 +455,36 @@ export function decide(command, ctx, depth = 0) {
   return result;
 }
 
+// GitHub MCP tools (matcher in .claude/settings.json) bypass the Bash checks, so they get the same
+// allowlist: reads pass; writes pass only where the Bash guard would allow the equivalent gh api call.
+const MCP_READ = /^(get|list|search)_/;
+const MCP_PASS = new Set(['create_issue', 'add_issue_comment', 'create_pull_request', 'update_pull_request_branch']);
+export function decideMcp(toolName, input, ctx) {
+  const m = String(toolName).match(/^mcp__[^]*?github[^]*?__(.+)$/i);
+  if (!m) return null;
+  const tool = m[1];
+  const labels = JSON.stringify(input?.labels ?? []);
+  if (MCP_READ.test(tool)) return null;
+  if (tool === 'merge_pull_request') return ask('merging needs a maintainer\'s request for this PR in the session (AGENTS.md: Never)');
+  if (['create_or_update_file', 'push_files', 'create_branch'].includes(tool)) {
+    const branch = String(input?.branch ?? '');
+    if (PROTECTED_BRANCH.test(branch)) return deny(`pushing to ${branch} is not allowed; open a PR`);
+    return OWN_BRANCH.test(branch) ? null : deny(`write only to your own claude/* branches, not "${branch}"`);
+  }
+  if (tool === 'create_issue' && mentionsReady(labels)) return deny('only a maintainer adds the ready label');
+  if (MCP_PASS.has(tool)) return null;
+  if (tool === 'update_issue') {
+    if (mentionsReady(labels)) return deny('only a maintainer adds or removes the ready label');
+    try {
+      const post = ctx.fetchPost(`repos/${input.owner}/${input.repo}/issues/${Number(input.issue_number)}`);
+      const me = ctx.ownLogin();
+      if (!me || post.login !== me) return deny('only change posts and PRs written from this account');
+      return isAgentText(post.body) ? null : deny('only change posts and PRs an agent wrote (no agent footer found)');
+    } catch { return deny('could not read the issue to check who wrote it'); }
+  }
+  return deny(`${tool} is not on the guard's allowlist (docs/process.md §5)`);
+}
+
 function defaultContext(cwd) {
   return {
     cwd,
@@ -466,8 +503,10 @@ function main() {
   let decision;
   try {
     const input = JSON.parse(readFileSync(0, 'utf8'));
-    if (!['Bash', 'Monitor'].includes(input.tool_name)) return;
-    decision = decide(String(input.tool_input?.command ?? ''), defaultContext(input.cwd || process.cwd()));
+    const ctx = defaultContext(input.cwd || process.cwd());
+    if (['Bash', 'Monitor'].includes(input.tool_name)) decision = decide(String(input.tool_input?.command ?? ''), ctx);
+    else if (String(input.tool_name).startsWith('mcp__')) decision = decideMcp(input.tool_name, input.tool_input, ctx);
+    else return;
   } catch (err) {
     decision = deny(`guard error, failing closed: ${err.message}`);
   }
