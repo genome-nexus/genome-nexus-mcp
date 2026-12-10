@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // PreToolUse guard for shell commands (Bash and Monitor tools) and for GitHub MCP tools (decideMcp). Backs up "Never" in AGENTS.md; design in docs/process.md §5.
 // It matches command patterns, so it is a speed bump against mistakes and injection, not a security boundary.
-// Known gaps, inherent to pattern matching: commands run by other interpreters (python -c, node -e),
+// Known gaps, inherent to pattern matching: commands run by other interpreters (python -c, node -e, which can also
+// delete files the rm rule protects), mv of a .git directory, deletion by other tools (git clean, rsync --delete),
 // commands named through variables ($GH), find -exec, process substitution, git aliases already in config,
 // pushes run in another repository (git -C, --git-dir, GIT_DIR, a fresh clone) whose origin is elsewhere,
 // config keys that run a command other than those in PROTECTED_CONFIG (core.pager, credential.helper, ...),
@@ -11,7 +12,9 @@
 // main is the real backstop for pushes. Add a regression test for each bypass found in practice.
 // Decisions: "deny" blocks, "ask" raises a permission prompt, null leaves the normal permission flow.
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const OWN_BRANCH = /^claude\/[\w.\/-]+$/;
@@ -405,6 +408,86 @@ function checkHttp(args, cmd) {
   return null;
 }
 
+// rm (#39): never a .git directory or anything in it; recursive removal only inside the project or the
+// session's scratchpad (a claude-* folder in the OS temp dir), and never a git checkout or worktree.
+const GLOB = /[*?[]/;
+/** Whether a path component, possibly a glob, can name `name` (bash: a leading dot only matches explicitly). */
+export function componentMatches(component, name) {
+  if (!GLOB.test(component)) return component === name;
+  if (name.startsWith('.') && !component.startsWith('.')) return false;
+  const re = component.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\[!/g, '[^').replace(/\*/g, '.*').replace(/\?/g, '.');
+  try { return new RegExp(`^${re}$`).test(name); } catch { return true; }
+}
+/** Brace expansion, enough to see `{.git,x}`: each {a,b} group in turn. */
+export function expandBraces(word) {
+  const m = word.match(/^(.*?)\{([^{}]*,[^{}]*)\}(.*)$/);
+  return m ? m[2].split(',').flatMap((alt) => expandBraces(`${m[1]}${alt}${m[3]}`)) : [word];
+}
+const namesGitDir = (path) => expandBraces(path).some((p) => p.split('/').some((c) => componentMatches(c, '.git')));
+
+function rmRoots(ctx) {
+  return { project: resolve(ctx.projectDir ?? ctx.cwd), tmp: resolve(ctx.tmpRoot ?? tmpdir()), home: ctx.home ?? homedir() };
+}
+function insideAllowed(path, roots) {
+  if (path.startsWith(roots.project + sep)) return true;
+  if (!path.startsWith(roots.tmp + sep)) return false;
+  const parts = path.slice(roots.tmp.length + 1).split(sep);
+  return parts[0].startsWith('claude-') && parts.length >= 2;
+}
+/** Absolute paths an operand can mean: one per directory the command may be running in (null: unknown). */
+function operandPaths(word, ctx, roots) {
+  if (word === '~' || word.startsWith('~/')) return [resolve(roots.home, word.slice(2))];
+  if (isAbsolute(word)) return [resolve(word)];
+  return (ctx.cwds ?? [ctx.cwd]).map((c) => (c === null ? null : resolve(c, word)));
+}
+/** Checks paths removed recursively. */
+function checkRecursiveTargets(operands, ctx) {
+  const roots = rmRoots(ctx);
+  const isCheckout = ctx.isGitCheckout ?? ((p) => existsSync(join(p, '.git')));
+  for (const op of operands) {
+    if (/[$`]/.test(op)) return deny('recursive removal needs a literal path, so the guard can check it (#39)');
+    for (const word of expandBraces(op)) {
+      for (const path of operandPaths(word, ctx, roots)) {
+        if (path === null) return deny('recursive removal with a relative path after a cd the guard can\'t follow; use an absolute path (#39)');
+        const parts = path.split(sep);
+        const g = parts.findIndex((c) => GLOB.test(c));
+        const literal = g === -1 ? path : parts.slice(0, g).join(sep) || sep;
+        if (!insideAllowed(g === -1 ? path : literal + sep + 'x', roots)) {
+          return deny(`recursive removal only inside the project or the session scratchpad, not ${path} (#39)`);
+        }
+        if (g === -1 && (roots.project === path || roots.project.startsWith(path + sep) || isCheckout(path))) {
+          return deny(`don't remove a git checkout or worktree (${path}); use git worktree remove (#39)`);
+        }
+      }
+    }
+  }
+  return null;
+}
+function checkRm(args, ctx) {
+  let recursive = false;
+  let options = true;
+  const operands = [];
+  for (const a of args) {
+    if (options && a === '--') { options = false; continue; }
+    if (options && a.startsWith('-') && a !== '-') {
+      if (/^-[a-zA-Z]*[rR]/.test(a) || (a.length >= 4 && '--recursive'.startsWith(a))) recursive = true;
+      continue;
+    }
+    operands.push(a);
+  }
+  if (operands.some(namesGitDir)) return deny("don't remove a .git directory or anything in it (#39)");
+  return recursive ? checkRecursiveTargets(operands, ctx) : null;
+}
+function checkFind(args, ctx) {
+  const deletes = args.includes('-delete')
+    || args.some((a, i) => /^-(exec|execdir|ok|okdir)$/.test(a) && ['rm', 'rmdir', 'unlink'].includes((args[i + 1] ?? '').split('/').pop()));
+  if (!deletes) return null;
+  if (args.some(namesGitDir)) return deny("don't remove a .git directory or anything in it (#39)");
+  const starts = [];
+  for (const a of args) { if (/^[-(!]/.test(a)) break; starts.push(a); }
+  return checkRecursiveTargets(starts.length ? starts : ['.'], ctx);
+}
+
 function checkSegment(words, ctx, depth) {
   const w = commandWords(dropRedirects(words));
   if (!w.length) return null;
@@ -425,6 +508,11 @@ function checkSegment(words, ctx, depth) {
   if (cmd === 'xargs' && args.some((a) => ['git', 'gh', 'npm', 'pnpm', 'yarn', 'bun', 'curl'].includes(a.split('/').pop()))) {
     return deny('run git, gh, npm and curl directly, not through xargs, so the guard can check them');
   }
+  if (cmd === 'rm') return checkRm(args, ctx);
+  if (cmd === 'find') return checkFind(args, ctx);
+  if (cmd === 'xargs' && args.some((a) => ['rm', 'find'].includes(a.split('/').pop()))) {
+    return deny('run rm directly, not through xargs, so the guard can check its paths (#39)');
+  }
   if (cmd === 'git') return checkGit(args, ctx, env);
   if (cmd === 'gh') return checkGh(args, ctx);
   if (['npm', 'pnpm', 'yarn', 'bun', 'npx'].includes(cmd)) return checkPackageManager(args);
@@ -442,6 +530,15 @@ const BRANCH_CHANGERS = (w) => ['cd', 'pushd', 'popd'].includes(w[0])
   || (w[0] === 'git' && w.includes('branch') && w.some((a) => /^(-m|-M|--move|-c|-C|--copy)$/.test(a)))
   || (w[0] === 'git' && w.includes('checkout') && (!w.includes('--') || w.some((a) => /^(-b|-B|--orphan|--detach)$/.test(a))));
 
+// Where a cd may leave the shell. A cd can fail, and a subshell's cd doesn't last, so each target
+// is added to the directories the command may be running in, never replacing them.
+function cdTargets(w, ctx) {
+  const target = w.slice(1).find((a) => !a.startsWith('-'));
+  if (w[0] === 'popd' || target === undefined || /[$`*?[{]/.test(target) || w.slice(1).includes('-')) return [null];
+  if (target === '~' || target.startsWith('~/')) return [resolve(ctx.home ?? homedir(), target.slice(2))];
+  return isAbsolute(target) ? [resolve(target)] : ctx.cwds.map((c) => (c === null ? null : resolve(c, target)));
+}
+
 // Returns {decision, reason} or null. Deny wins over ask.
 export function decide(command, ctx, depth = 0) {
   let result = null;
@@ -457,12 +554,13 @@ export function decide(command, ctx, depth = 0) {
       if (take(r)) return r;
     }
   }
-  let local = { ...ctx, branchMayChange: ctx.branchMayChange || false };
+  let local = { ...ctx, branchMayChange: ctx.branchMayChange || false, cwds: ctx.cwds ?? [ctx.cwd] };
   for (const words of splitCommands(command)) {
     const r = checkSegment(words, local, depth);
     if (take(r)) return r;
     const w = commandWords(dropRedirects(words));
     if (w.length && BRANCH_CHANGERS(w)) local = { ...local, branchMayChange: true };
+    if (w.length && ['cd', 'pushd', 'popd'].includes(w[0])) local = { ...local, cwds: [...local.cwds, ...cdTargets(w, local)] };
   }
   return result;
 }
@@ -509,6 +607,7 @@ export function decideMcp(toolName, input, ctx) {
 function defaultContext(cwd) {
   return {
     cwd,
+    projectDir: process.env.CLAUDE_PROJECT_DIR || cwd,
     currentBranch: (dir) => {
       try {
         return execFileSync('git', ['-C', dir || cwd, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8', timeout: 15000 }).trim();

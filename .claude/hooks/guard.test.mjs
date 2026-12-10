@@ -307,3 +307,31 @@ test('MCP: origin parsing and the settings matcher', () => {
     assert.notEqual(decideMcp(t, {}, ctx), null, t);
   }
 });
+
+test('rm: never a .git path; recursive only inside the project or scratchpad (#39)', () => {
+  const c = {
+    ...ctx,
+    projectDir: '/repo',
+    tmpRoot: '/tmp',
+    home: '/root',
+    isGitCheckout: (p) => ['/repo', '/tmp/claude-0/s/1/scratchpad/wt'].includes(p),
+  };
+  const pass = ['rm -rf node_modules dist coverage', 'rm -rf /tmp/claude-0/s/1/scratchpad/rev-a', 'rm -f /tmp/out.txt',
+    'rm -rf dist/*', 'rm -rf /tmp/claude-0/s/1/scratchpad/rev-*', 'rm /tmp/claude-0/s/1/scratchpad/wt/node_modules',
+    'cd /tmp/claude-0/s/1/scratchpad && rm -rf rev-b', 'find dist -name "*.map" -delete', 'rm -rf ./build',
+    'echo rm -rf .git', 'git rm --cached x', 'rm .gitignore.bak', 'rm -r src/old'];
+  for (const cmd of pass) assert.equal(d(cmd, c), 'pass', cmd);
+  const denied = [
+    // .git, however it is named
+    'rm -rf .git', 'cd missing; rm -rf .git', 'rm -f .git/index.lock', 'rm -rf sub/.git/', 'rm -rf .g?t', 'rm -rf .*',
+    'rm -rf {.git,x}', 'rm -rf .[g]it', '\\rm -rf .git', 'sudo rm -rf .git', 'bash -c "rm -rf .git"', 'rm -- .git',
+    'find . -name .git -exec rm -rf {} +', 'find . -path "*/.git/*" -delete',
+    // recursive removal outside the project and scratchpad
+    'rm -rf /etc', 'rm -rf /', 'rm -rf ~/x', 'rm -rf ..', 'rm -rf ./', 'rm -rf /tmp/claude-0', 'rm -rf /tmp/other',
+    'rm -R /x', 'rm --recursive /x', 'rm --rec /x', 'cd /etc && rm -rf x', 'cd $D && rm -rf x', 'cd - && rm -rf x',
+    'rm -rf $DIR', 'rm -rf "$(pwd)"', 'find / -delete', 'find . -delete', 'find /etc -exec rm {} ;',
+    // git checkouts and worktrees, and through xargs
+    'rm -rf /repo', 'rm -rf /tmp/claude-0/s/1/scratchpad/wt', 'ls | xargs rm -rf', 'xargs rm < list',
+  ];
+  for (const cmd of denied) assert.equal(d(cmd, c), 'deny', cmd);
+});
