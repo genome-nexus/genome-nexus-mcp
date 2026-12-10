@@ -19,6 +19,8 @@ None yet. The PR that adds or changes the check command (`npm run check`) update
 - **Evals may change inside implementation PRs,** but list every change to an existing expected answer in its PR template section.
 - **Instruction changes** (`AGENTS.md`, `CLAUDE.md`, `.claude/**`) come as their own small PR, and each new rule links to the PR, comment or session it came from. Two exceptions: scaffolding PRs, which set up `.claude/**` together with hooks, CI or tooling; and the Commands section, which changes with the commands. Changes to the server's own prompts (server instructions, tool descriptions) are behaviour changes: they go in implementation PRs with the eval comparison.
 - **Lessons:** before a PR is ready, note in its "Lessons" section any mistake of your own that GitHub doesn't show.
+- **Independent review:** before marking a PR ready, and again after each round of revisions, get a fresh, critical review from a reviewer that didn't write the change (in Claude Code, a new `spec-reviewer` subagent). (Maintainer asked after nearly every revision in the session behind #2–#4; retro on #1.)
+- **Description matches the diff:** before marking a PR ready, reread its description against the final diff: counts, claims of what is fixed, and policy changes. (Repeated mistake caught in three reviews of #3–#4; retro on #1.)
 
 ## Retro points
 
