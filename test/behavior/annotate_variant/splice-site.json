@@ -1,0 +1,79 @@
+{
+  "arguments": {
+    "variant": "17:g.7578555C>T",
+    "genome_build": "GRCh37"
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "17:g.7578555C>T on GRCh37: TP53 p.X126_splice, splice_acceptor_variant, on ENST00000269305 (mskcc)."
+      },
+      {
+        "type": "text",
+        "text": "{\"status\":\"annotated\",\"variant\":{\"hgvsg\":\"17:g.7578555C>T\",\"chromosome\":\"17\",\"start\":7578555,\"end\":7578555,\"ref\":\"C\",\"alt\":\"T\",\"type\":\"SNP\"},\"gene\":{\"symbol\":\"TP53\",\"entrez_id\":\"7157\"},\"transcript\":{\"transcript_id\":\"ENST00000269305\",\"refseq_id\":\"NM_001126112.2\",\"hgvsc\":\"ENST00000269305.4:c.376-1G>A\",\"hgvsp\":null,\"protein_change\":\"p.X126_splice\",\"consequence\":\"splice_acceptor_variant\",\"variant_classification\":\"Splice_Site\",\"exon\":null},\"predictions\":{\"sift\":{\"score\":null,\"prediction\":null},\"polyphen\":{\"score\":null,\"prediction\":null},\"alphamissense\":{\"score\":null,\"prediction\":null}},\"oncokb_link\":{\"url\":\"https://www.oncokb.org/gene/TP53/X126_splice\",\"label\":\"External link: TP53 X126_splice on oncokb.org. No OncoKB data is included in this response.\"},\"warnings\":[],\"provenance\":{\"build\":\"GRCh37\",\"build_defaulted\":false,\"upstream_host\":\"www.genomenexus.org\",\"genome_nexus_version\":\"2.2.3\",\"transcript_id\":\"ENST00000269305\",\"isoform_source\":\"mskcc\",\"data_notes\":[],\"data_sources\":[{\"source\":\"Ensembl VEP\",\"version\":\"cache 116\",\"licence_url\":\"https://www.ebi.ac.uk/about/terms-of-use/\"}]}}"
+      }
+    ],
+    "structuredContent": {
+      "status": "annotated",
+      "variant": {
+        "hgvsg": "17:g.7578555C>T",
+        "chromosome": "17",
+        "start": 7578555,
+        "end": 7578555,
+        "ref": "C",
+        "alt": "T",
+        "type": "SNP"
+      },
+      "gene": {
+        "symbol": "TP53",
+        "entrez_id": "7157"
+      },
+      "transcript": {
+        "transcript_id": "ENST00000269305",
+        "refseq_id": "NM_001126112.2",
+        "hgvsc": "ENST00000269305.4:c.376-1G>A",
+        "hgvsp": null,
+        "protein_change": "p.X126_splice",
+        "consequence": "splice_acceptor_variant",
+        "variant_classification": "Splice_Site",
+        "exon": null
+      },
+      "predictions": {
+        "sift": {
+          "score": null,
+          "prediction": null
+        },
+        "polyphen": {
+          "score": null,
+          "prediction": null
+        },
+        "alphamissense": {
+          "score": null,
+          "prediction": null
+        }
+      },
+      "oncokb_link": {
+        "url": "https://www.oncokb.org/gene/TP53/X126_splice",
+        "label": "External link: TP53 X126_splice on oncokb.org. No OncoKB data is included in this response."
+      },
+      "warnings": [],
+      "provenance": {
+        "build": "GRCh37",
+        "build_defaulted": false,
+        "upstream_host": "www.genomenexus.org",
+        "genome_nexus_version": "2.2.3",
+        "transcript_id": "ENST00000269305",
+        "isoform_source": "mskcc",
+        "data_notes": [],
+        "data_sources": [
+          {
+            "source": "Ensembl VEP",
+            "version": "cache 116",
+            "licence_url": "https://www.ebi.ac.uk/about/terms-of-use/"
+          }
+        ]
+      }
+    }
+  }
+}

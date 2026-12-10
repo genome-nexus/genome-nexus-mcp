@@ -1,10 +1,20 @@
 # genome-nexus-mcp
 
-An MCP server, in TypeScript, over the [Genome Nexus](https://www.genomenexus.org) variant-annotation REST API. No code yet; the spec (`docs/spec.md`) arrives at gate G1. How the project is run, and why, is in `docs/process.md`; this file holds the rules every coding agent follows. Tracker: #1.
+An MCP server, in TypeScript, over the [Genome Nexus](https://www.genomenexus.org) variant-annotation REST API. What it must do is in `docs/spec.md`, the build plan in `docs/plan.md`. How the project is run, and why, is in `docs/process.md`; this file holds the rules every coding agent follows. Tracker: #1.
 
 ## Commands
 
-None yet. The PR that adds or changes the check command (`npm run check`) updates this section in the same PR.
+Node 22.13 or later, but not 23 or 25 (the toolchain's range is `engines` in `package.json`). Dependencies install at session start (`.claude/hooks/install-deps.mjs`); otherwise run `npm ci`.
+
+- `npm run check`: typecheck, lint and unit tests. The Stop hook runs it when `src/` or `test/` changed since its last pass.
+- `npm run build`: compiles `src/` to `dist/`.
+- `npm run smoke`: after the build, the MCP Inspector CLI runs `tools/list --strict` and a `tools/call` on recorded fixtures (CI runs it).
+- `npm run snapshots:update`: rewrites the behaviour snapshots in `test/behavior/` after an intended behaviour change or a fixture re-record (GRCh38 results drift); commit them with it. CI fails on any difference.
+- `npm run fixtures:record`: re-records the upstream fixtures in `test/fixtures/` against the live API (`test/fixtures/README.md`).
+- `node evals/harness.ts run …` and `… compare …` (Node 22.18 or later): the eval harness (`evals/README.md`), with headless Claude Code. Evals run in the session, not in CI.
+- `node --test .claude/hooks/*.test.mjs`: hook tests; run them when you change a hook.
+
+The PR that adds or changes a command updates this section in the same PR.
 
 ## How work flows
 
