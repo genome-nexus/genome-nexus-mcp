@@ -124,6 +124,8 @@ export class GenomeNexusClient {
       method: req.method ?? 'GET',
       // A redirect is a status like any other (E5a), and is never followed off the build's host (B1).
       redirect: 'manual',
+      // JSON Accept changes upstream's answers: an unknown gene gets 404 with an empty body instead
+      // of 200 with HTML (F23, F24), and spec I7 relies on that.
       headers:
         req.body === undefined
           ? { accept: 'application/json' }

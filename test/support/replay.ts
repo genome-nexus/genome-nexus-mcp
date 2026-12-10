@@ -30,17 +30,29 @@ export function fixtureName(method: string, url: string, body: string | null): s
   return join(u.host, `${slug}-${hash}.json`);
 }
 
+const misses: string[] = [];
+
+/**
+ * Requests that found no fixture since the last call, which empties the list. The client reads a
+ * replay error as a network failure and retries, so `setup.ts` fails the test from this list instead.
+ */
+export function takeMisses(): string[] {
+  return misses.splice(0);
+}
+
 function toResponse(fixture: Fixture): Response {
   const headers: Record<string, string> = {};
   if (fixture.response.contentType) headers['content-type'] = fixture.response.contentType;
   if (fixture.response.retryAfter) headers['retry-after'] = fixture.response.retryAfter;
-  // Response() refuses a body with 204/304; upstream doesn't send those for these endpoints.
-  return new Response(fixture.response.body, { status: fixture.response.status, headers });
+  // A null body, so an empty response gets no invented content type. Response() refuses a body
+  // with 204/304; upstream doesn't send those for these endpoints.
+  return new Response(fixture.response.body === '' ? null : fixture.response.body, { status: fixture.response.status, headers });
 }
 
 /**
  * A fetch for `GenomeNexusClient` that replays fixtures, or records them when `record` is true
- * (`GN_RECORD=1`). Replay fails loudly when a fixture is missing, so a test never reaches the network.
+ * (`GN_RECORD=1`). A missing fixture is an error, recorded for `takeMisses`; replay never reaches the
+ * network.
  */
 export function replayFetch(dir: string = FIXTURE_DIR, record: boolean = process.env['GN_RECORD'] === '1'): FetchLike {
   return async (url, init) => {
@@ -63,6 +75,7 @@ export function replayFetch(dir: string = FIXTURE_DIR, record: boolean = process
       return toResponse(fixture);
     }
     if (!existsSync(file)) {
+      misses.push(`${method} ${url}`);
       throw new Error(`No fixture for ${method} ${url} (${file}). Record it with npm run fixtures:record.`);
     }
     return toResponse(JSON.parse(readFileSync(file, 'utf8')) as Fixture);
