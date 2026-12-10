@@ -315,11 +315,13 @@ test('rm: never a .git path; recursive only inside the project or scratchpad (#3
     tmpRoot: '/tmp',
     home: '/root',
     isGitCheckout: (p) => ['/repo', '/tmp/claude-0/s/1/scratchpad/wt'].includes(p),
+    realpath: (p) => ({ '/tmp/claude-0/s/1/scratchpad/link': '/etc', '/tmp/claude-0/s/1/scratchpad/nm': '/repo/node_modules' })[p] ?? p,
   };
   const pass = ['rm -rf node_modules dist coverage', 'rm -rf /tmp/claude-0/s/1/scratchpad/rev-a', 'rm -f /tmp/out.txt',
     'rm -rf dist/*', 'rm -rf /tmp/claude-0/s/1/scratchpad/rev-*', 'rm /tmp/claude-0/s/1/scratchpad/wt/node_modules',
     'cd /tmp/claude-0/s/1/scratchpad && rm -rf rev-b', 'find dist -name "*.map" -delete', 'rm -rf ./build',
-    'echo rm -rf .git', 'git rm --cached x', 'rm .gitignore.bak', 'rm -r src/old'];
+    'echo rm -rf .git', 'git rm --cached x', 'rm .gitignore.bak', 'rm -r src/old', 'rm -rf /tmp/claude-0/s/1/scratchpad/nm',
+    'git commit -F - <<EOF\nrm -rf $(x)\nEOF'];
   for (const cmd of pass) assert.equal(d(cmd, c), 'pass', cmd);
   const denied = [
     // .git, however it is named
@@ -332,6 +334,10 @@ test('rm: never a .git path; recursive only inside the project or scratchpad (#3
     'rm -rf $DIR', 'rm -rf "$(pwd)"', 'find / -delete', 'find . -delete', 'find /etc -exec rm {} ;',
     // git checkouts and worktrees, and through xargs
     'rm -rf /repo', 'rm -rf /tmp/claude-0/s/1/scratchpad/wt', 'ls | xargs rm -rf', 'xargs rm < list',
+    // found by probing before review (.claude/rules/guard.md)
+    'rm -rf `echo .git`', 'rm -rf x $(echo .git)', 'busybox rm -rf .git', 'rm -rf ~root', 'rm -rf .GIT', 'rm -rf',
+    'find . -exec sh -c "rm -rf $1" _ {} ;', 'rm -rf /tmp/claude-0/s/1/scratchpad/link/', "rm -rf $'.git'", 'rm -rf .gi""t',
+    'rm -fr /x', 'rm -r -f /x', '(cd /etc && rm -rf x)', 'sh -c "cd /etc; rm -rf x"',
   ];
   for (const cmd of denied) assert.equal(d(cmd, c), 'deny', cmd);
 });
