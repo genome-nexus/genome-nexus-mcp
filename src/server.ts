@@ -1,0 +1,138 @@
+// The MCP server: server instructions (E3, E8, B7) and the annotate_variant tool (spec §5),
+// with failures returned as `isError` results carrying an E4 code.
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { annotateVariant, type Annotation } from './annotate.js';
+import { callDeadline, type Deadline, type GenomeNexusClient } from './client.js';
+import type { Build, Config } from './config.js';
+import { GnError } from './errors.js';
+import { SERVER_NAME, SERVER_VERSION } from './meta.js';
+import { annotateVariantAdvertisedInput, annotateVariantInput, annotateVariantOutput } from './schemas.js';
+
+export const RESEARCH_USE = 'For research use only; not a diagnostic device. Do not use its output for clinical decisions.';
+
+export const WRONG_BUILD =
+  'Coordinates mean different variants on GRCh37 and GRCh38, and a wrong build can annotate silently when the reference base happens to match, so confirm the build with the user when the variant\'s source does not state it.';
+
+/** Server instructions, naming the hosts this configuration uses and any build it turns off (B9). */
+export function serverInstructions(config: Config): string {
+  const served = (build: Build) => {
+    const url = config.baseUrls[build];
+    return url === null ? null : `${build} (${new URL(url).host})`;
+  };
+  const builds = [served('GRCh37'), served('GRCh38')].filter((b) => b !== null);
+  const off = (['GRCh37', 'GRCh38'] as const).filter((b) => config.baseUrls[b] === null);
+  return [
+    `genome-nexus-mcp annotates human variants with the Genome Nexus API, on ${builds.length > 0 ? builds.join(' and ') : 'no build'}.${
+      off.length > 0 ? ` ${off.join(' and ')} ${off.length > 1 ? 'are' : 'is'} turned off on this server.` : ''
+    }`,
+    RESEARCH_USE,
+    `Pass genome_build for genomic coordinates. ${WRONG_BUILD} ${
+      off.length === 0
+        ? 'On a reference-allele mismatch the server checks the other build once and says whether the variant matches there; it never switches builds by itself.'
+        : 'On a reference-allele mismatch the server cannot check the other build, which is turned off here, and it never switches builds by itself.'
+    }`,
+    ...GUIDANCE,
+  ].join('\n\n');
+}
+
+const GUIDANCE = [
+  'Protein numbering depends on the isoform source (mskcc by default, or uniprot): the same variant can be BRAF V600E on one transcript and V640E on another. Report the transcript with the protein change.',
+  'Every result has warnings[] and provenance (build, whether it was defaulted, transcript, isoform source, data notes). Pass the warnings on to the user. GRCh38 results come from older server software and live Ensembl VEP, so they can change.',
+];
+
+export const ANNOTATE_VARIANT_DESCRIPTION = [
+  'Annotate one human variant: gene, transcript and RefSeq ID, HGVS c. and p., consequence, variant classification, exon, SIFT, PolyPhen and AlphaMissense, with provenance and warnings.',
+  RESEARCH_USE,
+  `This version accepts genomic HGVS and chromosome,start,end,ref,alt input, and needs genome_build for them. ${WRONG_BUILD}`,
+  'A REF_MISMATCH error says whether the reference allele matches on the other build, when that build is turned on; call again with that genome_build only if the variant\'s source supports it.',
+  'Read warnings[] before interpreting the result.',
+].join(' ');
+
+const READ_ONLY = { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: true } as const;
+
+export function createServer(config: Config, client: GenomeNexusClient): McpServer {
+  const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: serverInstructions(config) });
+  server.registerTool(
+    'annotate_variant',
+    {
+      title: 'Annotate a variant',
+      description: ANNOTATE_VARIANT_DESCRIPTION,
+      inputSchema: annotateVariantAdvertisedInput,
+      outputSchema: annotateVariantOutput,
+      annotations: READ_ONLY,
+    },
+    async (raw, extra) => {
+      const parsed = annotateVariantInput.safeParse(raw);
+      // X1: arguments are checked here, not by the SDK, so the error is the server's own (E4).
+      if (!parsed.success) return failure(new GnError('INVALID_INPUT', parsed.error.issues.map((i) => i.message).join(' ')));
+      const args = parsed.data;
+      // B4 for an unexpected error, which carries no build of its own. This version defaults no build
+      // (coordinate input needs one), so a call without genome_build has no build to report.
+      const chosen = args.genome_build === undefined ? null : { build: args.genome_build, buildDefaulted: false };
+      try {
+        const result = await annotateVariant(client, config, args, deadlineFor(config, extra.signal));
+        return success(summarize(result), annotateVariantOutput.parse(result));
+      } catch (err) {
+        return failure(err, chosen);
+      }
+    },
+  );
+  return server;
+}
+
+/** E5b's per-call deadline, also ended when the client cancels the call. */
+function deadlineFor(config: Config, cancelled: AbortSignal): Deadline {
+  const deadline = callDeadline(config.callTimeoutMs);
+  return { signal: AbortSignal.any([deadline.signal, cancelled]), ms: deadline.ms };
+}
+
+/**
+ * Structured content plus text for clients that only read `content`: a short summary, then the
+ * same JSON (the MCP specification's advice for tools with an output schema).
+ */
+function success(summary: string, structured: Record<string, unknown>): CallToolResult {
+  return {
+    content: [
+      { type: 'text', text: summary },
+      { type: 'text', text: JSON.stringify(structured) },
+    ],
+    structuredContent: structured,
+  };
+}
+
+/** E4: `isError` with one code and the server's message first; upstream text only as quoted data (X4). */
+export function failure(err: unknown, chosen: { build: Build; buildDefaulted: boolean } | null = null): CallToolResult {
+  if (!(err instanceof GnError)) {
+    // Log the error's type only: its message could hold the variant (X5).
+    console.error(`${SERVER_NAME}: unexpected ${err instanceof Error ? err.name : typeof err} in a tool call`);
+    return failure(
+      new GnError('UPSTREAM_ERROR', 'The server failed unexpectedly. Try again; if it fails again, the server has a bug.', chosen ?? {}),
+    );
+  }
+  const { build, buildDefaulted, status, retryAfterSeconds, upstreamText } = err.details;
+  const lines = [`${err.code}: ${err.message}`];
+  if (build !== undefined) lines.push(`Build: ${build} (${buildDefaulted === true ? 'the configured default' : 'as given'}).`);
+  if (status !== undefined) lines.push(`Upstream HTTP status: ${status}.`);
+  if (retryAfterSeconds !== undefined) lines.push(`Retry after: ${retryAfterSeconds} seconds.`);
+  if (upstreamText !== undefined) lines.push(`Upstream message, quoted as data: ${JSON.stringify(upstreamText)}`);
+  return errorResult(lines.join('\n'));
+}
+
+function errorResult(text: string): CallToolResult {
+  return { content: [{ type: 'text', text }], isError: true };
+}
+
+function summarize(a: Annotation): string {
+  const { chromosome, start, ref, alt } = a.variant;
+  // Without HGVS-g, the location in §4's chromosome:start ref>alt form.
+  const located = chromosome !== null && start !== null && ref !== null && alt !== null ? `${chromosome}:${start} ${ref}>${alt}` : null;
+  const where = a.variant.hgvsg ?? located ?? 'The variant';
+  const change = a.transcript.protein_change ?? a.transcript.hgvsc ?? 'no protein change';
+  const gene = a.gene.symbol === null ? '' : `${a.gene.symbol} `;
+  const transcript = a.transcript.transcript_id === null ? 'no transcript' : `${a.transcript.transcript_id} (${a.provenance.isoform_source})`;
+  const build = `${a.provenance.build}${a.provenance.build_defaulted ? ', the configured default' : ''}`;
+  const lines = [`${where} on ${build}: ${gene}${change}, ${a.transcript.consequence ?? 'consequence unknown'}, on ${transcript}.`];
+  for (const warning of a.warnings) lines.push(`Warning: ${warning}`);
+  return lines.join('\n');
+}

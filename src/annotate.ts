@@ -10,9 +10,9 @@ import { sanitizeUpstreamText } from './text.js';
 
 export interface AnnotateArgs {
   readonly variant: string;
-  readonly genome_build?: Build;
-  readonly isoform_source?: IsoformSource;
-  readonly transcripts?: 'selected' | 'all';
+  readonly genome_build?: Build | undefined;
+  readonly isoform_source?: IsoformSource | undefined;
+  readonly transcripts?: 'selected' | 'all' | undefined;
 }
 
 export interface Prediction {
@@ -50,8 +50,8 @@ export interface Annotation {
     readonly exon: string | null;
   };
   readonly predictions: { readonly sift: Prediction; readonly polyphen: Prediction; readonly alphamissense: Prediction };
-  readonly transcripts?: readonly TranscriptRow[];
-  readonly oncokb_link?: { readonly url: string; readonly label: string };
+  readonly transcripts?: readonly TranscriptRow[] | undefined;
+  readonly oncokb_link?: { readonly url: string; readonly label: string } | undefined;
   readonly warnings: readonly string[];
   readonly provenance: {
     readonly build: Build;
