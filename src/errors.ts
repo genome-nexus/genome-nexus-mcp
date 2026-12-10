@@ -1,4 +1,5 @@
 // Error codes a tool call can return (spec E4), and the error type that carries them.
+import { sanitizeUpstreamText } from './text.js';
 
 export const ERROR_CODES = [
   'INVALID_INPUT',
@@ -13,7 +14,7 @@ export const ERROR_CODES = [
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
 export interface GnErrorDetails {
-  /** Text from upstream, already sanitized; shown as quoted upstream data, never as the server's own words (X4). */
+  /** Text from upstream, shown as quoted upstream data, never as the server's own words (X4). Sanitized on construction (X3). */
   readonly upstreamText?: string;
   /** HTTP status of the failed upstream request. */
   readonly status?: number;
@@ -32,6 +33,7 @@ export class GnError extends Error {
   ) {
     super(message);
     this.name = 'GnError';
-    this.details = details;
+    this.details =
+      details.upstreamText === undefined ? details : { ...details, upstreamText: sanitizeUpstreamText(details.upstreamText) };
   }
 }

@@ -13,6 +13,13 @@ describe('sanitizeUpstreamText (X3)', () => {
     expect(sanitizeUpstreamText(input)).toBe('a b [31mc d e f g h i j');
   });
 
+  it('removes Unicode tag characters, soft hyphens, bidi marks, variation selectors and lone surrogates', () => {
+    const hidden = Array.from('ignore', (c) => ch(0xe0000 + c.charCodeAt(0))).join('');
+    expect(sanitizeUpstreamText(`ok${hidden}`)).toBe('ok');
+    const input = `a${ch(0xad)}b${ch(0x61c)}c${ch(0x180e)}d${ch(0xfff9)}e${ch(0xfe0f)}f${ch(0xe0100)}g${String.fromCharCode(0xd800)}h${ch(0xe000)}i`;
+    expect(sanitizeUpstreamText(input)).toBe('a b c d e f g h i');
+  });
+
   it('keeps non-ASCII letters', () => {
     expect(sanitizeUpstreamText('Sjögren syndrome – α-thalassemia')).toBe('Sjögren syndrome – α-thalassemia');
   });

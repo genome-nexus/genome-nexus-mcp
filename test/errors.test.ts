@@ -15,10 +15,16 @@ describe('GnError (E4)', () => {
     ]);
   });
 
-  it('keeps upstream text apart from its own message (X4)', () => {
+  it('stores upstream text apart from its own message', () => {
     const e = new GnError('UPSTREAM_ERROR', 'Upstream failed; try again later.', { upstreamText: 'boom', status: 500 });
     expect(e.message).toBe('Upstream failed; try again later.');
     expect(e.details).toEqual({ upstreamText: 'boom', status: 500 });
     expect(e).toBeInstanceOf(Error);
+  });
+
+  it('sanitizes upstream text (X3)', () => {
+    const e = new GnError('UPSTREAM_ERROR', 'Upstream failed.', { upstreamText: `a${String.fromCodePoint(0)}b ${'x'.repeat(600)}` });
+    expect(e.details.upstreamText?.startsWith('a b x')).toBe(true);
+    expect(Array.from(e.details.upstreamText ?? '')).toHaveLength(500);
   });
 });
