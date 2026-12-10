@@ -169,7 +169,7 @@ async function annotate(
   const warnings: string[] = [];
   if (transcriptId === null) warnings.push('Upstream reports no transcript for this variant (e.g. an intergenic variant), so no transcript-level fields are given.');
   if (proteinChange !== null) {
-    const numbering = await numberingWarning(client, build, target, isoform, { transcriptId, proteinChange }, deadline);
+    const numbering = await numberingWarning(client, build, target, isoform, { transcriptId, proteinChange, gene }, deadline);
     if (numbering !== null) warnings.push(numbering);
   }
 
@@ -229,7 +229,7 @@ async function numberingWarning(
   build: Build,
   target: UpstreamPath,
   isoform: IsoformSource,
-  selected: { readonly transcriptId: string | null; readonly proteinChange: string },
+  selected: { readonly transcriptId: string | null; readonly proteinChange: string; readonly gene: string | null },
   deadline: Deadline,
 ): Promise<string | null> {
   const reference: IsoformSource = isoform === 'uniprot' ? 'mskcc' : 'uniprot';
@@ -245,6 +245,9 @@ async function numberingWarning(
   const other = record(record(body['annotation_summary'])['transcriptConsequenceSummary']);
   const otherChange = proteinChangeOf(other);
   if (otherChange === null || otherChange === selected.proteinChange) return null;
+  // Overlapping genes: a change in another gene's protein is not the same change, numbered differently.
+  const otherGene = text(other['hugoGeneSymbol']);
+  if (selected.gene !== null && otherGene !== null && otherGene !== selected.gene) return null;
   const otherId = text(other['transcriptId']) ?? 'its transcript';
   return (
     `Protein numbering differs between isoforms: ${selected.proteinChange} on ${selected.transcriptId ?? 'the selected transcript'} (${isoform}) ` +

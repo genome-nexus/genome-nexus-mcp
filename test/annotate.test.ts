@@ -127,7 +127,7 @@ describe('annotateVariant on recorded responses', () => {
     expect(warning).toContain('p.V640E on ENST00000288602 (uniprot)');
   });
 
-  it('compares a uniprot selection with the mskcc transcript (A8)', async () => {
+  it('gives no numbering warning when both sources pick the same transcript (A8)', async () => {
     const a = await annotate({ variant: '7:g.140453136A>T', genome_build: 'GRCh37', isoform_source: 'uniprot' });
     expect(a.warnings.join(' ')).not.toContain('Protein numbering');
   });
@@ -299,6 +299,7 @@ describe('annotateVariant input and errors', () => {
   it.each([
     ['fails', () => Promise.resolve(new Response('', { status: 500 })), 'that request failed'],
     ['is not annotated', () => Promise.resolve(new Response(JSON.stringify({ successfully_annotated: false }), { status: 200 })), 'that request failed'],
+    ['is rate limited', () => Promise.resolve(new Response('', { status: 429 })), 'that request failed'],
   ])('returns the annotation, unchecked, when the reference request %s (A8)', async (_, reference, why) => {
     const selected = byIsoform({ mskcc: 'p.V600E' });
     const fetch: FetchLike = (url) => {
@@ -310,6 +311,30 @@ describe('annotateVariant input and errors', () => {
     const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37' }, {}, fetch);
     expect(a.transcript.protein_change).toBe('p.V600E');
     expect(a.warnings).toEqual([`Protein numbering wasn't checked against the uniprot transcript (upstream's default): ${why}.`]);
+  });
+
+  it('returns the annotation, unchecked, when the reference request times out with call time left (A8, E5)', async () => {
+    const selected = byIsoform({ mskcc: 'p.V600E' });
+    const fetch: FetchLike = (url, init) => {
+      const u = new URL(url);
+      if (u.pathname === '/version') return Promise.resolve(new Response('{}', { status: 200 }));
+      if (u.searchParams.get('isoformOverrideSource') === 'uniprot') {
+        return new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true }));
+      }
+      return Promise.resolve(new Response(JSON.stringify(selected(url)), { status: 200 }));
+    };
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37' }, { GENOME_NEXUS_TIMEOUT_MS: '50' }, fetch);
+    expect(a.warnings).toEqual(["Protein numbering wasn't checked against the uniprot transcript (upstream's default): that request didn't finish in time."]);
+  });
+
+  it('gives no numbering warning when the reference transcript is in another gene (A8)', async () => {
+    const { fetch } = fake((url) => {
+      const source = new URL(url).searchParams.get('isoformOverrideSource');
+      const gene = source === 'mskcc' ? 'A' : 'B';
+      return { successfully_annotated: true, annotation_summary: { transcriptConsequenceSummary: { transcriptId: `ENST-${gene}`, hugoGeneSymbol: gene, hgvspShort: `p.V${source === 'mskcc' ? 1 : 2}E`, hgvsp: 'p.X' } } };
+    });
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37' }, {}, fetch);
+    expect(a.warnings).toEqual([]);
   });
 
   it('returns the annotation, unchecked, when the deadline passes during the reference request (A8, E5b)', async () => {
