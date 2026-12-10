@@ -6,7 +6,7 @@ import { path, type Deadline, type GenomeNexusClient, type UpstreamPath } from '
 import type { Build, Config, IsoformSource } from './config.js';
 import { GnError } from './errors.js';
 import { isCoordinateInput, parseVariant, type VariantInput } from './input.js';
-import { dataSources, enrichments, sentBlocks, upstreamFields, type DataSource, type Enrichments, type Include } from './enrich.js';
+import { INCLUDES, dataSources, enrichments, sentBlocks, upstreamFields, type DataSource, type Enrichments, type Include } from './enrich.js';
 import { num, record, text } from './fields.js';
 
 export interface AnnotateArgs {
@@ -134,7 +134,8 @@ async function annotate(
   deadline: Deadline,
 ): Promise<Annotation> {
   const isoform = args.isoform_source ?? config.defaultIsoform;
-  const includes = [...new Set(args.include ?? [])];
+  // In INCLUDES order, so the upstream request and data_sources don't depend on the caller's order.
+  const includes = INCLUDES.filter((i) => args.include?.includes(i));
   const query = { isoformOverrideSource: isoform, fields: upstreamFields(includes) };
   const target = annotationPath(input);
 

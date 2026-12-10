@@ -87,6 +87,8 @@ export function enrichments(
   return out;
 }
 
+const GERMLINE = ' ClinVar classifies mostly for inherited (germline) disease; its significance is not somatic oncogenicity.';
+
 function clinvar(value: unknown): ClinvarEnrichment {
   if (typeof value !== 'object' || value === null) return { status: 'none_found' };
   const r = record(value);
@@ -108,8 +110,8 @@ function clinvar(value: unknown): ClinvarEnrichment {
         }
       : {}),
     note: linked
-      ? "Review status and condition names aren't returned; they are on the ClinVar page linked."
-      : "Review status and condition names aren't returned; look them up on ClinVar.",
+      ? `Review status and condition names aren't returned; they are on the ClinVar page linked.${GERMLINE}`
+      : `Review status and condition names aren't returned; look them up on ClinVar.${GERMLINE}`,
   };
 }
 
@@ -190,7 +192,8 @@ export function dataSources(carried: Carried, enriched: Enrichments | null, sent
     ...(carried.polyphen ? (['polyphen'] as const) : []),
     ...(carried.alphamissense ? (['alphamissense'] as const) : []),
     ...sent,
-    ...(hits.some((h) => h.type === '3d') ? (['hotspots3d'] as const) : []),
+    // Upstream's hotspots block covers both datasets, so "none found" rests on 3D Hotspots too.
+    ...(sent.includes('hotspots') ? (['hotspots3d'] as const) : []),
   ];
   return keys.map((k) => {
     const s = SOURCES[k];
