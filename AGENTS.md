@@ -6,7 +6,7 @@ An MCP server, in TypeScript, over the [Genome Nexus](https://www.genomenexus.or
 
 Node 22.13 or later, but not 23 or 25 (the toolchain's range is `engines` in `package.json`). Dependencies install at session start (`.claude/hooks/install-deps.mjs`); otherwise run `npm ci`.
 
-- `npm run check`: typecheck, lint and unit tests. The Stop hook runs it when the code, tests, scripts or package and tool config changed since its last pass.
+- `npm run check`: typecheck, lint and unit tests. The Stop hook runs it when any file other than Markdown changed since its last pass, and at a session's first stop.
 - `npm run build`: compiles `src/` to `dist/`.
 - `node --test .claude/hooks/*.test.mjs`: hook tests; run them when you change a hook.
 

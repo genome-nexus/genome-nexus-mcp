@@ -12,19 +12,14 @@ import { fileURLToPath } from 'node:url';
 const PASS_FILE = '.claude/.stop-check-pass';
 const MAX_REASON = 4000;
 
-/** What `npm run check` depends on: sources, tests, scripts, and the package and tool config. */
-export const CHECKED_PATHS = [
-  'src',
-  'test',
-  'scripts',
-  'package.json',
-  'package-lock.json',
-  ':(glob)tsconfig*.json',
-  ':(glob)*.config.js',
-  ':(glob)*.config.ts',
-];
+/**
+ * Every file but Markdown: `npm run check` lints any JS or TS file in the repo (`eslint .`) and reads
+ * the package and tool config, so a narrower list misses changes that break it. Checking too often
+ * costs a few seconds; missing a change lets a failure through.
+ */
+export const CHECKED_PATHS = ['.', ':(exclude,glob)**/*.md'];
 
-/** Hash of the paths and contents of the tracked and untracked files in CHECKED_PATHS. */
+/** Hash of the paths and contents of the tracked and untracked (not ignored) files in CHECKED_PATHS. */
 export function fingerprint(root) {
   const out = execFileSync('git', ['ls-files', '-z', '-co', '--exclude-standard', '--', ...CHECKED_PATHS], {
     cwd: root,
@@ -86,7 +81,7 @@ function main() {
   }
   const output = tail(`${run.stdout ?? ''}${run.stderr ?? run.error?.message ?? ''}`);
   const message = lastPass
-    ? 'npm run check failed after changes to the code, tests or tool config'
+    ? 'npm run check failed after changes to the repository'
     : 'npm run check failed (first check this session)';
   process.stdout.write(
     JSON.stringify(

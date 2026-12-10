@@ -64,15 +64,19 @@ test('fingerprint: changes with the checked files, not with other files', () => 
     assert.notEqual(next, last, `${name} ${content}`);
     last = next;
   }
-  // Package and tool config and scripts can break the check too.
+  // Package and tool config, scripts and JS anywhere (eslint .) can break the check too.
   mkdirSync(join(root, 'scripts'));
-  for (const file of ['package.json', 'package-lock.json', 'tsconfig.build.json', 'eslint.config.js', 'vitest.config.ts', 'scripts/x.mjs']) {
+  mkdirSync(join(root, 'evals'));
+  mkdirSync(join(root, 'docs'));
+  for (const file of ['package.json', 'package-lock.json', 'tsconfig.build.json', 'eslint.config.js', 'vitest.config.ts', 'scripts/x.mjs', 'evals/harness.mjs']) {
     writeFileSync(join(root, file), file);
     const next = fingerprint(root);
     assert.notEqual(next, last, file);
     last = next;
   }
+  // Markdown anywhere is not.
   writeFileSync(join(root, 'docs.md'), 'not checked');
+  writeFileSync(join(root, 'docs/plan.md'), 'not checked');
   assert.equal(fingerprint(root), last);
 });
 
