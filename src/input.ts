@@ -42,7 +42,7 @@ const POS = String.raw`([1-9][0-9]{0,8})`;
 const REF = '[ACGT]';
 const ALT = '[ACGTN]';
 const GENOMIC = new RegExp(
-  String.raw`^${CHROM}:g\.${POS}(?:_${POS})?(?:(${REF})>(${ALT})|(del(?:${REF}+)?|dup(?:${REF}+)?|ins${ALT}+|delins${ALT}+))$`,
+  String.raw`^${CHROM}:g\.${POS}(?:_${POS})?(?:(${REF})>(${ALT})|(del(?:${REF}+)?|dup(?:${REF}+)?|ins${ALT}+|delins${ALT}+|inv))$`,
 );
 const REF_ALLELE = String.raw`(${REF}+|-)`;
 const ALT_ALLELE = String.raw`(${ALT}+|-)`;
@@ -52,7 +52,7 @@ const RSID = /^rs([1-9][0-9]{0,11})$/i;
 const VERSION = String.raw`(?:\.[1-9][0-9]{0,3})?`;
 // A cDNA change: a position or range (with intron offsets, 5' UTR `-` or 3' UTR `*`), then an edit.
 const C_POS = String.raw`[-*]?[1-9][0-9]{0,5}(?:[+-][1-9][0-9]{0,5})?`;
-const C_CHANGE = String.raw`c\.${C_POS}(?:_${C_POS})?(?:[ACGT]>[ACGT]|del[ACGT]*|dup[ACGT]*|ins[ACGT]+|delins[ACGT]+|inv)`;
+const C_CHANGE = String.raw`c\.${C_POS}(?:_${C_POS})?(?:[ACGT]>[ACGTN]|del[ACGT]*|dup[ACGT]*|ins[ACGTN]+|delins[ACGTN]+|inv)`;
 // A protein change: amino acid and position, an optional range end, then an edit (V600E, Arg273Cys,
 // G12fs*4, E746_A750del, L747_T751delinsP, V600=, *394L). Only the 20 amino acids, and * or Ter
 // for a stop: upstream refuses X, B, Xaa and the like.
@@ -87,9 +87,11 @@ function parse(text: string): VariantInput | undefined {
   let m = GENOMIC.exec(text);
   if (m) {
     const [, chrom = '', start = '', end, ref, alt, edit] = m;
-    // A>T needs one position; an insertion needs the two flanking ones; any range runs forwards.
+    // A>T needs one position; an insertion needs the two flanking ones; an inversion a range; any
+    // range runs forwards.
     if (ref !== undefined && (end !== undefined || ref === alt)) return undefined;
     if (edit?.startsWith('ins') && (end === undefined || Number(end) !== Number(start) + 1)) return undefined;
+    if (edit === 'inv' && end === undefined) return undefined;
     if (end !== undefined && Number(end) <= Number(start)) return undefined;
     // Bases given after del or dup must cover the range exactly.
     const bases = /^(?:del|dup)([ACGTN]+)$/.exec(edit ?? '')?.[1];
@@ -128,5 +130,8 @@ function coordinates(chrom: string | undefined, start: number, end: number, ref:
 
 function invalid(reason?: string): GnError {
   const formats = FORMATS.map((f) => `${f.format} (e.g. ${f.example})`).join('; ');
-  return new GnError('INVALID_INPUT', `${reason ? `${reason} ` : ''}Give one variant in one of these formats: ${formats}.`);
+  return new GnError(
+    'INVALID_INPUT',
+    `${reason ? `${reason} ` : ''}Give one variant in one of these formats: ${formats}. Write a stop codon as * or Ter, not X.`,
+  );
 }

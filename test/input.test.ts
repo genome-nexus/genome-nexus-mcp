@@ -49,7 +49,7 @@ describe('parseVariant (spec §4)', () => {
   });
 
   it('accepts the other genomic HGVS edits', () => {
-    for (const hgvs of ['13:g.32914438del', '13:g.32914438_32914440delTCT', '1:g.100_101insA', '2:g.200_202delinsGG', '3:g.300dup']) {
+    for (const hgvs of ['13:g.32914438del', '13:g.32914438_32914440delTCT', '1:g.100_101insA', '2:g.200_202delinsGG', '3:g.300dup', '7:g.140453136_140453140inv']) {
       expect(parseVariant(hgvs)).toEqual({ kind: 'genomic_hgvs', chromosome: hgvs.split(':')[0], hgvsg: hgvs });
     }
   });
@@ -65,6 +65,9 @@ describe('parseVariant (spec §4)', () => {
     expect(parseVariant('ENST00000288602:c.1799_1800inv')).toEqual({ kind: 'transcript_hgvs', hgvs: 'ENST00000288602:c.1799_1800inv' });
     expect(parseVariant('NM_004006.3:c.6438+123456A>G')).toMatchObject({ kind: 'transcript_hgvs' });
     expect(parseVariant('7:g.140453136A>N')).toMatchObject({ kind: 'genomic_hgvs' });
+    expect(parseVariant('ENST00000288602:c.1799_1800insN')).toMatchObject({ kind: 'transcript_hgvs' });
+    // Mixed one- and three-letter codes are accepted as typed; M3's resolution normalizes them.
+    expect(parseVariant('BRAF p.Val600E')).toEqual({ kind: 'gene_protein', gene: 'BRAF', change: 'p.Val600E' });
   });
 
   it('derives the end for the colon form, including insertions and deletions', () => {
@@ -86,6 +89,7 @@ describe('parseVariant (spec §4)', () => {
       '13:g.32914438_32914440delT', // deleted bases must cover the range
       '13:g.32914438delTGG',
       '3:g.300_302dupA',
+      '7:g.140453136inv', // an inversion needs a range
       '7:g.140453136N>T', // N is not a reference base
       '7:g.140453136delN',
       '7,140453136,140453136,N,T',
@@ -127,6 +131,7 @@ describe('parseVariant (spec §4)', () => {
       const e = invalid(raw);
       expect(e.code, JSON.stringify(raw)).toBe('INVALID_INPUT');
       for (const f of FORMATS) expect(e.message).toContain(f.example);
+      expect(e.message).toContain('stop codon as * or Ter');
     }
   });
 
