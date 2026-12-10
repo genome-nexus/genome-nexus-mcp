@@ -18,6 +18,8 @@ describe('sanitizeUpstreamText (X3)', () => {
     expect(sanitizeUpstreamText(`ok${hidden}`)).toBe('ok');
     const input = `a${ch(0xad)}b${ch(0x61c)}c${ch(0x180e)}d${ch(0xfff9)}e${ch(0xfe0f)}f${ch(0xe0100)}g${String.fromCharCode(0xd800)}h${ch(0xe000)}i`;
     expect(sanitizeUpstreamText(input)).toBe('a b c d e f g h i');
+    const fillers = `a${ch(0x115f)}b${ch(0x3164)}c${ch(0xffa0)}d${ch(0x34f)}e${ch(0x17b4)}f${ch(0x180b)}g`;
+    expect(sanitizeUpstreamText(fillers)).toBe('a b c d e f g');
   });
 
   it('keeps non-ASCII letters', () => {
