@@ -19,6 +19,26 @@
             "command": "node -e \"import(process.env.CLAUDE_PROJECT_DIR + '/.claude/hooks/guard.mjs').then(() => console.log('genome-nexus-mcp: repo hooks active (PreToolUse guard on)'))\""
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/install-deps.mjs\"",
+            "timeout": 600
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-check.mjs\"",
+            "timeout": 600
+          }
+        ]
       }
     ]
   }

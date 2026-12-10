@@ -1,0 +1,37 @@
+import js from '@eslint/js';
+import globals from 'globals';
+import tseslint from 'typescript-eslint';
+
+export default tseslint.config(
+  // .claude/hooks has its own tests and CI (guard-tests.yml).
+  { ignores: ['dist/', 'node_modules/', 'coverage/', '.claude/'] },
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
+  {
+    files: ['scripts/**/*.mjs', '*.config.{js,ts}'],
+    languageOptions: { globals: globals.node },
+  },
+  {
+    files: ['src/**/*.ts'],
+    rules: {
+      // docs/process.md §5: hand-written source files stay small; an exception is an inline disable with a reason.
+      'max-lines': ['error', { max: 400, skipBlankLines: true, skipComments: true }],
+    },
+  },
+  {
+    files: ['test/**/*.ts'],
+    rules: {
+      // docs/process.md §5: no silent skips.
+      'no-restricted-properties': [
+        'error',
+        ...['describe', 'it', 'test'].flatMap((object) =>
+          ['skip', 'skipIf', 'runIf', 'only', 'todo'].map((property) => ({
+            object,
+            property,
+            message: 'Skipped or focused tests are not allowed (docs/process.md §5).',
+          })),
+        ),
+      ],
+    },
+  },
+);

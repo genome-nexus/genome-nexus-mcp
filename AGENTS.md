@@ -4,7 +4,13 @@ An MCP server, in TypeScript, over the [Genome Nexus](https://www.genomenexus.or
 
 ## Commands
 
-None yet. The PR that adds or changes the check command (`npm run check`) updates this section in the same PR.
+Node 22 or later. Dependencies install at session start (`.claude/hooks/install-deps.mjs`); otherwise run `npm ci`.
+
+- `npm run check`: typecheck, lint and unit tests. The Stop hook runs it when `src/` or `test/` changed since its last pass.
+- `npm run build`: compiles `src/` to `dist/`.
+- `node --test .claude/hooks/*.test.mjs`: hook tests; run them when you change a hook.
+
+The PR that adds or changes a command updates this section in the same PR.
 
 ## How work flows
 
