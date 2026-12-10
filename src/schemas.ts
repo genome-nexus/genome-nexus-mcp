@@ -1,6 +1,7 @@
 // Input and output schemas of annotate_variant (spec §5, X1, X2).
 import * as z from 'zod';
 import { BUILDS, ISOFORMS } from './config.js';
+import { INCLUDES } from './enrich.js';
 
 const BUILD = z
   .enum(BUILDS, { error: 'genome_build must be "GRCh37" or "GRCh38".' })
@@ -27,11 +28,19 @@ export const annotateVariantInput = z.strictObject(
       .enum(['selected', 'all'], { error: 'transcripts must be "selected" or "all".' })
       .optional()
       .describe('"selected" (default) returns the selected transcript only; "all" adds one row per transcript.'),
+    include: z
+      .array(z.enum(INCLUDES, { error: `include takes ${INCLUDES.map((i) => `"${i}"`).join(' and ')}.` }), {
+        error: 'include must be a list, e.g. ["clinvar"].',
+      })
+      .optional()
+      .describe(
+        'Extra data to add, none by default. "clinvar": what does ClinVar say, is it pathogenic? (clinical significance, conflicting classifications, variation ID and a link to its ClinVar page). "hotspots": is it a cancer hotspot? (hotspot residue, type and tumour count).',
+      ),
   },
   {
     error: (issue) =>
       issue.code === 'unrecognized_keys'
-        ? `unknown argument ${issue.keys.map((key) => JSON.stringify(key)).join(', ')}; this version takes variant, genome_build, isoform_source and transcripts.`
+        ? `unknown argument ${issue.keys.map((key) => JSON.stringify(key)).join(', ')}; this version takes variant, genome_build, isoform_source, transcripts and include.`
         : undefined,
   },
 );
@@ -93,6 +102,40 @@ export const annotateVariantOutput = z.object({
     .object({ url: z.string(), label: z.string() })
     .optional()
     .describe('External link to the alteration on oncokb.org; no OncoKB data is included.'),
+  enrichments: z
+    .object({
+      clinvar: z
+        .discriminatedUnion('status', [
+          z.object({
+            status: z.literal('found'),
+            clinical_significance: nullableString,
+            conflicting_classifications: nullableString.describe('Counts per classification, when ClinVar\'s submitters disagree.'),
+            variation_id: nullableString,
+            link: z.object({ url: z.string(), label: z.string() }).optional().describe('External link to the ClinVar variation page.'),
+            note: z.string(),
+          }),
+          z.object({ status: z.literal('none_found').describe('ClinVar has no record of this variant.') }),
+        ])
+        .optional(),
+      hotspots: z
+        .discriminatedUnion('status', [
+          z.object({
+            status: z.literal('found'),
+            hits: z.array(
+              z.object({
+                transcript_id: nullableString.describe('The transcript whose numbering the residue uses.'),
+                residue: nullableString,
+                type: nullableString,
+                tumor_count: z.number().nullable(),
+              }),
+            ),
+          }),
+          z.object({ status: z.literal('none_found') }),
+        ])
+        .optional(),
+    })
+    .optional()
+    .describe('The data asked for with include.'),
   warnings: z.array(z.string()).describe('Read these before interpreting the result.'),
   provenance: z.object({
     build: z.enum(BUILDS),
@@ -102,5 +145,10 @@ export const annotateVariantOutput = z.object({
     transcript_id: nullableString,
     isoform_source: z.enum(ISOFORMS),
     data_notes: z.array(z.string()),
+    data_sources: z
+      .array(z.object({ source: z.string(), version: nullableString, licence_url: z.string() }))
+      .describe(
+        'Each source of data in this response, with the version upstream reports (null when it reports none) and a URL for its licence; where a source publishes no licence, its terms or home page.',
+      ),
   }),
 });

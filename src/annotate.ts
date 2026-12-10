@@ -6,13 +6,15 @@ import { path, type Deadline, type GenomeNexusClient, type UpstreamPath } from '
 import type { Build, Config, IsoformSource } from './config.js';
 import { GnError } from './errors.js';
 import { isCoordinateInput, parseVariant, type VariantInput } from './input.js';
-import { sanitizeUpstreamText } from './text.js';
+import { dataSources, enrichments, upstreamFields, type DataSource, type Enrichments, type Include } from './enrich.js';
+import { num, record, text } from './fields.js';
 
 export interface AnnotateArgs {
   readonly variant: string;
   readonly genome_build?: Build | undefined;
   readonly isoform_source?: IsoformSource | undefined;
   readonly transcripts?: 'selected' | 'all' | undefined;
+  readonly include?: readonly Include[] | undefined;
 }
 
 export interface Prediction {
@@ -52,6 +54,7 @@ export interface Annotation {
   readonly predictions: { readonly sift: Prediction; readonly polyphen: Prediction; readonly alphamissense: Prediction };
   readonly transcripts?: readonly TranscriptRow[] | undefined;
   readonly oncokb_link?: { readonly url: string; readonly label: string } | undefined;
+  readonly enrichments?: Enrichments | undefined;
   readonly warnings: readonly string[];
   readonly provenance: {
     readonly build: Build;
@@ -61,6 +64,7 @@ export interface Annotation {
     readonly transcript_id: string | null;
     readonly isoform_source: IsoformSource;
     readonly data_notes: readonly string[];
+    readonly data_sources: readonly DataSource[];
   };
 }
 
@@ -70,22 +74,10 @@ const REF_MISMATCH = /Reference allele extracted from .* does not match/i;
 const VERSION_WAIT_MS = 5_000;
 const ALPHAMISSENSE_NOTE = 'AlphaMissense is not available on GRCh38, so its fields are null there, which does not mean "no score".';
 
-/** Upstream fields are untrusted text: strings are sanitized and capped (X3); anything else is null. */
-function text(value: unknown): string | null {
-  return typeof value === 'string' && value.trim() !== '' ? sanitizeUpstreamText(value) : null;
-}
 
 /** An allele as upstream gives it: bases or `-`, never capped (an allele isn't free text), else null. */
 function allele(value: unknown): string | null {
   return typeof value === 'string' && /^(?:[ACGTN]+|-)$/.test(value) ? value : null;
-}
-
-function num(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
-
-function record(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
 function annotationPath(input: VariantInput): UpstreamPath {
@@ -142,7 +134,8 @@ async function annotate(
   deadline: Deadline,
 ): Promise<Annotation> {
   const isoform = args.isoform_source ?? config.defaultIsoform;
-  const query = { isoformOverrideSource: isoform, fields: 'annotation_summary' };
+  const includes = [...new Set(args.include ?? [])];
+  const query = { isoformOverrideSource: isoform, fields: upstreamFields(includes) };
   const target = annotationPath(input);
 
   const main = client.request(build, { path: target, query }, deadline);
@@ -155,14 +148,15 @@ async function annotate(
     return numberingWarning(client, build, target, isoform, ids, deadline);
   });
   numbering.catch(() => undefined); // the main request's own failure is handled below
-  const [raw, version] = await Promise.all([
+  const [raw, versionBody] = await Promise.all([
     main,
     // The version must not hold up a finished annotation for long (E5b): it gets 5 s at most.
     client.version(build, { signal: AbortSignal.any([deadline.signal, AbortSignal.timeout(VERSION_WAIT_MS)]), ms: deadline.ms }).then(
-      (v) => text(record(record(record(v)['genomeNexus'])['server'])['version']),
+      (v) => v,
       () => null,
     ),
   ]);
+  const version = text(record(record(record(versionBody)['genomeNexus'])['server'])['version']);
   const body = record(raw);
   if (body['successfully_annotated'] !== true) {
     throw await annotationError(client, config, build, target, query, input, text(body['errorMessage']), deadline);
@@ -178,6 +172,7 @@ async function annotate(
   const alphaMissense = record(selected['alphaMissense']);
   const warnings: string[] = [];
   if (transcriptId === null) warnings.push('Upstream reports no transcript for this variant (e.g. an intergenic variant), so no transcript-level fields are given.');
+  const enriched = includes.length > 0 ? enrichments(body, build, includes, warnings) : null;
   const numberingNote = await numbering;
   if (numberingNote !== null) warnings.push(numberingNote);
 
@@ -214,6 +209,7 @@ async function annotate(
     ...(isoform === 'mskcc' && gene !== null && proteinChange !== null && !/[=?]$/.test(proteinChange)
       ? { oncokb_link: oncokbLink(gene, proteinChange) }
       : {}),
+    ...(enriched === null ? {} : { enrichments: enriched }),
     warnings,
     provenance: {
       build,
@@ -223,6 +219,7 @@ async function annotate(
       transcript_id: transcriptId,
       isoform_source: isoform,
       data_notes: build === 'GRCh38' ? [GRCH38_NOTE, ALPHAMISSENSE_NOTE] : [],
+      data_sources: dataSources(build, includes, versionBody),
     },
   };
 }

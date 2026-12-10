@@ -137,6 +137,38 @@ describe('annotateVariant on recorded responses', () => {
     expect(a.warnings).toEqual([]);
   });
 
+  it('adds ClinVar and hotspots when asked (A3, E2)', async () => {
+    const a = await annotate({ variant: '17,7577120,7577120,C,T', genome_build: 'GRCh37', include: ['clinvar', 'hotspots'] });
+    expect(a.enrichments?.clinvar).toMatchObject({
+      status: 'found',
+      clinical_significance: 'Pathogenic',
+      variation_id: '12366',
+      link: { url: 'https://www.ncbi.nlm.nih.gov/clinvar/variation/12366/' },
+    });
+    expect(a.enrichments?.hotspots?.status).toBe('found');
+    if (a.enrichments?.hotspots?.status === 'found') {
+      expect(a.enrichments.hotspots.hits).toContainEqual(expect.objectContaining({ transcript_id: 'ENST00000269305', residue: 'R273' }));
+    }
+    const sources = a.provenance.data_sources.map((d) => d.source);
+    expect(sources).toEqual(['Ensembl VEP', 'SIFT', 'PolyPhen-2', 'AlphaMissense', 'ClinVar', 'Cancer Hotspots']);
+    expect(a.provenance.data_sources.find((d) => d.source === 'ClinVar')?.version).toMatch(/^\d{8}$/);
+  });
+
+  it('warns that GRCh38 hotspot data can miss hits, and gives ClinVar conflicts (A3, F17)', async () => {
+    const a = await annotate({ variant: '7:g.140753336A>T', genome_build: 'GRCh38', include: ['clinvar', 'hotspots'] });
+    expect(a.enrichments?.clinvar).toMatchObject({ status: 'found', variation_id: '13961' });
+    if (a.enrichments?.clinvar?.status === 'found') expect(a.enrichments.clinvar.conflicting_classifications).toMatch(/Pathogenic\(\d+\)/);
+    expect(a.enrichments?.hotspots).toEqual({ status: 'none_found' });
+    expect(a.warnings.join(' ')).toContain('known to miss hotspots');
+    expect(a.provenance.data_sources.map((d) => d.source)).not.toContain('AlphaMissense');
+  });
+
+  it('adds no enrichment unless asked (A1)', async () => {
+    const a = await annotate({ variant: '7:g.140453136A>T', genome_build: 'GRCh37' });
+    expect(a.enrichments).toBeUndefined();
+    expect(a.provenance.data_sources.map((d) => d.source)).toEqual(['Ensembl VEP', 'SIFT', 'PolyPhen-2', 'AlphaMissense']);
+  });
+
   it('reports a wrong build as REF_MISMATCH and checks the other build without switching (q10: B6, E7)', async () => {
     const e = await failure(annotate({ variant: '7:g.140753336A>T', genome_build: 'GRCh37' }));
     expect(e.code).toBe('REF_MISMATCH');
@@ -378,6 +410,51 @@ describe('annotateVariant input and errors', () => {
     const a = await annotateVariant(client, config, { variant: '7:g.1A>T', genome_build: 'GRCh37' }, callDeadline(100));
     expect(a.transcript.protein_change).toBe('p.V600E');
     expect(a.warnings).toEqual(["Protein numbering wasn't checked against the uniprot transcript (upstream's default): that request didn't finish in time."]);
+  });
+
+  const withEnrichment = (extra: Record<string, unknown>) =>
+    fake(() => ({ successfully_annotated: true, annotation_summary: { transcriptConsequenceSummary: { transcriptId: 'ENST1' } }, ...extra }));
+
+  it('says when ClinVar has no record, with no note (A3)', async () => {
+    const { fetch, urls } = withEnrichment({ clinvar: { annotation: null } });
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['clinvar'] }, {}, fetch);
+    expect(a.enrichments).toEqual({ clinvar: { status: 'none_found' } });
+    expect(new URL(urls.find((u) => u.includes('/annotation/'))!).searchParams.get('fields')).toBe('annotation_summary,clinvar');
+  });
+
+  it('returns a ClinVar ID that is not all digits, cleaned, with no link (A3, X3)', async () => {
+    const { fetch } = withEnrichment({ clinvar: { annotation: { clinvarId: 'VCV\u0007000013961', clinicalSignificance: 'Benign', conflictingClinicalSignificance: 'x'.repeat(600) } } });
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['clinvar'] }, {}, fetch);
+    const c = a.enrichments?.clinvar;
+    expect(c).toMatchObject({ status: 'found', variation_id: 'VCV 000013961', note: "Review status and condition names aren't returned; look them up on ClinVar." });
+    expect(c).not.toHaveProperty('link');
+    if (c?.status === 'found') expect(Array.from(c.conflicting_classifications ?? '')).toHaveLength(500);
+  });
+
+  it('lists each hotspot once, though upstream repeats it per transcript (A3)', async () => {
+    const hit = { transcriptId: 'ENST1', residue: 'V600', type: 'single residue', tumorCount: 897 };
+    const { fetch } = withEnrichment({ hotspots: { annotation: [[hit], [hit], []] } });
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['hotspots', 'hotspots'] }, {}, fetch);
+    expect(a.enrichments).toEqual({ hotspots: { status: 'found', hits: [{ transcript_id: 'ENST1', residue: 'V600', type: 'single residue', tumor_count: 897 }] } });
+    expect(a.warnings).toEqual([]);
+  });
+
+  it('gives each data source the version /version reports, or null (E2)', async () => {
+    const version = {
+      vep: { cache: { version: '116' } },
+      annotationSourcesInfo: [{ id: 'sift', version: '6.2.1' }, { id: 'clinvar', version: '20260208' }],
+    };
+    const fetch: FetchLike = (url) =>
+      Promise.resolve(new Response(JSON.stringify(new URL(url).pathname === '/version' ? version : { successfully_annotated: true }), { status: 200 }));
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['clinvar'] }, {}, fetch);
+    expect(a.provenance.data_sources.map((d) => [d.source, d.version])).toEqual([
+      ['Ensembl VEP', 'cache 116'],
+      ['SIFT', '6.2.1'],
+      ['PolyPhen-2', null],
+      ['AlphaMissense', null],
+      ['ClinVar', '20260208'],
+    ]);
+    expect(a.provenance.data_sources.every((d) => d.licence_url.startsWith('https://'))).toBe(true);
   });
 
   it('says when checking the other build failed (B6)', async () => {

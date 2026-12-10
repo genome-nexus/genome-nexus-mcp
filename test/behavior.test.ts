@@ -24,7 +24,9 @@ const CALLS: Readonly<Record<string, Record<string, unknown>>> = {
   'q10-ref-mismatch': { variant: '7:g.140753336A>T', genome_build: 'GRCh37' },
   'missing-build': { variant: '7:g.140453136A>T' },
   'invalid-build': { variant: '7:g.140453136A>T', genome_build: 'hg19' },
-  'unknown-argument': { variant: '7:g.140453136A>T', genome_build: 'GRCh37', include: ['clinvar'] },
+  'unknown-argument': { variant: '7:g.140453136A>T', genome_build: 'GRCh37', fields: ['clinvar'] },
+  'include-grch37': { variant: '17,7577120,7577120,C,T', genome_build: 'GRCh37', include: ['clinvar', 'hotspots'] },
+  'include-grch38': { variant: '7:g.140753336A>T', genome_build: 'GRCh38', include: ['clinvar', 'hotspots'] },
   'unparseable-variant': { variant: 'BRAF is mutated', genome_build: 'GRCh37' },
 };
 

@@ -4,7 +4,7 @@
     {
       "name": "annotate_variant",
       "title": "Annotate a variant",
-      "description": "Annotate one human variant: gene, transcript and RefSeq ID, HGVS c. and p., consequence, variant classification, exon, SIFT, PolyPhen and AlphaMissense, with provenance and warnings. For research use only; not a diagnostic device. Do not use its output for clinical decisions. This version accepts genomic HGVS and chromosome,start,end,ref,alt input, and needs genome_build for them. Coordinates mean different variants on GRCh37 and GRCh38, and a wrong build can annotate silently when the reference base happens to match, so confirm the build with the user when the variant's source does not state it. A REF_MISMATCH error says whether the reference allele matches on the other build, when that build is turned on; call again with that genome_build only if the variant's source supports it. Read warnings[] before interpreting the result.",
+      "description": "Annotate one human variant: gene, transcript and RefSeq ID, HGVS c. and p., consequence, variant classification, exon, SIFT, PolyPhen and AlphaMissense, with provenance and warnings. For research use only; not a diagnostic device. Do not use its output for clinical decisions. This version accepts genomic HGVS and chromosome,start,end,ref,alt input, and needs genome_build for them. Coordinates mean different variants on GRCh37 and GRCh38, and a wrong build can annotate silently when the reference base happens to match, so confirm the build with the user when the variant's source does not state it. A REF_MISMATCH error says whether the reference allele matches on the other build, when that build is turned on; call again with that genome_build only if the variant's source supports it. Extra data comes only when asked for with include: \"clinvar\" answers \"what does ClinVar say, is it pathogenic?\" and \"hotspots\" answers \"is it a cancer hotspot?\". Read warnings[] before interpreting the result.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -35,6 +35,17 @@
               "selected",
               "all"
             ]
+          },
+          "include": {
+            "description": "Extra data to add, none by default. \"clinvar\": what does ClinVar say, is it pathogenic? (clinical significance, conflicting classifications, variation ID and a link to its ClinVar page). \"hotspots\": is it a cancer hotspot? (hotspot residue, type and tumour count).",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "clinvar",
+                "hotspots"
+              ]
+            }
           }
         },
         "required": [
@@ -339,6 +350,158 @@
             ],
             "additionalProperties": false
           },
+          "enrichments": {
+            "description": "The data asked for with include.",
+            "type": "object",
+            "properties": {
+              "clinvar": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "found"
+                      },
+                      "clinical_significance": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "conflicting_classifications": {
+                        "description": "Counts per classification, when ClinVar's submitters disagree.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "variation_id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "link": {
+                        "description": "External link to the ClinVar variation page.",
+                        "type": "object",
+                        "properties": {
+                          "url": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "url",
+                          "label"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "note": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "clinical_significance",
+                      "conflicting_classifications",
+                      "variation_id",
+                      "note"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "none_found",
+                        "description": "ClinVar has no record of this variant."
+                      }
+                    },
+                    "required": [
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "hotspots": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "found"
+                      },
+                      "hits": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "transcript_id": {
+                              "description": "The transcript whose numbering the residue uses.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "residue": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "type": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "tumor_count": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "transcript_id",
+                            "residue",
+                            "type",
+                            "tumor_count"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "hits"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "none_found"
+                      }
+                    },
+                    "required": [
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
           "warnings": {
             "type": "array",
             "items": {
@@ -386,6 +549,33 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "data_sources": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "licence_url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "version",
+                    "licence_url"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Each source of data in this response, with the version upstream reports (null when it reports none) and a URL for its licence; where a source publishes no licence, its terms or home page."
               }
             },
             "required": [
@@ -395,7 +585,8 @@
               "genome_nexus_version",
               "transcript_id",
               "isoform_source",
-              "data_notes"
+              "data_notes",
+              "data_sources"
             ],
             "additionalProperties": false
           }
