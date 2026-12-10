@@ -17,9 +17,12 @@ export interface UpstreamPath {
 
 const SUMMARY = /^\/annotation\/summary(?:\/|$)/i;
 
-/** The path as upstream routes it: repeated slashes collapsed, dot segments resolved, escapes decoded. */
+/**
+ * The path as upstream routes it: repeated slashes collapsed, dot segments resolved, `;` path
+ * parameters dropped, escapes decoded.
+ */
 function routedPath(value: string): string {
-  const resolved = new URL(value.replace(/\/+/g, '/'), 'http://x').pathname.replace(/\/+/g, '/');
+  const resolved = new URL(value.replace(/\/+/g, '/'), 'http://x').pathname.replace(/;[^/]*/g, '').replace(/\/+/g, '/');
   try {
     return decodeURIComponent(resolved);
   } catch {
@@ -29,7 +32,7 @@ function routedPath(value: string): string {
 
 function refuseSummary(value: string): void {
   // U1: the summary endpoint answers bad input with HTTP 200 and HTML (F3) and fails whole batches (F5).
-  // Upstream also routes /annotation//summary and /annotation/./summary to it.
+  // Upstream also routes /annotation//summary, /annotation/./summary and /annotation/summary;x to it.
   if (SUMMARY.test(routedPath(value))) throw new Error('Never call /annotation/summary (spec U1); use /annotation.');
 }
 
@@ -101,10 +104,11 @@ export class GenomeNexusClient {
   async version(build: Build, deadline: Deadline): Promise<unknown> {
     // `now` is monotonic by default, so setting the clock back cannot stretch the hour.
     const cached = this.versionCache.get(build);
-    if (cached && this.now() - cached.at < VERSION_TTL_MS) return cached.value;
+    // Copies, so a caller that changes its result can't change the cache.
+    if (cached && this.now() - cached.at < VERSION_TTL_MS) return structuredClone(cached.value);
     const value = await this.request(build, { path: path`/version` }, deadline);
     this.versionCache.set(build, { at: this.now(), value });
-    return value;
+    return structuredClone(value);
   }
 
   /** Sends one request to the build's own base URL and returns the parsed JSON body. */
@@ -223,6 +227,8 @@ export function retryAfterSeconds(header: string | null, now: number): number | 
   if (header === null) return undefined;
   const value = header.trim();
   if (/^\d+$/.test(value)) return Number(value);
+  // Only the IMF-fixdate form (RFC 9110); Date.parse also reads "1.5" or "-1" as dates.
+  if (!/^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/.test(value)) return undefined;
   const date = Date.parse(value);
   return Number.isNaN(date) ? undefined : Math.max(0, Math.ceil((date - now) / 1000));
 }
