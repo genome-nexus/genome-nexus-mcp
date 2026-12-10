@@ -5,6 +5,8 @@
 // commands named through variables ($GH), find -exec, process substitution, git aliases already in config,
 // pushes run in another repository (git -C, --git-dir, GIT_DIR, a fresh clone) whose origin is elsewhere,
 // config keys that run a command other than those in PROTECTED_CONFIG (core.pager, credential.helper, ...),
+// edits to .git/config made without git config (shell redirection, or the Write and Edit tools, which this
+// hook doesn't see),
 // and shell syntax this tokenizer doesn't model. Four review rounds kept finding new forms; the ruleset on
 // main is the real backstop for pushes. Add a regression test for each bypass found in practice.
 // Decisions: "deny" blocks, "ask" raises a permission prompt, null leaves the normal permission flow.
@@ -243,6 +245,10 @@ function checkGit(args, ctx, env = []) {
   const sub = args[i];
   const rest = args.slice(i + 1);
   if (sub === 'push') return checkGitPush(rest, ctx, gitDir);
+  // Other ways to push that skip checkGitPush's remote, branch and force checks; use git push origin claude/*.
+  if (sub === 'send-pack' || sub === 'http-push' || (sub === 'subtree' && rest.includes('push'))) {
+    return deny(`git ${sub === 'subtree' ? 'subtree push' : sub} is not allowed; push with git push origin claude/*`);
+  }
   if (sub === 'remote' && rest.some((a) => ['add', 'set-url', 'rename'].includes(a))) {
     return deny('don\'t add or change git remotes; a push target change goes through a reviewed PR (AGENTS.md: Never)');
   }

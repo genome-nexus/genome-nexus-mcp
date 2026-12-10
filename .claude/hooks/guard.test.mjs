@@ -248,11 +248,16 @@ test('git remotes: no new push targets', () => {
     'git config core.sshCommand "ssh -i /tmp/k"', 'git config core.fsmonitor /tmp/x',
     // a bare `git push` reads its target from these, and they accept a URL
     'git config remote.pushDefault https://example.com/x.git', 'git config branch.claude/x.pushRemote https://example.com/x.git',
-    'git config branch.claude/x.remote https://example.com/x.git', 'git -c remote.pushDefault=https://example.com/x.git push']) {
+    'git config branch.claude/x.remote https://example.com/x.git', 'git -c remote.pushDefault=https://example.com/x.git push',
+    // plumbing and subtree pushes skip the git push checks
+    'git send-pack https://example.com/x.git claude/x', 'git send-pack --force https://github.com/o/r.git +HEAD:main',
+    'git http-push https://example.com/x.git claude/x', 'git subtree push --prefix=x https://example.com/x.git claude/x',
+    'git -C /repo send-pack origin claude/x']) {
     assert.equal(d(cmd), 'deny', cmd);
   }
   for (const cmd of ['git remote -v', 'git remote get-url origin', 'git push origin claude/x', 'git config --get core.hooksPath',
-    'git push --re origin claude/x' /* ambiguous prefix (--repo, --recurse-submodules): git rejects it */]) {
+    'git push --re origin claude/x' /* ambiguous prefix (--repo, --recurse-submodules): git rejects it */,
+    'git subtree split --prefix=x', 'git log --grep send-pack']) {
     assert.equal(d(cmd), 'pass', cmd);
   }
 });
