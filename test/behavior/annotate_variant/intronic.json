@@ -11,7 +11,7 @@
       },
       {
         "type": "text",
-        "text": "{\"status\":\"annotated\",\"variant\":{\"hgvsg\":\"17:g.7578600G>A\",\"chromosome\":\"17\",\"start\":7578600,\"end\":7578600,\"ref\":\"G\",\"alt\":\"A\",\"type\":\"SNP\"},\"gene\":{\"symbol\":\"TP53\",\"entrez_id\":\"7157\"},\"transcript\":{\"transcript_id\":\"ENST00000269305\",\"refseq_id\":\"NM_001126112.2\",\"hgvsc\":\"ENST00000269305.4:c.376-46C>T\",\"hgvsp\":null,\"protein_change\":null,\"consequence\":\"intron_variant\",\"variant_classification\":\"Intron\",\"exon\":null},\"predictions\":{\"sift\":{\"score\":null,\"prediction\":null},\"polyphen\":{\"score\":null,\"prediction\":null},\"alphamissense\":{\"score\":null,\"prediction\":null}},\"warnings\":[],\"provenance\":{\"build\":\"GRCh37\",\"build_defaulted\":false,\"upstream_host\":\"www.genomenexus.org\",\"genome_nexus_version\":\"2.2.3\",\"transcript_id\":\"ENST00000269305\",\"isoform_source\":\"mskcc\",\"data_notes\":[],\"data_sources\":[{\"source\":\"Ensembl VEP\",\"version\":\"cache 116\",\"licence_url\":\"https://www.ebi.ac.uk/about/terms-of-use/\"},{\"source\":\"SIFT\",\"version\":\"6.2.1\",\"licence_url\":\"https://siftdna.org/\"},{\"source\":\"PolyPhen-2\",\"version\":\"2.2.3, release 405c\",\"licence_url\":\"https://genetics.bwh.harvard.edu/wiki/!pph2/downloads\"},{\"source\":\"AlphaMissense\",\"version\":null,\"licence_url\":\"https://creativecommons.org/licenses/by/4.0/\"}]}}"
+        "text": "{\"status\":\"annotated\",\"variant\":{\"hgvsg\":\"17:g.7578600G>A\",\"chromosome\":\"17\",\"start\":7578600,\"end\":7578600,\"ref\":\"G\",\"alt\":\"A\",\"type\":\"SNP\"},\"gene\":{\"symbol\":\"TP53\",\"entrez_id\":\"7157\"},\"transcript\":{\"transcript_id\":\"ENST00000269305\",\"refseq_id\":\"NM_001126112.2\",\"hgvsc\":\"ENST00000269305.4:c.376-46C>T\",\"hgvsp\":null,\"protein_change\":null,\"consequence\":\"intron_variant\",\"variant_classification\":\"Intron\",\"exon\":null},\"predictions\":{\"sift\":{\"score\":null,\"prediction\":null},\"polyphen\":{\"score\":null,\"prediction\":null},\"alphamissense\":{\"score\":null,\"prediction\":null}},\"warnings\":[],\"provenance\":{\"build\":\"GRCh37\",\"build_defaulted\":false,\"upstream_host\":\"www.genomenexus.org\",\"genome_nexus_version\":\"2.2.3\",\"transcript_id\":\"ENST00000269305\",\"isoform_source\":\"mskcc\",\"data_notes\":[],\"data_sources\":[{\"source\":\"Ensembl VEP\",\"version\":\"cache 116\",\"licence_url\":\"https://www.ebi.ac.uk/about/terms-of-use/\"}]}}"
       }
     ],
     "structuredContent": {
@@ -67,21 +67,6 @@
             "source": "Ensembl VEP",
             "version": "cache 116",
             "licence_url": "https://www.ebi.ac.uk/about/terms-of-use/"
-          },
-          {
-            "source": "SIFT",
-            "version": "6.2.1",
-            "licence_url": "https://siftdna.org/"
-          },
-          {
-            "source": "PolyPhen-2",
-            "version": "2.2.3, release 405c",
-            "licence_url": "https://genetics.bwh.harvard.edu/wiki/!pph2/downloads"
-          },
-          {
-            "source": "AlphaMissense",
-            "version": null,
-            "licence_url": "https://creativecommons.org/licenses/by/4.0/"
           }
         ]
       }

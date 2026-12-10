@@ -27,16 +27,26 @@ export type ClinvarEnrichment =
       readonly link?: { readonly url: string; readonly label: string } | undefined;
       readonly note: string;
     }
-  | { readonly status: 'none_found' };
+  | { readonly status: 'none_found' }
+  | Unavailable;
+
+/** Upstream sent no block for the enrichment: not the same as "no record" (A4). */
+export interface Unavailable {
+  readonly status: 'unavailable';
+}
 
 export interface HotspotHit {
   readonly transcript_id: string | null;
   readonly residue: string | null;
   readonly type: string | null;
   readonly tumor_count: number | null;
+  readonly version: string | null;
 }
 
-export type HotspotsEnrichment = { readonly status: 'found'; readonly hits: readonly HotspotHit[] } | { readonly status: 'none_found' };
+export type HotspotsEnrichment =
+  | { readonly status: 'found'; readonly hits: readonly HotspotHit[] }
+  | { readonly status: 'none_found' }
+  | Unavailable;
 
 export interface AlleleFrequency {
   readonly allele_frequency: number | null;
@@ -46,7 +56,8 @@ export interface AlleleFrequency {
 
 export type PopulationFrequency =
   | { readonly status: 'found'; readonly gnomad_exome: AlleleFrequency | null; readonly gnomad_genome: AlleleFrequency | null }
-  | { readonly status: 'none_found' };
+  | { readonly status: 'none_found' }
+  | Unavailable;
 
 export interface Ptm {
   readonly type: string | null;
@@ -69,8 +80,22 @@ export interface Enrichments {
   readonly mutation_assessor?: MutationAssessor | undefined;
 }
 
+const NAMES: Record<Include, string> = {
+  clinvar: 'ClinVar',
+  hotspots: 'Cancer hotspot',
+  population_frequency: 'gnomAD',
+  ptms: 'PTM',
+  mutation_assessor: 'Mutation Assessor',
+};
+
 /** A3: each requested enrichment, trimmed. Warnings about them go to `warnings`. */
-export function enrichments(body: Record<string, unknown>, build: Build, includes: readonly Include[], warnings: string[]): Enrichments {
+export function enrichments(
+  body: Record<string, unknown>,
+  build: Build,
+  includes: readonly Include[],
+  selectedTranscript: string | null,
+  warnings: string[],
+): Enrichments {
   const out: {
     clinvar?: ClinvarEnrichment;
     hotspots?: HotspotsEnrichment;
@@ -78,16 +103,35 @@ export function enrichments(body: Record<string, unknown>, build: Build, include
     ptms?: PtmsEnrichment;
     mutation_assessor?: MutationAssessor;
   } = {};
-  if (includes.includes('clinvar')) out.clinvar = clinvar(record(body['clinvar'])['annotation']);
+  // Upstream sends no ptms or mutation_assessor block when it has no record, and no hotspots block when
+  // there is no transcript to key a hit to (intergenic); for the rest, a missing block means unavailable.
+  const sent = (include: Include) =>
+    UPSTREAM_FIELD[include] in body ||
+    include === 'ptms' ||
+    include === 'mutation_assessor' ||
+    (include === 'hotspots' && selectedTranscript === null);
+  for (const include of includes) {
+    if (sent(include)) continue;
+    warnings.push(`Upstream sent no ${NAMES[include]} data for this call, so it is unavailable here; that does not mean there is no record.`);
+  }
+  if (includes.includes('clinvar')) out.clinvar = 'clinvar' in body ? clinvar(record(body['clinvar'])['annotation']) : { status: 'unavailable' };
   if (includes.includes('hotspots')) {
-    out.hotspots = hotspots(record(body['hotspots'])['annotation']);
+    out.hotspots = sent('hotspots') ? hotspots(record(body['hotspots'])['annotation']) : { status: 'unavailable' };
     if (out.hotspots.status === 'none_found' && build === 'GRCh38') {
       warnings.push(
         "Upstream's GRCh38 hotspot annotation is known to miss hotspots (e.g. BRAF V600E, genome-nexus/genome-nexus#898), so \"none found\" on GRCh38 may be wrong.",
       );
     }
+    const keyed = out.hotspots.status === 'found' ? [...new Set(out.hotspots.hits.map((h) => h.transcript_id ?? 'an unnamed transcript'))] : [];
+    if (keyed.length > 0 && (build === 'GRCh38' || keyed.some((t) => t !== selectedTranscript))) {
+      warnings.push(
+        `Hotspot residues use the numbering of the transcript each hit is keyed to (${keyed.join(', ')}), which can differ from the selected transcript's protein change, notably on GRCh38.`,
+      );
+    }
   }
-  if (includes.includes('population_frequency')) out.population_frequency = frequency(record(record(body['my_variant_info'])['annotation']));
+  if (includes.includes('population_frequency')) {
+    out.population_frequency = sent('population_frequency') ? frequency(record(record(body['my_variant_info'])['annotation'])) : { status: 'unavailable' };
+  }
   if (includes.includes('ptms')) out.ptms = ptms(record(body['ptms'])['annotation'], record(record(body['annotation_summary'])['transcriptConsequenceSummary']));
   if (includes.includes('mutation_assessor')) out.mutation_assessor = mutationAssessor(body['mutation_assessor']);
   return out;
@@ -154,6 +198,7 @@ function clinvar(value: unknown): ClinvarEnrichment {
   const r = record(value);
   const raw = r['clinvarId'];
   const id = typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 0 ? String(raw) : text(raw);
+  if (id === null && text(r['clinicalSignificance']) === null) return { status: 'none_found' };
   const linked = id !== null && /^\d+$/.test(id);
   return {
     status: 'found',
@@ -181,7 +226,13 @@ function hotspots(value: unknown): HotspotsEnrichment {
   for (const list of Array.isArray(value) ? value : []) {
     for (const item of Array.isArray(list) ? list : []) {
       const r = record(item);
-      const hit = { transcript_id: text(r['transcriptId']), residue: text(r['residue']), type: text(r['type']), tumor_count: num(r['tumorCount']) };
+      const hit = {
+        transcript_id: text(r['transcriptId']),
+        residue: text(r['residue']),
+        type: text(r['type']),
+        tumor_count: num(r['tumorCount']),
+        version: text(r['version']),
+      };
       const key = JSON.stringify(hit);
       if (!seen.has(key)) {
         seen.add(key);
@@ -210,13 +261,24 @@ const SOURCES = {
   alphamissense: { source: 'AlphaMissense', id: null, licence: 'https://creativecommons.org/licenses/by/4.0/' },
   clinvar: { source: 'ClinVar', id: 'clinvar', licence: 'https://www.ncbi.nlm.nih.gov/home/about/policies/' },
   hotspots: { source: 'Cancer Hotspots', id: 'cancer_hotspots', licence: 'https://opendatacommons.org/licenses/odbl/1-0/' },
+  hotspots3d: { source: '3D Hotspots', id: '3d_hotspots', licence: 'https://opendatacommons.org/licenses/odbl/1-0/' },
   population_frequency: { source: 'gnomAD, through MyVariant.info', id: null, licence: 'https://creativecommons.org/publicdomain/zero/1.0/' },
   ptms: { source: 'dbPTM', id: 'ptm', licence: 'https://biomics.lab.nycu.edu.tw/dbPTM/' },
   mutation_assessor: { source: 'Mutation Assessor', id: 'mutation_assessor', licence: 'https://creativecommons.org/licenses/by/4.0/' },
 } as const;
 
-/** E2: every source whose data the response carries, with upstream's version for it (null if unknown). */
-export function dataSources(build: Build, includes: readonly Include[], versionBody: unknown): DataSource[] {
+/** What the response carries, beyond VEP's own fields, for E2. */
+export interface Carried {
+  readonly sift: boolean;
+  readonly polyphen: boolean;
+  readonly alphamissense: boolean;
+}
+
+/**
+ * E2: every source whose data the response carries, with upstream's version for it (null if unknown).
+ * Hotspot hits carry their own data version, which wins over /version's when they agree.
+ */
+export function dataSources(carried: Carried, enriched: Enrichments | null, includes: readonly Include[], versionBody: unknown): DataSource[] {
   const v = record(versionBody);
   const info = new Map<string, string | null>();
   for (const s of Array.isArray(v['annotationSourcesInfo']) ? v['annotationSourcesInfo'] : []) {
@@ -225,10 +287,24 @@ export function dataSources(build: Build, includes: readonly Include[], versionB
     if (id !== null) info.set(id, text(r['version']));
   }
   const cache = text(record(record(v['vep'])['cache'])['version']);
-  const keys: (keyof typeof SOURCES)[] = ['vep', 'sift', 'polyphen', ...(build === 'GRCh37' ? (['alphamissense'] as const) : []), ...includes];
+  const hits = enriched?.hotspots?.status === 'found' ? enriched.hotspots.hits : [];
+  const hitVersion = (three: boolean) => {
+    const versions = new Set(hits.filter((h) => (h.type === '3d') === three).map((h) => h.version));
+    return versions.size === 1 ? [...versions][0] : undefined;
+  };
+  const keys: (keyof typeof SOURCES)[] = [
+    'vep',
+    ...(carried.sift ? (['sift'] as const) : []),
+    ...(carried.polyphen ? (['polyphen'] as const) : []),
+    ...(carried.alphamissense ? (['alphamissense'] as const) : []),
+    ...includes,
+    ...(hits.some((h) => h.type === '3d') ? (['hotspots3d'] as const) : []),
+  ];
   return keys.map((k) => {
     const s = SOURCES[k];
-    const version = k === 'vep' ? (cache === null || cache === 'NA' ? null : `cache ${cache}`) : s.id === null ? null : (info.get(s.id) ?? null);
+    const upstream = s.id === null ? null : (info.get(s.id) ?? null);
+    const fromHits = k === 'hotspots' ? hitVersion(false) : k === 'hotspots3d' ? hitVersion(true) : undefined;
+    const version = k === 'vep' ? (cache === null || cache === 'NA' ? null : `cache ${cache}`) : (fromHits ?? upstream);
     return { source: s.source, version, licence_url: s.licence };
   });
 }

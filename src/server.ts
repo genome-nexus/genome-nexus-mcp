@@ -46,7 +46,7 @@ export const ANNOTATE_VARIANT_DESCRIPTION = [
   RESEARCH_USE,
   `This version accepts genomic HGVS and chromosome,start,end,ref,alt input, and needs genome_build for them. ${WRONG_BUILD}`,
   'A REF_MISMATCH error says whether the reference allele matches on the other build, when that build is turned on; call again with that genome_build only if the variant\'s source supports it.',
-  'Extra data comes only when asked for with include: "clinvar" answers "what does ClinVar say, is it pathogenic?", "hotspots" "is it a cancer hotspot?", "population_frequency" "how common is it?", "ptms" "does it hit a modification site?" and "mutation_assessor" "how damaging is the protein change?".',
+  'Extra data comes only when asked for with include: "clinvar" answers "what does ClinVar record for it?", "hotspots" "is it a cancer hotspot?", "population_frequency" "how common is it?", "ptms" "does it hit a modification site?" and "mutation_assessor" "how damaging is the protein change?".',
   'Read warnings[] before interpreting the result.',
 ].join(' ');
 
@@ -143,6 +143,7 @@ function enrichmentLines(a: Annotation): string[] {
   const lines: string[] = [];
   const clinvar = a.enrichments?.clinvar;
   if (clinvar?.status === 'none_found') lines.push('ClinVar: no record found.');
+  if (clinvar?.status === 'unavailable') lines.push('ClinVar: unavailable for this call.');
   if (clinvar?.status === 'found') {
     const conflicts = clinvar.conflicting_classifications === null ? '' : ` (${clinvar.conflicting_classifications})`;
     const id = clinvar.variation_id === null ? '' : `, variation ${clinvar.variation_id}`;
@@ -150,12 +151,14 @@ function enrichmentLines(a: Annotation): string[] {
   }
   const hotspots = a.enrichments?.hotspots;
   if (hotspots?.status === 'none_found') lines.push('Cancer hotspots: none found.');
+  if (hotspots?.status === 'unavailable') lines.push('Cancer hotspots: unavailable for this call.');
   if (hotspots?.status === 'found') {
     const hits = hotspots.hits.map((h) => `${h.residue ?? '?'} (${h.type ?? 'type unknown'}, ${h.tumor_count ?? '?'} tumours) on ${h.transcript_id ?? 'an unnamed transcript'}`);
     lines.push(`Cancer hotspots: ${hits.join('; ')}.`);
   }
   const freq = a.enrichments?.population_frequency;
   if (freq?.status === 'none_found') lines.push('gnomAD: no record found.');
+  if (freq?.status === 'unavailable') lines.push('gnomAD: unavailable for this call.');
   if (freq?.status === 'found') {
     const af = (f: typeof freq.gnomad_exome) => (f === null ? 'no record' : `allele frequency ${f.allele_frequency ?? 'unknown'}`);
     lines.push(`gnomAD: exomes ${af(freq.gnomad_exome)}; genomes ${af(freq.gnomad_genome)}.`);

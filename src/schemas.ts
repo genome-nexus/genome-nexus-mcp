@@ -34,7 +34,7 @@ export const annotateVariantInput = z.strictObject(
       })
       .optional()
       .describe(
-        'Extra data to add, none by default. "clinvar": what does ClinVar say, is it pathogenic? (clinical significance, conflicting classifications, variation ID and a link to its ClinVar page). "hotspots": is it a cancer hotspot? (hotspot residue, type and tumour count). "population_frequency": how common is it in the general population? (gnomAD exome and genome allele frequencies). "ptms": does it hit a post-translational modification site? (PTMs at the affected residue). "mutation_assessor": how damaging is the protein change predicted to be? (Mutation Assessor score and impact).',
+        'Extra data to add, none by default. "clinvar": what does ClinVar record for it? (clinical significance, conflicting classifications, variation ID and a link to its ClinVar page). "hotspots": is it a cancer hotspot? (hotspot residue, type and tumour count). "population_frequency": how common is it in the general population? (gnomAD exome and genome allele frequencies). "ptms": does it hit a post-translational modification site? (PTMs at the affected residue). "mutation_assessor": how damaging is the protein change predicted to be? (Mutation Assessor score and impact).',
       ),
   },
   {
@@ -60,6 +60,7 @@ function withoutDialect(schema: Record<string, unknown>): Record<string, unknown
 }
 
 const nullableString = z.string().nullable();
+const unavailable = z.object({ status: z.literal('unavailable').describe('Upstream sent no data for this enrichment; this does not mean no record.') });
 const prediction = z.object({ score: z.number().nullable(), prediction: nullableString });
 const frequency = z.object({ allele_frequency: z.number().nullable(), allele_count: z.number().nullable(), allele_number: z.number().nullable() });
 
@@ -116,6 +117,7 @@ export const annotateVariantOutput = z.object({
             note: z.string(),
           }),
           z.object({ status: z.literal('none_found').describe('ClinVar has no record of this variant.') }),
+          unavailable,
         ])
         .optional(),
       hotspots: z
@@ -124,20 +126,23 @@ export const annotateVariantOutput = z.object({
             status: z.literal('found'),
             hits: z.array(
               z.object({
-                transcript_id: nullableString.describe('The transcript whose numbering the residue uses.'),
+                transcript_id: nullableString.describe('The transcript the hit is keyed to; its residue numbering can differ from the selected transcript\'s.'),
                 residue: nullableString,
-                type: nullableString,
+                type: nullableString.describe('e.g. "single residue", "in-frame indel", or "3d" for a 3D Hotspots cluster.'),
                 tumor_count: z.number().nullable(),
+                version: nullableString.describe('Version of the hotspot data the hit comes from.'),
               }),
             ),
           }),
           z.object({ status: z.literal('none_found') }),
+          unavailable,
         ])
         .optional(),
       population_frequency: z
         .discriminatedUnion('status', [
           z.object({ status: z.literal('found'), gnomad_exome: frequency.nullable(), gnomad_genome: frequency.nullable() }),
           z.object({ status: z.literal('none_found').describe('gnomAD has no record of this variant.') }),
+          unavailable,
         ])
         .optional(),
       ptms: z

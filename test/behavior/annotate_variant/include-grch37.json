@@ -15,7 +15,7 @@
       },
       {
         "type": "text",
-        "text": "{\"status\":\"annotated\",\"variant\":{\"hgvsg\":\"17:g.7577120C>T\",\"chromosome\":\"17\",\"start\":7577120,\"end\":7577120,\"ref\":\"C\",\"alt\":\"T\",\"type\":\"SNP\"},\"gene\":{\"symbol\":\"TP53\",\"entrez_id\":\"7157\"},\"transcript\":{\"transcript_id\":\"ENST00000269305\",\"refseq_id\":\"NM_001126112.2\",\"hgvsc\":\"ENST00000269305.4:c.818G>A\",\"hgvsp\":\"p.Arg273His\",\"protein_change\":\"p.R273H\",\"consequence\":\"missense_variant\",\"variant_classification\":\"Missense_Mutation\",\"exon\":\"8/11\"},\"predictions\":{\"sift\":{\"score\":0.13,\"prediction\":\"tolerated\"},\"polyphen\":{\"score\":0.643,\"prediction\":\"possibly_damaging\"},\"alphamissense\":{\"score\":0.9889,\"prediction\":\"pathogenic\"}},\"oncokb_link\":{\"url\":\"https://www.oncokb.org/gene/TP53/R273H\",\"label\":\"External link: TP53 R273H on oncokb.org. No OncoKB data is included in this response.\"},\"enrichments\":{\"clinvar\":{\"status\":\"found\",\"clinical_significance\":\"Pathogenic\",\"conflicting_classifications\":null,\"variation_id\":\"12366\",\"link\":{\"url\":\"https://www.ncbi.nlm.nih.gov/clinvar/variation/12366/\",\"label\":\"External link: ClinVar variation 12366 on ncbi.nlm.nih.gov.\"},\"note\":\"Review status and condition names aren't returned; they are on the ClinVar page linked.\"},\"hotspots\":{\"status\":\"found\",\"hits\":[{\"transcript_id\":\"ENST00000269305\",\"residue\":\"R273\",\"type\":\"single residue\",\"tumor_count\":609},{\"transcript_id\":\"ENST00000269305\",\"residue\":\"R273\",\"type\":\"3d\",\"tumor_count\":253}]}},\"warnings\":[],\"provenance\":{\"build\":\"GRCh37\",\"build_defaulted\":false,\"upstream_host\":\"www.genomenexus.org\",\"genome_nexus_version\":\"2.2.3\",\"transcript_id\":\"ENST00000269305\",\"isoform_source\":\"mskcc\",\"data_notes\":[],\"data_sources\":[{\"source\":\"Ensembl VEP\",\"version\":\"cache 116\",\"licence_url\":\"https://www.ebi.ac.uk/about/terms-of-use/\"},{\"source\":\"SIFT\",\"version\":\"6.2.1\",\"licence_url\":\"https://siftdna.org/\"},{\"source\":\"PolyPhen-2\",\"version\":\"2.2.3, release 405c\",\"licence_url\":\"https://genetics.bwh.harvard.edu/wiki/!pph2/downloads\"},{\"source\":\"AlphaMissense\",\"version\":null,\"licence_url\":\"https://creativecommons.org/licenses/by/4.0/\"},{\"source\":\"ClinVar\",\"version\":\"20260208\",\"licence_url\":\"https://www.ncbi.nlm.nih.gov/home/about/policies/\"},{\"source\":\"Cancer Hotspots\",\"version\":\"v3\",\"licence_url\":\"https://opendatacommons.org/licenses/odbl/1-0/\"}]}}"
+        "text": "{\"status\":\"annotated\",\"variant\":{\"hgvsg\":\"17:g.7577120C>T\",\"chromosome\":\"17\",\"start\":7577120,\"end\":7577120,\"ref\":\"C\",\"alt\":\"T\",\"type\":\"SNP\"},\"gene\":{\"symbol\":\"TP53\",\"entrez_id\":\"7157\"},\"transcript\":{\"transcript_id\":\"ENST00000269305\",\"refseq_id\":\"NM_001126112.2\",\"hgvsc\":\"ENST00000269305.4:c.818G>A\",\"hgvsp\":\"p.Arg273His\",\"protein_change\":\"p.R273H\",\"consequence\":\"missense_variant\",\"variant_classification\":\"Missense_Mutation\",\"exon\":\"8/11\"},\"predictions\":{\"sift\":{\"score\":0.13,\"prediction\":\"tolerated\"},\"polyphen\":{\"score\":0.643,\"prediction\":\"possibly_damaging\"},\"alphamissense\":{\"score\":0.9889,\"prediction\":\"pathogenic\"}},\"oncokb_link\":{\"url\":\"https://www.oncokb.org/gene/TP53/R273H\",\"label\":\"External link: TP53 R273H on oncokb.org. No OncoKB data is included in this response.\"},\"enrichments\":{\"clinvar\":{\"status\":\"found\",\"clinical_significance\":\"Pathogenic\",\"conflicting_classifications\":null,\"variation_id\":\"12366\",\"link\":{\"url\":\"https://www.ncbi.nlm.nih.gov/clinvar/variation/12366/\",\"label\":\"External link: ClinVar variation 12366 on ncbi.nlm.nih.gov.\"},\"note\":\"Review status and condition names aren't returned; they are on the ClinVar page linked.\"},\"hotspots\":{\"status\":\"found\",\"hits\":[{\"transcript_id\":\"ENST00000269305\",\"residue\":\"R273\",\"type\":\"single residue\",\"tumor_count\":609,\"version\":\"v2\"},{\"transcript_id\":\"ENST00000269305\",\"residue\":\"R273\",\"type\":\"3d\",\"tumor_count\":253,\"version\":\"v2\"}]}},\"warnings\":[],\"provenance\":{\"build\":\"GRCh37\",\"build_defaulted\":false,\"upstream_host\":\"www.genomenexus.org\",\"genome_nexus_version\":\"2.2.3\",\"transcript_id\":\"ENST00000269305\",\"isoform_source\":\"mskcc\",\"data_notes\":[],\"data_sources\":[{\"source\":\"Ensembl VEP\",\"version\":\"cache 116\",\"licence_url\":\"https://www.ebi.ac.uk/about/terms-of-use/\"},{\"source\":\"SIFT\",\"version\":\"6.2.1\",\"licence_url\":\"https://siftdna.org/\"},{\"source\":\"PolyPhen-2\",\"version\":\"2.2.3, release 405c\",\"licence_url\":\"https://genetics.bwh.harvard.edu/wiki/!pph2/downloads\"},{\"source\":\"AlphaMissense\",\"version\":null,\"licence_url\":\"https://creativecommons.org/licenses/by/4.0/\"},{\"source\":\"ClinVar\",\"version\":\"20260208\",\"licence_url\":\"https://www.ncbi.nlm.nih.gov/home/about/policies/\"},{\"source\":\"Cancer Hotspots\",\"version\":\"v2\",\"licence_url\":\"https://opendatacommons.org/licenses/odbl/1-0/\"},{\"source\":\"3D Hotspots\",\"version\":\"v2\",\"licence_url\":\"https://opendatacommons.org/licenses/odbl/1-0/\"}]}}"
       }
     ],
     "structuredContent": {
@@ -80,13 +80,15 @@
               "transcript_id": "ENST00000269305",
               "residue": "R273",
               "type": "single residue",
-              "tumor_count": 609
+              "tumor_count": 609,
+              "version": "v2"
             },
             {
               "transcript_id": "ENST00000269305",
               "residue": "R273",
               "type": "3d",
-              "tumor_count": 253
+              "tumor_count": 253,
+              "version": "v2"
             }
           ]
         }
@@ -128,7 +130,12 @@
           },
           {
             "source": "Cancer Hotspots",
-            "version": "v3",
+            "version": "v2",
+            "licence_url": "https://opendatacommons.org/licenses/odbl/1-0/"
+          },
+          {
+            "source": "3D Hotspots",
+            "version": "v2",
             "licence_url": "https://opendatacommons.org/licenses/odbl/1-0/"
           }
         ]
