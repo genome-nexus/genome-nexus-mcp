@@ -67,4 +67,19 @@ describe('consistency', () => {
       expect(named.filter((name) => !registered.includes(name))).toEqual([]);
     }
   });
+
+  it("gives each eval question the milestone of the plan's \"Evals answerable after\" list it is in", () => {
+    const listed = new Map<string, string>();
+    for (const m of read('docs/plan.md').matchAll(/^Evals answerable after (M\d+)[^\n]*$/gm)) {
+      // Only the IDs after a tier (`pr` q01, q10; `weekly` …), not those named in the line's remarks.
+      const ids = [...m[0].matchAll(/`(?:pr|weekly)`((?:\s*q\d+,?)+)/g)].flatMap((t) => [...(t[1] ?? '').matchAll(/q\d+/g)]);
+      for (const id of ids) {
+        expect(listed.has(id[0]), `${id[0]} is in two lists`).toBe(false);
+        listed.set(id[0], m[1] ?? '');
+      }
+    }
+    const questions = JSON.parse(read('evals/questions.json')) as { id: string; milestone?: string }[];
+    expect(questions.map((q) => [q.id, q.milestone])).toEqual(questions.map((q) => [q.id, listed.get(q.id)]));
+    expect([...listed.keys()].sort()).toEqual(questions.map((q) => q.id).sort());
+  });
 });
