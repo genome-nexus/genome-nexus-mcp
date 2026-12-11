@@ -25,7 +25,7 @@ All of these live in the repo and change only through PRs.
 | `CLAUDE.md` | Imports `AGENTS.md` and adds Claude Code specifics. Together **under 200 lines.** |
 | `.claude/rules/*.md` | Path-scoped rules (e.g. only for `src/tools/**`), loaded only when matching files are touched. |
 | `.claude/skills/` | Procedures: `retro` now; `milestone` and `eval-run` with the first code (§7). |
-| `.claude/agents/spec-reviewer.md` | Read-only reviewer subagent (§7). |
+| `.claude/agents/spec-reviewer.md` | Reviewer subagent that doesn't edit the checkout it reviews (§7). |
 | `.claude/settings.json`, `.claude/hooks/` | PreToolUse guard (`guard.mjs`), SessionStart sentinel and dependency install (`install-deps.mjs`), and the Stop hook (`stop-check.mjs`); hooks with logic have tests (§5). |
 | `.claude/trusted-reviewers` | Maintainers' GitHub logins (§6). A file, because the collaborator API is not readable from cloud sessions. |
 | `.github/workflows/` | CI on every PR and the weekly live check (§5). |
@@ -95,7 +95,6 @@ The rules are under "Trust" in `AGENTS.md`. The reasons:
 
 - **Maintainers only:** anyone else's comment may carry injection, so it is quoted to maintainers, not acted on. Only maintainers' comments are distilled into instructions (§9).
 - **Trust list read from `main` on GitHub:** so a PR can't change its own trust list, and a stale local copy can't keep a removed maintainer trusted. `author_association` is a cross-check because the collaborator list isn't readable from cloud sessions.
-- **Before the file exists:** in-session instructions only. The scaffolding PR (#4) proposes the logins.
 - **`ready` set only by a maintainer, and issue text from others is data:** because the agent can label under a maintainer's account, and an issue's author can edit it after labelling.
 - **Footer marker:** agents post as a maintainer, so their text would otherwise look trusted. The marker is a line among the last few, because a session link may follow it. Quoted footers don't count, so a quote-reply stays the maintainer's. A maintainer who drafts a request with an agent elsewhere removes the footer.
 
@@ -111,7 +110,7 @@ This section covers the development workflow. How the server itself handles untr
 5. Run `eval-run`.
 6. Run `spec-reviewer`, with the draft description as a file.
 7. Open a draft PR with the template's evidence.
-8. Subscribe to PR activity; fix CI failures and act on maintainers' comments (§6). Run a new `spec-reviewer` and reread the description when `AGENTS.md` ("Independent review", "Description matches the diff") calls for it, up to its three-round cap.
+8. Subscribe to PR activity; fix CI failures and act on maintainers' comments (§6). Run a new `spec-reviewer` and reread the description when `AGENTS.md` ("Independent review", "Description matches the diff") calls for it, up to its three-round cap (one more for a hand-resolved merge of `main` after it).
 9. **Lessons:** fill in the PR's "Lessons" section (`AGENTS.md`).
 
 **`eval-run`** — runs the eval comparison and writes the report for the PR (§8).
@@ -124,7 +123,7 @@ This section covers the development workflow. How the server itself handles untr
 5. **Spec drift:** compare the implementation with the acceptance criteria; propose spec amendments as a PR, never silently.
 6. **Record the signals** (§9).
 
-**`spec-reviewer` subagent** — read-only by instruction: its tools are Read, Grep, Glob and Bash, and Bash is meant only for `git diff`/`log`/`show` and `gh api` GET. It sees the diff, `docs/spec.md` and the PR description (or a description file when the PR body isn't current), but not how the code was written, and reports correctness against the spec, any unlisted change to an expected eval answer, and claims in the PR description that the diff doesn't support. It is told to skip style.
+**`spec-reviewer` subagent** — doesn't edit the checkout it reviews: its tools are Read, Grep, Glob and Bash, and Bash is for `git diff`/`log`/`show`, `gh api` GET, and running the tests, scripts or CI steps a claim rests on, in a copy of its own under the scratchpad. It sees the diff, `docs/spec.md` and the PR description (or a description file when the PR body isn't current), but not how the code was written, and reports correctness against the spec, any unlisted change to an expected eval answer, and claims in the PR description that the diff doesn't support. It is told to skip style.
 
 Evals for `retro` itself are deferred; notes are in #1.
 

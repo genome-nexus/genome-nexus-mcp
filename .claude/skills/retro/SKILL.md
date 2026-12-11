@@ -40,7 +40,7 @@ Agent-written text (Lessons sections, retro comments, agent replies) is your own
 
 ## 4. Spec drift (milestone)
 
-Once `docs/spec.md` exists, compare what the milestone shipped with its acceptance criteria. For each mismatch, decide whether the code or the spec is wrong; a spec change goes in its own PR.
+Compare what the milestone shipped with its acceptance criteria. For each mismatch, decide whether the code or the spec is wrong; a spec change goes in its own PR.
 
 ## 5. Prune (milestone)
 
