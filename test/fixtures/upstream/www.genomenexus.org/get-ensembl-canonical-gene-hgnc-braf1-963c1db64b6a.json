@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://www.genomenexus.org/ensembl/canonical-gene/hgnc/BRAF1",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"geneId\":\"ENSG00000157764\",\"hugoSymbol\":\"BRAF\",\"synonyms\":[\"BRAF1\",\"BRAF-1\"],\"entrezGeneId\":\"673\"}"
+  }
+}

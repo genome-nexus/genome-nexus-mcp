@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://www.genomenexus.org/ensembl/canonical-gene/entrez/999999999",
+    "body": null
+  },
+  "response": {
+    "status": 404,
+    "contentType": null,
+    "retryAfter": null,
+    "body": ""
+  }
+}
