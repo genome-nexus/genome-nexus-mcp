@@ -6,7 +6,7 @@ An MCP server, in TypeScript, over the [Genome Nexus](https://www.genomenexus.or
 
 Node 22.13 or later, but not 23 or 25 (the toolchain's range is `engines` in `package.json`). Dependencies install at session start (`.claude/hooks/install-deps.mjs`); otherwise run `npm ci`.
 
-- `npm run check`: typecheck, lint and unit tests. The Stop hook runs it when any file that isn't Markdown, gitignored or inside a nested repository changed since its last pass, or when no pass is recorded (e.g. in a fresh clone).
+- `npm run check`: typecheck, lint and unit tests. The Stop hook runs it when any file that isn't gitignored or inside a nested repository changed since its last pass, or when no pass is recorded (e.g. in a fresh clone).
 - `npm run build`: compiles `src/` to `dist/`.
 - `npm run smoke`: after the build, the MCP Inspector CLI runs `tools/list --strict` and a `tools/call` on recorded fixtures (CI runs it).
 - `npm run snapshots:update`: rewrites the behaviour snapshots in `test/behavior/` after an intended behaviour change or a fixture re-record (GRCh38 results drift); commit them with it. CI fails on any difference.
