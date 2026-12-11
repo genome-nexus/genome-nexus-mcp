@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://www.genomenexus.org/ensembl/transcript/ENST00000999999",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": null,
+    "retryAfter": null,
+    "body": ""
+  }
+}

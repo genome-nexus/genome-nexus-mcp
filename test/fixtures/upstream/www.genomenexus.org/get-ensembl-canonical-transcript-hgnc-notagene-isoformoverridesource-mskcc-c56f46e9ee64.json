@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://www.genomenexus.org/ensembl/canonical-transcript/hgnc/NOTAGENE?isoformOverrideSource=mskcc",
+    "body": null
+  },
+  "response": {
+    "status": 404,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"message\":\"Ensembl transcript not found: NOTAGENE\"}"
+  }
+}

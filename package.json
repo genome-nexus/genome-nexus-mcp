@@ -18,8 +18,11 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "vitest run --reporter=default --reporter=json --outputFile=coverage/vitest.json && node scripts/no-skipped-tests.mjs coverage/vitest.json",
-    "check": "npm run typecheck && npm run lint && npm run test"
+    "test": "GN_RECORD= vitest run --reporter=default --reporter=json --outputFile=coverage/vitest.json && node scripts/no-skipped-tests.mjs coverage/vitest.json",
+    "check": "npm run typecheck && npm run lint && npm run test",
+    "smoke": "node scripts/smoke.mjs",
+    "snapshots:update": "GN_RECORD= vitest run test/behavior.test.ts --update",
+    "fixtures:record": "node -e \"require('node:fs').rmSync('test/fixtures/upstream', { recursive: true, force: true })\" && GN_RECORD=1 vitest run --testTimeout=120000 test/upstream.test.ts test/annotate.test.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

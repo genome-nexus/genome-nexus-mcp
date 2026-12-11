@@ -1,0 +1,15 @@
+{
+  "arguments": {
+    "variant": "BRAF is mutated",
+    "genome_build": "GRCh37"
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "INVALID_INPUT: Give one variant in one of these formats: genomic HGVS (e.g. 7:g.140453136A>T); chromosome, start, end, ref, alt (e.g. 7,140453136,140453136,A,T); dbSNP rsID (e.g. rs113488022); transcript HGVS (e.g. ENST00000288602:c.1799T>A); gene and protein change (e.g. BRAF V600E); gene and cDNA change (e.g. BRAF c.1799T>A). Write a stop codon as * or Ter, not X."
+      }
+    ],
+    "isError": true
+  }
+}

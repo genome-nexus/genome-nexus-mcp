@@ -1,0 +1,368 @@
+// annotate_variant on genomic HGVS and chromosome/start/end/ref/alt input (docs/plan.md T2.3):
+// one upstream annotation through /annotation (U1), mapped to the fields of spec A1, with
+// provenance (E1), the reference-mismatch diagnosis (B6), upstream errors mapped to E4 codes (E7) and
+// the protein-numbering warning (A8). Enrichments (A2–A4, E2) come in a later PR.
+import { path, type Deadline, type GenomeNexusClient, type UpstreamPath } from './client.js';
+import type { Build, Config, IsoformSource } from './config.js';
+import { GnError } from './errors.js';
+import { isCoordinateInput, parseVariant, type VariantInput } from './input.js';
+import { INCLUDES, dataSources, enrichments, sentBlocks, upstreamFields, type DataSource, type Enrichments, type Include } from './enrich.js';
+import { num, record, text } from './fields.js';
+
+export interface AnnotateArgs {
+  readonly variant: string;
+  readonly genome_build?: Build | undefined;
+  readonly isoform_source?: IsoformSource | undefined;
+  readonly transcripts?: 'selected' | 'all' | undefined;
+  readonly include?: readonly Include[] | undefined;
+}
+
+export interface Prediction {
+  readonly score: number | null;
+  readonly prediction: string | null;
+}
+
+export interface TranscriptRow {
+  readonly transcript_id: string;
+  readonly protein_change: string | null;
+  readonly consequence: string | null;
+  readonly selected: boolean;
+}
+
+export interface Annotation {
+  readonly status: 'annotated';
+  readonly variant: {
+    readonly hgvsg: string | null;
+    readonly chromosome: string | null;
+    readonly start: number | null;
+    readonly end: number | null;
+    readonly ref: string | null;
+    readonly alt: string | null;
+    readonly type: string | null;
+  };
+  readonly gene: { readonly symbol: string | null; readonly entrez_id: string | null };
+  readonly transcript: {
+    readonly transcript_id: string | null;
+    readonly refseq_id: string | null;
+    readonly hgvsc: string | null;
+    readonly hgvsp: string | null;
+    readonly protein_change: string | null;
+    readonly consequence: string | null;
+    readonly variant_classification: string | null;
+    readonly exon: string | null;
+  };
+  readonly predictions: { readonly sift: Prediction; readonly polyphen: Prediction; readonly alphamissense: Prediction };
+  readonly transcripts?: readonly TranscriptRow[] | undefined;
+  readonly oncokb_link?: { readonly url: string; readonly label: string } | undefined;
+  readonly enrichments?: Enrichments | undefined;
+  readonly warnings: readonly string[];
+  readonly provenance: {
+    readonly build: Build;
+    readonly build_defaulted: boolean;
+    readonly upstream_host: string;
+    readonly genome_nexus_version: string | null;
+    readonly transcript_id: string | null;
+    readonly isoform_source: IsoformSource;
+    readonly data_notes: readonly string[];
+    readonly data_sources: readonly DataSource[];
+  };
+}
+
+const GRCH38_NOTE =
+  'GRCh38 results come from older Genome Nexus server software and data, with VEP taken live from Ensembl, so they can change without notice.';
+const REF_MISMATCH = /Reference allele extracted from .* does not match/i;
+const VERSION_WAIT_MS = 5_000;
+const ALPHAMISSENSE_NOTE = 'AlphaMissense is not available on GRCh38, so its fields are null there, which does not mean "no score".';
+
+
+/** An allele as upstream gives it: bases or `-`, never capped (an allele isn't free text), else null. */
+function allele(value: unknown): string | null {
+  return typeof value === 'string' && /^(?:[ACGTN]+|-)$/.test(value) ? value : null;
+}
+
+function annotationPath(input: VariantInput): UpstreamPath {
+  if (input.kind === 'genomic_hgvs') return path`/annotation/${input.hgvsg}`;
+  if (input.kind === 'coordinates') {
+    return path`/annotation/genomic/${[input.chromosome, input.start, input.end, input.ref, input.alt].join(',')}`;
+  }
+  throw new GnError('INVALID_INPUT', 'This server version annotates genomic HGVS and chromosome/start/end/ref/alt input only.');
+}
+
+function describe(input: VariantInput): string {
+  if (input.kind === 'genomic_hgvs') return input.hgvsg;
+  if (input.kind === 'coordinates') return `${input.chromosome},${input.start},${input.end},${input.ref},${input.alt}`;
+  return 'the variant';
+}
+
+export async function annotateVariant(
+  client: GenomeNexusClient,
+  config: Config,
+  args: AnnotateArgs,
+  deadline: Deadline,
+): Promise<Annotation> {
+  const input = parseVariant(args.variant);
+  if (isCoordinateInput(input) && args.genome_build === undefined) {
+    throw new GnError(
+      'INVALID_INPUT',
+      'genome_build is required for genomic HGVS, chromosome/start/end/ref/alt and rsID input: the same coordinates mean different variants on GRCh37 and GRCh38. Give "GRCh37" or "GRCh38".',
+    );
+  }
+  if (input.kind !== 'genomic_hgvs' && input.kind !== 'coordinates') {
+    throw new GnError(
+      'INVALID_INPUT',
+      'This server version annotates genomic HGVS and chromosome/start/end/ref/alt input only; rsID, transcript and gene input come in a later version. Give the variant as genomic HGVS (e.g. 7:g.140453136A>T).',
+    );
+  }
+  const build = args.genome_build ?? config.defaultBuild;
+  const defaulted = args.genome_build === undefined;
+  try {
+    return await annotate(client, config, args, input, build, defaulted, deadline);
+  } catch (err) {
+    // B4: every error after the build was chosen says which build, and whether it was defaulted.
+    if (err instanceof GnError) throw new GnError(err.code, err.message, { ...err.details, build, buildDefaulted: defaulted });
+    throw err;
+  }
+}
+
+async function annotate(
+  client: GenomeNexusClient,
+  config: Config,
+  args: AnnotateArgs,
+  input: VariantInput,
+  build: Build,
+  defaulted: boolean,
+  deadline: Deadline,
+): Promise<Annotation> {
+  const isoform = args.isoform_source ?? config.defaultIsoform;
+  // In INCLUDES order, so the upstream request and data_sources don't depend on the caller's order.
+  const includes = INCLUDES.filter((i) => args.include?.includes(i));
+  const query = { isoformOverrideSource: isoform, fields: upstreamFields(includes) };
+  const target = annotationPath(input);
+
+  const main = client.request(build, { path: target, query }, deadline);
+  // A8's reference request starts as soon as the main one is back, alongside /version.
+  const numbering = main.then((r) => {
+    const s = record(record(record(r)['annotation_summary'])['transcriptConsequenceSummary']);
+    const change = record(r)['successfully_annotated'] === true ? proteinChangeOf(s) : null;
+    if (change === null) return null;
+    const ids = { transcriptId: text(s['transcriptId']), proteinChange: change, gene: text(s['hugoGeneSymbol']) };
+    return numberingWarning(client, build, target, isoform, ids, deadline);
+  });
+  numbering.catch(() => undefined); // the main request's own failure is handled below
+  const [raw, versionBody] = await Promise.all([
+    main,
+    // The version must not hold up a finished annotation for long (E5b): it gets 5 s at most.
+    client.version(build, { signal: AbortSignal.any([deadline.signal, AbortSignal.timeout(VERSION_WAIT_MS)]), ms: deadline.ms }).then(
+      (v) => v,
+      () => null,
+    ),
+  ]);
+  const version = text(record(record(record(versionBody)['genomeNexus'])['server'])['version']);
+  const body = record(raw);
+  if (body['successfully_annotated'] !== true) {
+    throw await annotationError(client, config, build, target, query, input, text(body['errorMessage']), deadline);
+  }
+
+  const summary = record(body['annotation_summary']);
+  const location = record(summary['genomicLocation']);
+  const selected = record(summary['transcriptConsequenceSummary']);
+  const transcriptId = text(selected['transcriptId']);
+  const gene = text(selected['hugoGeneSymbol']);
+  const proteinChange = proteinChangeOf(selected);
+  const prediction = (score: unknown, label: unknown): Prediction => ({ score: num(score), prediction: text(label) });
+  const alphaMissense = record(selected['alphaMissense']);
+  const warnings: string[] = [];
+  if (transcriptId === null) warnings.push('Upstream reports no transcript for this variant (e.g. an intergenic variant), so no transcript-level fields are given.');
+  const enriched = includes.length > 0 ? enrichments(body, build, includes, transcriptId, warnings) : null;
+  const numberingNote = await numbering;
+  if (numberingNote !== null) warnings.push(numberingNote);
+  // Mutation Assessor scores missense changes only, in UniProt numbering.
+  const missense = text(selected['variantClassification']) === 'Missense_Mutation';
+  if (enriched?.mutation_assessor?.status === 'none_found' && missense && numberingNote?.startsWith(NUMBERING_DIFFERS) === true) {
+    warnings.push(
+      'Mutation Assessor returned no score, but it scores changes in UniProt numbering, and the numbering differs between isoforms here; it may hold a score for this change at another position.',
+    );
+  }
+
+  return {
+    status: 'annotated',
+    variant: {
+      hgvsg: text(body['hgvsg']),
+      chromosome: text(location['chromosome']),
+      start: num(location['start']),
+      end: num(location['end']),
+      ref: allele(location['referenceAllele']),
+      alt: allele(location['variantAllele']),
+      type: text(summary['variantType']),
+    },
+    gene: { symbol: gene, entrez_id: text(selected['entrezGeneId']) },
+    transcript: {
+      transcript_id: transcriptId,
+      refseq_id: text(selected['refSeq']),
+      hgvsc: text(selected['hgvsc']),
+      hgvsp: text(selected['hgvsp']),
+      protein_change: proteinChange,
+      // With no transcript, the variant-level consequence (e.g. intergenic_variant).
+      consequence: text(selected['consequenceTerms']) ?? (transcriptId === null ? text(body['most_severe_consequence']) : null),
+      variant_classification: text(selected['variantClassification']),
+      exon: text(selected['exon']),
+    },
+    predictions: {
+      sift: prediction(selected['siftScore'], selected['siftPrediction']),
+      polyphen: prediction(selected['polyphenScore'], selected['polyphenPrediction']),
+      alphamissense: prediction(alphaMissense['score'], alphaMissense['pathogenicity']),
+    },
+    ...(args.transcripts === 'all' ? { transcripts: transcriptRows(summary['transcriptConsequenceSummaries'], transcriptId) } : {}),
+    // A9 needs a protein change: a synonymous (p.V600=) or unknown (p.M1?) one gets no link.
+    ...(isoform === 'mskcc' && gene !== null && proteinChange !== null && !/[=?]$/.test(proteinChange)
+      ? { oncokb_link: oncokbLink(gene, proteinChange) }
+      : {}),
+    ...(enriched === null ? {} : { enrichments: enriched }),
+    warnings,
+    provenance: {
+      build,
+      build_defaulted: defaulted,
+      upstream_host: new URL(config.baseUrls[build] ?? 'http://unavailable').host,
+      genome_nexus_version: version,
+      transcript_id: transcriptId,
+      isoform_source: isoform,
+      data_notes: build === 'GRCh38' ? [GRCH38_NOTE, ALPHAMISSENSE_NOTE] : [],
+      data_sources: dataSources(
+        {
+          sift: num(selected['siftScore']) !== null || text(selected['siftPrediction']) !== null,
+          polyphen: num(selected['polyphenScore']) !== null || text(selected['polyphenPrediction']) !== null,
+          alphamissense: num(alphaMissense['score']) !== null || text(alphaMissense['pathogenicity']) !== null,
+        },
+        enriched,
+        sentBlocks(body, includes),
+        versionBody,
+      ),
+    },
+  };
+}
+
+/**
+ * A8: compare the selected transcript's protein change with the reference transcript's, which is the
+ * one upstream selects by default (`uniprot`), or the `mskcc` one when `uniprot` is selected. A failed
+ * or late reference request gives a warning and never fails the call (A8 takes precedence over E5b).
+ */
+async function numberingWarning(
+  client: GenomeNexusClient,
+  build: Build,
+  target: UpstreamPath,
+  isoform: IsoformSource,
+  selected: { readonly transcriptId: string | null; readonly proteinChange: string; readonly gene: string | null },
+  deadline: Deadline,
+): Promise<string | null> {
+  const reference: IsoformSource = isoform === 'uniprot' ? 'mskcc' : 'uniprot';
+  const named = reference === 'uniprot' ? "the uniprot transcript (upstream's default)" : 'the mskcc transcript';
+  let body: Record<string, unknown>;
+  try {
+    body = record(await client.request(build, { path: target, query: { isoformOverrideSource: reference, fields: 'annotation_summary' } }, deadline));
+  } catch (e) {
+    if (!(e instanceof GnError)) throw e;
+    const why = e.code === 'UPSTREAM_TIMEOUT' ? "that request didn't finish in time" : 'that request failed';
+    return `Protein numbering wasn't checked against ${named}: ${why}.`;
+  }
+  if (body['successfully_annotated'] !== true) return `Protein numbering wasn't checked against ${named}: that request failed.`;
+  const other = record(record(body['annotation_summary'])['transcriptConsequenceSummary']);
+  const otherChange = proteinChangeOf(other);
+  if (otherChange === null || otherChange === selected.proteinChange) return null;
+  const otherId = text(other['transcriptId']) ?? 'its transcript';
+  const here = `${selected.proteinChange} on ${selected.transcriptId ?? 'the selected transcript'} (${isoform})`;
+  // Overlapping genes: the reference transcript is in another gene, so its change is not the same one.
+  const otherGene = text(other['hugoGeneSymbol']);
+  if (selected.gene !== null && otherGene !== null && otherGene !== selected.gene) {
+    return (
+      `Protein change differs between isoform sources: ${here} is ${otherChange} on ${otherId}, in gene ${otherGene} (${reference}). ` +
+      `The two isoform sources pick transcripts in different genes; use the gene and protein change that match your source.`
+    );
+  }
+  // The same amino acids at another position is a numbering difference; anything else is a different change.
+  const numberingOnly = selected.proteinChange.replace(/\d+/g, '#') === otherChange.replace(/\d+/g, '#');
+  return (
+    `${numberingOnly ? NUMBERING_DIFFERS : 'Protein change differs between isoforms'}: ${here} is ${otherChange} on ${otherId} (${reference}). ` +
+    'Use the protein change that matches the transcript your source uses.'
+  );
+}
+
+/** Starts A8's warning when only the position differs; other warnings key off it. */
+const NUMBERING_DIFFERS = 'Protein numbering differs between isoforms';
+
+/** A7: one row per transcript, marking the selected one. */
+function transcriptRows(value: unknown, selectedId: string | null): TranscriptRow[] {
+  const rows = Array.isArray(value) ? value : [];
+  return rows.flatMap((row): TranscriptRow[] => {
+    const r = record(row);
+    const id = text(r['transcriptId']);
+    if (id === null) return [];
+    return [{ transcript_id: id, protein_change: proteinChangeOf(r), consequence: text(r['consequenceTerms']), selected: id === selectedId }];
+  });
+}
+
+/**
+ * The short protein change, or null. Upstream fills `hgvspShort` with a placeholder such as
+ * `p.*126*` for intronic and other non-coding variants, with `hgvsp` null; only a splice-site
+ * change (`p.X126_splice`) is real without `hgvsp`.
+ */
+function proteinChangeOf(summary: Record<string, unknown>): string | null {
+  const short = text(summary['hgvspShort']);
+  return text(summary['hgvsp']) !== null || summary['variantClassification'] === 'Splice_Site' ? short : null;
+}
+
+/** A9: a link only, labelled as external, with no OncoKB data. */
+function oncokbLink(gene: string, proteinChange: string): { url: string; label: string } {
+  const alteration = proteinChange.replace(/^p\./, '');
+  return {
+    url: `https://www.oncokb.org/gene/${encodeURIComponent(gene)}/${encodeURIComponent(alteration)}`,
+    label: `External link: ${gene} ${alteration} on oncokb.org. No OncoKB data is included in this response.`,
+  };
+}
+
+/** E7: map `successfully_annotated: false`; for a reference mismatch, check the other build once (B6). */
+async function annotationError(
+  client: GenomeNexusClient,
+  config: Config,
+  build: Build,
+  target: UpstreamPath,
+  query: Readonly<Record<string, string>>,
+  input: VariantInput,
+  message: string | null,
+  deadline: Deadline,
+): Promise<GnError> {
+  const upstream = message === null ? {} : { upstreamText: message };
+  if (message === null || !REF_MISMATCH.test(message)) {
+    return new GnError(
+      'UPSTREAM_ERROR',
+      `Genome Nexus (${build}) could not annotate ${describe(input)}. Check the variant and the build.`,
+      upstream,
+    );
+  }
+  const other: Build = build === 'GRCh37' ? 'GRCh38' : 'GRCh37';
+  let diagnosis: string;
+  if (config.baseUrls[other] === null) {
+    diagnosis = `${other} is turned off on this server, so it was not checked.`;
+  } else {
+    // B6: the one request sent to the other build's URL. A failure here is reported, not thrown.
+    const there = await client.request(other, { path: target, query: { ...query, fields: 'annotation_summary' } }, deadline).then(
+      (r) => record(r),
+      (err: unknown) => {
+        if (deadline.signal.aborted) throw err; // E5b counts this request too.
+        return null;
+      },
+    );
+    const thereMessage = there === null ? null : text(there['errorMessage']);
+    if (there?.['successfully_annotated'] === true) {
+      diagnosis = `It matches ${other}: if the variant comes from ${other}, call again with genome_build "${other}".`;
+    } else if (thereMessage !== null && REF_MISMATCH.test(thereMessage)) {
+      diagnosis = `It doesn't match ${other} either; check the position and alleles.`;
+    } else {
+      diagnosis = `Checking ${other} failed, so it is unknown whether it matches there.`;
+    }
+  }
+  return new GnError(
+    'REF_MISMATCH',
+    `The reference allele of ${describe(input)} doesn't match ${build}. ${diagnosis} The server doesn't switch builds by itself.`,
+    upstream,
+  );
+}
