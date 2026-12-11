@@ -1,28 +1,45 @@
 #!/usr/bin/env node
-// Stop hook (docs/process.md §5): runs `npm run check` when files under src/ or test/ changed
+// Stop hook (docs/process.md §5): runs `npm run check` when the files it checks changed
 // since the last passing run. On failure it blocks finishing and feeds the output back. On the
 // loop guard's second pass (`stop_hook_active`) it runs again but only warns, so it never blocks
 // twice in a row and a failure that remains is still reported.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const PASS_FILE = '.claude/.stop-check-pass';
 const MAX_REASON = 4000;
 
-/** Hash of the paths and contents of tracked and untracked files under src/ and test/. */
+/**
+ * Every file but the check's own outputs: `npm run check` lints JS and TS outside the paths
+ * `eslint.config.js` ignores, reads the package and tool config, and its consistency tests read
+ * Markdown (`AGENTS.md`, `CLAUDE.md`, `.claude/**`, `docs/spec.md`) and the paths it names, so a
+ * narrower list misses changes that break it. Checking too often costs a few seconds; missing a
+ * change lets a failure through.
+ */
+export const CHECKED_PATHS = ['.', `:(exclude)${PASS_FILE}`, ':(exclude,glob)coverage/**'];
+
+/** What to hash for one listed path: a file's bytes, a link's target, or a marker for anything else. */
+function contents(path) {
+  if (!existsSync(path)) return '<deleted>';
+  const stat = lstatSync(path);
+  if (stat.isFile()) return readFileSync(path);
+  // A nested repository or worktree is listed as a directory (`vendor/`); its files are its own.
+  return stat.isSymbolicLink() ? `<link>${readlinkSync(path)}` : '<other>';
+}
+
+/** Hash of the paths and contents of the tracked and untracked (not ignored) files in CHECKED_PATHS. */
 export function fingerprint(root) {
-  const out = execFileSync('git', ['ls-files', '-z', '-co', '--exclude-standard', '--', 'src', 'test'], {
+  const out = execFileSync('git', ['ls-files', '-z', '-co', '--exclude-standard', '--', ...CHECKED_PATHS], {
     cwd: root,
     encoding: 'utf8',
   });
   const hash = createHash('sha256');
   for (const file of out.split('\0').filter(Boolean).sort()) {
     hash.update(`${file}\0`);
-    const path = join(root, file);
-    hash.update(existsSync(path) ? readFileSync(path) : '<deleted>');
+    hash.update(contents(join(root, file)));
     hash.update('\0');
   }
   return hash.digest('hex');
@@ -30,7 +47,7 @@ export function fingerprint(root) {
 
 /**
  * 'allow' to let Claude stop; 'block' to run the check and block on failure; 'warn' to run it and
- * only warn (loop guard). With no pass recorded yet (a session's first stop) it runs: matching
+ * only warn (loop guard). With no pass recorded (e.g. in a fresh clone) it runs: matching
  * HEAD proves nothing, since the agent may have committed during the turn.
  */
 export function decide({ stopHookActive, current, lastPass }) {
@@ -74,8 +91,8 @@ function main() {
   }
   const output = tail(`${run.stdout ?? ''}${run.stderr ?? run.error?.message ?? ''}`);
   const message = lastPass
-    ? 'npm run check failed after changes under src/ or test/'
-    : 'npm run check failed (first check this session)';
+    ? 'npm run check failed after changes to the repository'
+    : 'npm run check failed (no passing check recorded yet)';
   process.stdout.write(
     JSON.stringify(
       action === 'block'

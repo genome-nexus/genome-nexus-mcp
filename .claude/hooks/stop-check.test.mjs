@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -19,7 +19,7 @@ test('decide: blocks on a change since the last pass', () => {
   assert.equal(decide({ stopHookActive: false, current: 'a', lastPass: 'b' }), 'block');
 });
 
-test('decide: the first stop in a session runs the check, even if src/ matches HEAD', () => {
+test('decide: with no pass recorded it runs the check, even if src/ matches HEAD', () => {
   assert.equal(decide({ stopHookActive: false, current: 'a', lastPass: '' }), 'block');
 });
 
@@ -41,20 +41,65 @@ test('isEntryPoint: follows symlinks', async () => {
   }
 });
 
-test('fingerprint: changes with src/ and test/ contents, not with other files', () => {
+test('fingerprint: changes with any file but the check\'s own outputs', () => {
   const root = mkdtempSync(join(tmpdir(), 'stop-check-'));
   execFileSync('git', ['init', '-q'], { cwd: root });
   mkdirSync(join(root, 'src'));
   mkdirSync(join(root, 'test'));
   writeFileSync(join(root, 'src/a.ts'), 'one');
   const first = fingerprint(root);
-  writeFileSync(join(root, 'README.md'), 'docs');
-  assert.equal(fingerprint(root), first);
   writeFileSync(join(root, 'src/a.ts'), 'two');
   const second = fingerprint(root);
   assert.notEqual(second, first);
   writeFileSync(join(root, 'test/a.test.ts'), 'new');
-  assert.notEqual(fingerprint(root), second);
+  let last = fingerprint(root);
+  assert.notEqual(last, second);
+  // Non-ASCII names: git quotes them unless -z is used, which would hide their contents.
+  const name = `src/${String.fromCodePoint(0xe9)}.ts`;
+  for (const content of ['one', 'two']) {
+    writeFileSync(join(root, name), content);
+    const next = fingerprint(root);
+    assert.notEqual(next, last, `${name} ${content}`);
+    last = next;
+  }
+  // Package and tool config, scripts and JS anywhere (eslint .) can break the check too.
+  mkdirSync(join(root, 'scripts'));
+  mkdirSync(join(root, 'evals'));
+  mkdirSync(join(root, 'docs'));
+  for (const file of ['package.json', 'package-lock.json', 'tsconfig.build.json', 'eslint.config.js', 'vitest.config.ts', 'scripts/x.mjs', 'evals/harness.mjs']) {
+    writeFileSync(join(root, file), file);
+    const next = fingerprint(root);
+    assert.notEqual(next, last, file);
+    last = next;
+  }
+  // Markdown too: the consistency tests read AGENTS.md, CLAUDE.md, .claude/**/*.md and docs/spec.md.
+  mkdirSync(join(root, '.claude/rules'), { recursive: true });
+  for (const file of ['AGENTS.md', 'CLAUDE.md', '.claude/rules/x.md', 'docs/spec.md', 'README.md']) {
+    writeFileSync(join(root, file), file);
+    const next = fingerprint(root);
+    assert.notEqual(next, last, file);
+    last = next;
+  }
+});
+
+test('fingerprint: works with a nested repository, and ignores the check\'s own outputs', () => {
+  const root = mkdtempSync(join(tmpdir(), 'stop-check-'));
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: root });
+    writeFileSync(join(root, 'a.ts'), 'one');
+    // No .gitignore here: the hook must not depend on it for its own files.
+    const first = fingerprint(root);
+    mkdirSync(join(root, '.claude'));
+    writeFileSync(join(root, '.claude/.stop-check-pass'), 'pass');
+    mkdirSync(join(root, 'coverage'));
+    writeFileSync(join(root, 'coverage/vitest.json'), '{}');
+    assert.equal(fingerprint(root), first);
+    // git lists a nested repository as `vendor/`, a directory; reading it as a file threw (EISDIR).
+    execFileSync('git', ['init', '-q', join(root, 'vendor')]);
+    assert.notEqual(fingerprint(root), first);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('tail: keeps the end of long output', () => {

@@ -22,7 +22,14 @@ jobs:
       - run: npm run build
       - name: MCP Inspector smoke test (tools/list --strict, tools/call on fixtures)
         run: npm run smoke
-      - name: Hook tests (fail on any skipped or todo test)
+      - name: Hook tests (fail on any failed, skipped or todo test, or a file with no tests)
+        shell: bash
         run: |
-          node --test .claude/hooks/stop-check.test.mjs .claude/hooks/install-deps.test.mjs | tee hook-tests.txt
-          grep -qx '# skipped 0' hook-tests.txt && grep -qx '# todo 0' hook-tests.txt
+          set -euo pipefail
+          node --test --test-reporter=tap .claude/hooks/*.test.mjs | tee hook-tests.txt
+          grep -qE '^# pass [1-9]' hook-tests.txt
+          grep -qx '# fail 0' hook-tests.txt
+          grep -qx '# skipped 0' hook-tests.txt
+          grep -qx '# todo 0' hook-tests.txt
+          # A test file that defines no tests is reported as one passing test named after the file.
+          if grep -qE '^ok [0-9]+ - .*\.test\.mjs$' hook-tests.txt; then echo 'A hook test file defines no tests.'; exit 1; fi
