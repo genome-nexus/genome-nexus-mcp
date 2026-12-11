@@ -13,12 +13,13 @@ const PASS_FILE = '.claude/.stop-check-pass';
 const MAX_REASON = 4000;
 
 /**
- * Every file but Markdown and the check's own outputs: `npm run check` lints JS and TS outside the
- * paths `eslint.config.js` ignores and reads the package and tool config, so a narrower list misses
- * changes that break it. Checking too often costs a few seconds; missing a change lets a failure
- * through.
+ * Every file but the check's own outputs: `npm run check` lints JS and TS outside the paths
+ * `eslint.config.js` ignores, reads the package and tool config, and its consistency tests read
+ * Markdown (`AGENTS.md`, `CLAUDE.md`, `.claude/**`, `docs/spec.md`) and the paths it names, so a
+ * narrower list misses changes that break it. Checking too often costs a few seconds; missing a
+ * change lets a failure through.
  */
-export const CHECKED_PATHS = ['.', ':(exclude,glob)**/*.md', `:(exclude)${PASS_FILE}`, ':(exclude,glob)coverage/**'];
+export const CHECKED_PATHS = ['.', `:(exclude)${PASS_FILE}`, ':(exclude,glob)coverage/**'];
 
 /**
  * What to hash for one listed path, starting with a type tag so no file's bytes can pass for a

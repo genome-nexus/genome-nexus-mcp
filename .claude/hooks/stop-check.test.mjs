@@ -41,15 +41,13 @@ test('isEntryPoint: follows symlinks', async () => {
   }
 });
 
-test('fingerprint: changes with the checked files, not with other files', () => {
+test('fingerprint: changes with any file but the check\'s own outputs', () => {
   const root = mkdtempSync(join(tmpdir(), 'stop-check-'));
   execFileSync('git', ['init', '-q'], { cwd: root });
   mkdirSync(join(root, 'src'));
   mkdirSync(join(root, 'test'));
   writeFileSync(join(root, 'src/a.ts'), 'one');
   const first = fingerprint(root);
-  writeFileSync(join(root, 'README.md'), 'docs');
-  assert.equal(fingerprint(root), first);
   writeFileSync(join(root, 'src/a.ts'), 'two');
   const second = fingerprint(root);
   assert.notEqual(second, first);
@@ -74,10 +72,14 @@ test('fingerprint: changes with the checked files, not with other files', () => 
     assert.notEqual(next, last, file);
     last = next;
   }
-  // Markdown anywhere is not.
-  writeFileSync(join(root, 'docs.md'), 'not checked');
-  writeFileSync(join(root, 'docs/plan.md'), 'not checked');
-  assert.equal(fingerprint(root), last);
+  // Markdown too: the consistency tests read AGENTS.md, CLAUDE.md, .claude/**/*.md and docs/spec.md.
+  mkdirSync(join(root, '.claude/rules'), { recursive: true });
+  for (const file of ['AGENTS.md', 'CLAUDE.md', '.claude/rules/x.md', 'docs/spec.md', 'README.md']) {
+    writeFileSync(join(root, file), file);
+    const next = fingerprint(root);
+    assert.notEqual(next, last, file);
+    last = next;
+  }
 });
 
 test('fingerprint: works with a nested repository, and ignores the check\'s own outputs', () => {
