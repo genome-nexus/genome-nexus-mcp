@@ -1,10 +1,20 @@
 # genome-nexus-mcp
 
-An MCP server, in TypeScript, over the [Genome Nexus](https://www.genomenexus.org) variant-annotation REST API. No code yet; the spec (`docs/spec.md`) arrives at gate G1. How the project is run, and why, is in `docs/process.md`; this file holds the rules every coding agent follows. Tracker: #1.
+An MCP server, in TypeScript, over the [Genome Nexus](https://www.genomenexus.org) variant-annotation REST API. What it must do is in `docs/spec.md`, the build plan in `docs/plan.md`. How the project is run, and why, is in `docs/process.md`; this file holds the rules every coding agent follows. Tracker: #1.
 
 ## Commands
 
-None yet. The PR that adds or changes the check command (`npm run check`) updates this section in the same PR.
+Node 22.13 or later, but not 23 or 25 (the toolchain's range is `engines` in `package.json`). Dependencies install at session start (`.claude/hooks/install-deps.mjs`); otherwise run `npm ci`.
+
+- `npm run check`: typecheck, lint and unit tests. The Stop hook runs it when `src/` or `test/` changed since its last pass.
+- `npm run build`: compiles `src/` to `dist/`.
+- `npm run smoke`: after the build, the MCP Inspector CLI runs `tools/list --strict` and a `tools/call` on recorded fixtures (CI runs it).
+- `npm run snapshots:update`: rewrites the behaviour snapshots in `test/behavior/` after an intended behaviour change or a fixture re-record (GRCh38 results drift); commit them with it. CI fails on any difference.
+- `npm run fixtures:record`: re-records the upstream fixtures in `test/fixtures/` against the live API (`test/fixtures/README.md`).
+- `node evals/harness.ts run …` and `… compare …` (Node 22.18 or later): the eval harness (`evals/README.md`), with headless Claude Code. Evals run in the session, not in CI.
+- `node --test .claude/hooks/*.test.mjs`: hook tests; run them when you change a hook.
+
+The PR that adds or changes a command updates this section in the same PR.
 
 ## How work flows
 
@@ -19,7 +29,7 @@ None yet. The PR that adds or changes the check command (`npm run check`) update
 - **Evals may change inside implementation PRs,** but list every change to an existing expected answer in its PR template section.
 - **Instruction changes** (`AGENTS.md`, `CLAUDE.md`, `.claude/**`) come as their own small PR, and each new rule links to the PR, comment or session it came from. Two exceptions: scaffolding PRs, which set up `.claude/**` together with hooks, CI or tooling; and the Commands section, which changes with the commands. Changes to the server's own prompts (server instructions, tool descriptions) are behaviour changes: they go in implementation PRs with the eval comparison.
 - **Lessons:** before a PR is ready, note in its "Lessons" section any mistake of your own that GitHub doesn't show.
-- **Independent review:** get a critical review before opening the draft PR. The branch head you mark ready, and the head after every later push, must have been reviewed by a round; a push that only fixes the reviewer's Nits (a maintainer comment is never a Nit), or only merges `main` without conflicts, needs no new round. After three rounds on a PR, stop running rounds: mark it ready if it isn't, and list any remaining findings as open for a maintainer (maintainer decision, https://claude.ai/code/session_01NZwWQxeKYX9ZrNSMUciyNL). Each round uses a new reviewer with no conversation context from writing the change, not briefed with earlier findings, who forms its own findings before reading any recorded ones. Under "Reviewer findings", record each round with the head SHA it reviewed, and each exempt push with its head SHA and why. (Maintainer request, repeated; https://github.com/genome-nexus/genome-nexus-mcp/issues/1#issuecomment-7572363101.)
+- **Independent review:** get a critical review before opening the draft PR. The branch head you mark ready, and the head after every later push, must have been reviewed by a round; a push that only fixes the reviewer's Nits (a maintainer comment is never a Nit), or only merges, without conflicts, `main` or a base branch that is another open PR's head branch (as pushed, `origin/<base>`), needs no new round (base branch: maintainer decision, https://claude.ai/code/session_01NZwWQxctxkc3MerAVrMEr2, #39). After three rounds on a PR, stop running rounds: mark it ready if it isn't, and list any remaining findings as open for a maintainer (maintainer decision, https://claude.ai/code/session_01NZwWQxeKYX9ZrNSMUciyNL). Each round uses a new reviewer with no conversation context from writing the change, not briefed with earlier findings, who forms its own findings before reading any recorded ones. Under "Reviewer findings", record each round with the head SHA it reviewed, and each exempt push with its head SHA and why. (Maintainer request, repeated; https://github.com/genome-nexus/genome-nexus-mcp/issues/1#issuecomment-7572363101.)
 - **Description matches the diff:** before marking ready, and after any later push or description edit, reread the PR description against the diff: counts, claims of what is fixed, listed changes and policy changes. The reviewer checks it too; give it the description as a file to read after drafting its findings whenever the PR body on GitHub isn't current. (Repeated mistake; https://github.com/genome-nexus/genome-nexus-mcp/issues/1#issuecomment-7572363101.)
 
 ## Retro points

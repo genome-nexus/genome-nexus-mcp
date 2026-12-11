@@ -35,7 +35,7 @@ Evals answerable after M3: add `pr` q05, q06, q07, q08, q11, q15, q16, q22; `wee
 |---|---|---|
 | T4.1 `lookup_gene`, `get_protein_domains`, `get_cancer_hotspots` | B3, A16, A17, A18, E9 | |
 | T4.2 `find_variants` | A15, E9 | Reuses M3's resolution. |
-| T4.3 `annotate_variants_batch` | A10–A14, E7 | Measure 200-item batches on both builds against the spec's defaults for `GENOME_NEXUS_BATCH_TIMEOUT_MS`, `GENOME_NEXUS_CALL_TIMEOUT_MS` and `GENOME_NEXUS_UPSTREAM_CONCURRENCY`; propose any change as a spec amendment. Re-query items that fail with no cause singly, with a test for a batch that is all on the wrong build (E7, F24). |
+| T4.3 `annotate_variants_batch` | A8 (batch rows), A10–A14, E7 | Measure 200-item batches on both builds against the spec's defaults for `GENOME_NEXUS_BATCH_TIMEOUT_MS`, `GENOME_NEXUS_CALL_TIMEOUT_MS` and `GENOME_NEXUS_UPSTREAM_CONCURRENCY`; propose any change as a spec amendment. Re-query items that fail with no cause singly, with a test for a batch that is all on the wrong build (E7, F24). |
 | T4.4 `get_server_info` | A19 | |
 | T4.5 Weekly live check | — | Scheduled workflow that calls the tools against the live API with no model, and opens an issue on drift. It also checks that a known ID still gets HTTP 200 from each endpoint I7 lists, so a removed route isn't read as "not found". A scheduled agent session runs the `weekly` eval tier the same week (`evals/README.md`). |
 
