@@ -41,6 +41,10 @@ describe('server', () => {
     const { tools } = await client.listTools();
     const include = (tools[0]?.inputSchema.properties?.['include'] ?? {}) as { description?: string };
     const description = include.description ?? '';
+    // Each description names exactly the values the schema offers, no leftover ones.
+    const named = (text: string, re: RegExp) => [...new Set([...text.matchAll(re)].map((m) => m[1]))].sort();
+    expect(named(ANNOTATE_VARIANT_DESCRIPTION, /"([a-z_]+)" (?:answers )?"/g)).toEqual([...INCLUDES].sort());
+    expect(named(description, /"([a-z_]+)": /g)).toEqual([...INCLUDES].sort());
     for (const value of INCLUDES) {
       expect(ANNOTATE_VARIANT_DESCRIPTION, value).toMatch(new RegExp(`"${value}" (answers )?"[^"]+\\?"`));
       expect(description, value).toMatch(new RegExp(`"${value}": [a-z][^"]*?\\?`));
