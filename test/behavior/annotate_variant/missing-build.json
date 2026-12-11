@@ -1,0 +1,14 @@
+{
+  "arguments": {
+    "variant": "7:g.140453136A>T"
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "INVALID_INPUT: genome_build is required for genomic HGVS, chromosome/start/end/ref/alt and rsID input: the same coordinates mean different variants on GRCh37 and GRCh38. Give \"GRCh37\" or \"GRCh38\"."
+      }
+    ],
+    "isError": true
+  }
+}

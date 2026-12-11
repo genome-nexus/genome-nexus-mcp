@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://www.genomenexus.org/annotation/7%3Ag.140753336A%3ET?isoformOverrideSource=mskcc&fields=annotation_summary",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"variant\":\"7:g.140753336A>T\",\"errorMessage\":\"Unable to parse HGVS notation '7:g.140753336A>T': Reference allele extracted from 7:140753336-140753336 (T) does not match reference allele given by HGVS notation 7:g.140753336A>T (A)\",\"originalVariantQuery\":\"7:g.140753336A>T\",\"successfully_annotated\":false}"
+  }
+}
