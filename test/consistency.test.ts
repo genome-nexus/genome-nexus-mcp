@@ -22,7 +22,6 @@ function instructionFiles(): string[] {
 /** Named on purpose before they exist, with the reason. */
 const NOT_YET: Readonly<Record<string, string>> = {
   'dist/': 'build output (npm run build); CI checks before it builds',
-  'docs/learnings/': 'created by the first milestone retro (AGENTS.md "Retro points")',
 };
 
 /**
