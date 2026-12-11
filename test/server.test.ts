@@ -10,6 +10,7 @@ import { GenomeNexusClient, callDeadline, type FetchLike } from '../src/client.j
 import { loadConfig } from '../src/config.js';
 import { GnError } from '../src/errors.js';
 import { start } from '../src/main.js';
+import { INCLUDES } from '../src/enrich.js';
 import { annotateVariantInput, annotateVariantOutput } from '../src/schemas.js';
 import { ANNOTATE_VARIANT_DESCRIPTION, createServer, failure, serverInstructions } from '../src/server.js';
 import { replayFetch } from './support/replay.js';
@@ -35,6 +36,14 @@ const texts = (r: CallToolResult) => r.content.map((c) => (c.type === 'text' ? c
 const noUpstream: FetchLike = () => Promise.reject(new Error('upstream was called'));
 
 describe('server', () => {
+  it('says which question each include value answers (A2)', async () => {
+    const client = await connect({}, noUpstream);
+    const { tools } = await client.listTools();
+    const include = (tools[0]?.inputSchema.properties?.['include'] ?? {}) as { description?: string };
+    const description = include.description ?? '';
+    for (const value of INCLUDES) expect(description, value).toMatch(new RegExp(`"${value}": [a-z][^"]*?\\?`));
+  });
+
   it('states research use and the wrong-build risk in its instructions and the tool description (E8, B7)', async () => {
     const client = await connect({}, noUpstream);
     const instructions = serverInstructions(loadConfig({}));

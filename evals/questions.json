@@ -174,8 +174,8 @@
     "question": "Which genome build's public Genome Nexus instance provides SIGNAL germline data, GRCh37 or GRCh38? Answer with the build name.",
     "answer": "GRCh37",
     "tier": "weekly",
-    "milestone": "M2",
-    "criteria": ["A4", "A19"],
+    "milestone": "M4",
+    "criteria": ["A19"],
     "findings": ["F2"],
     "verified": "/version annotationSourcesInfo: signal listed on GRCh37, absent on GRCh38"
   },
