@@ -242,12 +242,43 @@ describe('annotateVariant input and errors', () => {
     expect(urls).toEqual([]);
   });
 
-  it.each(['rs113488022', 'BRAF V600E', 'ENST00000288602:c.1799T>A'])('says %s is not supported yet, without calling upstream', async (variant) => {
+  it.each(['rs113488022', 'ENST00000288602:c.1799T>A'])('says %s is not supported yet, without calling upstream', async (variant) => {
     const { fetch, urls } = fake(() => ({}));
     const e = await failure(annotate({ variant, genome_build: 'GRCh37' }, {}, fetch));
     expect(e.code).toBe('INVALID_INPUT');
-    expect(e.message).toContain('genomic HGVS and chromosome/start/end/ref/alt input only');
+    expect(e.message).toContain('rsID and transcript input come in a later version');
     expect(urls).toEqual([]);
+  });
+
+  const isCanonical = (url: string) => new URL(url).pathname.startsWith('/ensembl/canonical-transcript/');
+
+  it("resolves a gene and protein change on the selected isoform's protein, in three-letter codes (B3, I2)", async () => {
+    const { fetch, urls } = fake((url) =>
+      isCanonical(url)
+        ? { transcriptId: 'ENST1', proteinId: 'ENSP1', hugoSymbols: ['G'] }
+        : { successfully_annotated: true, annotation_summary: { transcriptConsequenceSummary: { transcriptId: 'ENST1', hugoGeneSymbol: 'G', hgvspShort: 'p.V600E' } } },
+    );
+    const a = await annotate({ variant: 'G V600E', isoform_source: 'mskcc' }, {}, fetch);
+    expect(a.provenance).toMatchObject({ build: 'GRCh37', build_defaulted: true, transcript_id: 'ENST1' });
+    const annotation = new URL(urls.find((u) => u.includes('/annotation/'))!);
+    expect(decodeURIComponent(annotation.pathname)).toBe('/annotation/ENSP1:p.Val600Glu');
+    expect(annotation.searchParams.get('isoformOverrideSource')).toBe('mskcc');
+    // A8: both isoform sources pick ENST1 here, so the numbering is the same and there is no warning.
+    expect(a.warnings).toEqual([]);
+  });
+
+  it('reads only a JSON "not found: <symbol>" 404 as an unknown gene (I7)', async () => {
+    const fetch: FetchLike = (url) =>
+      Promise.resolve(isCanonical(url) ? new Response('', { status: 404 }) : new Response('{}', { status: 200 }));
+    expect((await failure(annotate({ variant: 'G V600E' }, {}, fetch))).code).toBe('UPSTREAM_ERROR');
+  });
+
+  it('returns NOT_FOUND for a protein change on a transcript with no protein (I2)', async () => {
+    const { fetch, urls } = fake(() => ({ transcriptId: 'ENST1', proteinId: null, hugoSymbols: ['G'] }));
+    const e = await failure(annotate({ variant: 'G V600E' }, {}, fetch));
+    expect(e.code).toBe('NOT_FOUND');
+    expect(e.message).toContain('ENST1, has no protein');
+    expect(urls.some((u) => u.includes('/annotation/'))).toBe(false);
   });
 
   it('refuses invalid input (I1)', async () => {
@@ -745,5 +776,81 @@ describe('annotateVariant input and errors', () => {
         : Promise.resolve(new Response(JSON.stringify({ successfully_annotated: true, annotation_summary: {} }), { status: 200 }));
     const a = await annotate({ variant: '1:g.1A>T', genome_build: 'GRCh37' }, {}, fetch);
     expect(a.provenance.genome_nexus_version).toBeNull();
+  });
+});
+
+describe('gene and change input on recorded responses (T3.1)', () => {
+  it('annotates BRAF V600E on the default build through the mskcc protein (B3, I2)', async () => {
+    const a = await annotate({ variant: 'BRAF V600E' });
+    expect(a.provenance).toMatchObject({ build: 'GRCh37', build_defaulted: true, transcript_id: 'ENST00000288602', isoform_source: 'mskcc' });
+    expect(a.gene.symbol).toBe('BRAF');
+    expect(a.transcript.protein_change).toBe('p.V600E');
+    expect(a.variant).toMatchObject({ chromosome: '7', start: 140453136, ref: 'A', alt: 'T' });
+    // Both isoform sources pick ENST00000288602 on GRCh37: no numbering warning.
+    expect(a.warnings).toEqual([]);
+  });
+
+  it('annotates a gene and cDNA change through the transcript (I2)', async () => {
+    const a = await annotate({ variant: 'BRAF c.1799T>A', genome_build: 'GRCh37' });
+    expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000288602', protein_change: 'p.V600E' });
+    expect(a.variant).toMatchObject({ start: 140453136, ref: 'A', alt: 'T' });
+  });
+
+  it('gives genomic-level enrichments for a gene and change (A3, I2)', async () => {
+    const a = await annotate({ variant: 'BRAF V600E', genome_build: 'GRCh37', include: ['clinvar'] });
+    expect(a.enrichments?.clinvar).toMatchObject({ status: 'found', variation_id: '13961' });
+  });
+
+  it('resolves BRAF V600E on GRCh38 on the mskcc transcript, leaves out alleles that may be on the transcript strand, and says numbering wasn\'t checked (I2, F18, A8)', async () => {
+    const a = await annotate({ variant: 'BRAF V600E', genome_build: 'GRCh38' });
+    expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000646891', protein_change: 'p.V600E' });
+    expect(a.variant).toMatchObject({ chromosome: '7', start: 140753336, ref: null, alt: null });
+    expect(a.warnings.join(' ')).toContain('genome-nexus/genome-nexus#898');
+    expect(a.warnings.join(' ')).toContain("Protein numbering wasn't checked against the uniprot transcript (upstream's default), ENST00000288602");
+  });
+
+  it('resolves TP53 p.R273H on GRCh38 with the position only (I2, F18)', async () => {
+    const a = await annotate({ variant: 'TP53 p.R273H', genome_build: 'GRCh38' });
+    expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000269305', protein_change: 'p.R273H' });
+    expect(a.variant).toMatchObject({ chromosome: '17', start: 7673802, ref: null, alt: null });
+  });
+
+  it('reports the official symbol for a synonym (F23)', async () => {
+    const a = await annotate({ variant: 'p53 R273H', genome_build: 'GRCh37' });
+    expect(a.gene.symbol).toBe('TP53');
+    expect(a.warnings).toContain('Genome Nexus resolved the gene symbol p53 to TP53.');
+  });
+
+  it.each(['GRCh37', 'GRCh38'] as const)('returns NOT_FOUND for an unknown gene on %s (I7)', async (build) => {
+    const e = await failure(annotate({ variant: 'NOTAGENE1 V600E', genome_build: build }));
+    expect(e.code).toBe('NOT_FOUND');
+    expect(e.message).toBe(`Gene symbol NOTAGENE1 is not known to Genome Nexus on ${build}.`);
+  });
+
+  it('returns REF_MISMATCH when the reference amino acid is wrong for the transcript (I2, E7)', async () => {
+    const e = await failure(annotate({ variant: 'BRAF A600E', genome_build: 'GRCh37' }));
+    expect(e.code).toBe('REF_MISMATCH');
+    expect(e.message).toContain("BRAF's mskcc transcript ENST00000288602 on GRCh37");
+    expect(e.details.upstreamText).toMatch(/Sequence translated from reference .* does not match input sequence/);
+  });
+
+  it('returns REF_MISMATCH for BRAF V600E on the GRCh38 uniprot transcript, which numbers it V640 (I2, F15)', async () => {
+    const e = await failure(annotate({ variant: 'BRAF V600E', genome_build: 'GRCh38', isoform_source: 'uniprot' }));
+    expect(e.code).toBe('REF_MISMATCH');
+    expect(e.message).toContain('the other isoform_source may match');
+    const a = await annotate({ variant: 'BRAF V640E', genome_build: 'GRCh38', isoform_source: 'uniprot' });
+    expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000288602', protein_change: 'p.V640E' });
+  });
+
+  it('returns NOT_FOUND naming the transcript for a change upstream cannot resolve (I3)', async () => {
+    const e = await failure(annotate({ variant: 'BRAF V9999E', genome_build: 'GRCh37' }));
+    expect(e.code).toBe('NOT_FOUND');
+    expect(e.message).toContain('could not resolve BRAF p.V9999E on BRAF\'s mskcc transcript ENST00000288602 on GRCh37');
+  });
+
+  it('says numbering wasn\'t checked when the two isoform sources pick different transcripts (A8)', async () => {
+    const a = await annotate({ variant: 'KRAS G12D', genome_build: 'GRCh37' });
+    expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000311936', protein_change: 'p.G12D' });
+    expect(a.warnings.join(' ')).toContain("Protein numbering wasn't checked against the uniprot transcript (upstream's default), ENST00000256078");
   });
 });

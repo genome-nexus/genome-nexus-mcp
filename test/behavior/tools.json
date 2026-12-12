@@ -4,13 +4,13 @@
     {
       "name": "annotate_variant",
       "title": "Annotate a variant",
-      "description": "Annotate one human variant: gene, transcript and RefSeq ID, HGVS c. and p., consequence, variant classification, exon, SIFT, PolyPhen and AlphaMissense, with provenance and warnings. For research use only; not a diagnostic device. Do not use its output for clinical decisions. This version accepts genomic HGVS and chromosome,start,end,ref,alt input, and needs genome_build for them. Coordinates mean different variants on GRCh37 and GRCh38, and a wrong build can annotate silently when the reference base happens to match, so confirm the build with the user when the variant's source does not state it. A REF_MISMATCH error says whether the reference allele matches on the other build, when that build is turned on; call again with that genome_build only if the variant's source supports it. Extra data comes only when asked for with include: \"clinvar\" answers \"what clinical significance (e.g. pathogenic) has ClinVar recorded for it?\" (mostly germline classifications, not somatic oncogenicity), \"hotspots\" \"is it a cancer hotspot?\", \"population_frequency\" \"how common is it?\", \"ptms\" \"does it hit a modification site?\" and \"mutation_assessor\" \"how damaging is the protein change?\". Read warnings[] before interpreting the result.",
+      "description": "Annotate one human variant: gene, transcript and RefSeq ID, HGVS c. and p., consequence, variant classification, exon, SIFT, PolyPhen and AlphaMissense, with provenance and warnings. For research use only; not a diagnostic device. Do not use its output for clinical decisions. This version accepts genomic HGVS and chromosome,start,end,ref,alt input, which need genome_build (Coordinates mean different variants on GRCh37 and GRCh38, and a wrong build can annotate silently when the reference base happens to match, so confirm the build with the user when the variant's source does not state it.), and a gene with a protein or cDNA change (BRAF V600E, KRAS c.35G>A), which is resolved on the isoform source's transcript and uses the server's default build unless genome_build is given. A REF_MISMATCH error says whether the reference allele matches on the other build, when that build is turned on; call again with that genome_build only if the variant's source supports it. Extra data comes only when asked for with include: \"clinvar\" answers \"what clinical significance (e.g. pathogenic) has ClinVar recorded for it?\" (mostly germline classifications, not somatic oncogenicity), \"hotspots\" \"is it a cancer hotspot?\", \"population_frequency\" \"how common is it?\", \"ptms\" \"does it hit a modification site?\" and \"mutation_assessor\" \"how damaging is the protein change?\". Read warnings[] before interpreting the result.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "variant": {
             "type": "string",
-            "description": "One variant, as genomic HGVS (7:g.140453136A>T; a chr prefix is allowed) or chromosome,start,end,ref,alt (7,140453136,140453136,A,T or 7:140453136 A>T; - for an empty allele)."
+            "description": "One variant, as genomic HGVS (7:g.140453136A>T; a chr prefix is allowed), chromosome,start,end,ref,alt (7,140453136,140453136,A,T or 7:140453136 A>T; - for an empty allele), or a gene and a protein or cDNA change (BRAF V600E, TP53 p.Arg273His, KRAS c.35G>A)."
           },
           "genome_build": {
             "type": "string",
@@ -18,7 +18,7 @@
               "GRCh37",
               "GRCh38"
             ],
-            "description": "Genome build of the coordinates: \"GRCh37\" (hg19) or \"GRCh38\" (hg38). Required for genomic HGVS and chromosome,start,end,ref,alt input. Confirm it with the user when the variant's source does not state it."
+            "description": "Genome build: \"GRCh37\" (hg19) or \"GRCh38\" (hg38). Required for genomic HGVS and chromosome,start,end,ref,alt input; confirm it with the user when the variant's source does not state it. For a gene and change it defaults to the server's default build."
           },
           "isoform_source": {
             "type": "string",

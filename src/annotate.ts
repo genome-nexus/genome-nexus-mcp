@@ -1,13 +1,15 @@
-// annotate_variant on genomic HGVS and chromosome/start/end/ref/alt input (docs/plan.md T2.3):
+// annotate_variant on genomic HGVS and chromosome/start/end/ref/alt input (docs/plan.md T2.3), and on
+// a gene plus a protein or cDNA change, resolved through the selected isoform's transcript (T3.1, I2):
 // one upstream annotation through /annotation (U1), mapped to the fields of spec A1, with
-// provenance (E1), the reference-mismatch diagnosis (B6), upstream errors mapped to E4 codes (E7) and
-// the protein-numbering warning (A8). Enrichments (A2–A4, E2) come in a later PR.
+// provenance (E1), the reference-mismatch diagnosis (B6), upstream errors mapped to E4 codes (E7),
+// the protein-numbering warning (A8) and enrichments (A2–A4, E2).
 import { path, type Deadline, type GenomeNexusClient, type UpstreamPath } from './client.js';
 import type { Build, Config, IsoformSource } from './config.js';
 import { GnError } from './errors.js';
 import { isCoordinateInput, parseVariant, type VariantInput } from './input.js';
 import { INCLUDES, dataSources, enrichments, sentBlocks, upstreamFields, type DataSource, type Enrichments, type Include } from './enrich.js';
 import { num, record, text } from './fields.js';
+import { geneTranscript, threeLetter, type GeneTranscript } from './resolve.js';
 
 export interface AnnotateArgs {
   readonly variant: string;
@@ -80,19 +82,28 @@ function allele(value: unknown): string | null {
   return typeof value === 'string' && /^(?:[ACGTN]+|-)$/.test(value) ? value : null;
 }
 
-function annotationPath(input: VariantInput): UpstreamPath {
+function annotationPath(input: VariantInput, gene: GeneTranscript | null): UpstreamPath {
   if (input.kind === 'genomic_hgvs') return path`/annotation/${input.hgvsg}`;
   if (input.kind === 'coordinates') {
     return path`/annotation/genomic/${[input.chromosome, input.start, input.end, input.ref, input.alt].join(',')}`;
   }
-  throw new GnError('INVALID_INPUT', 'This server version annotates genomic HGVS and chromosome/start/end/ref/alt input only.');
+  // I2: through the selected isoform's transcript, `ENSP…:p.` with three-letter codes or `ENST…:c.`.
+  if (input.kind === 'gene_protein' && gene?.proteinId != null) return path`/annotation/${`${gene.proteinId}:${threeLetter(input.change)}`}`;
+  if (input.kind === 'gene_cdna' && gene !== null) return path`/annotation/${`${gene.transcriptId}:${input.change}`}`;
+  throw new GnError('INVALID_INPUT', 'This server version annotates genomic HGVS, chromosome/start/end/ref/alt and gene input only.');
 }
 
 function describe(input: VariantInput): string {
   if (input.kind === 'genomic_hgvs') return input.hgvsg;
   if (input.kind === 'coordinates') return `${input.chromosome},${input.start},${input.end},${input.ref},${input.alt}`;
+  if (input.kind === 'gene_protein' || input.kind === 'gene_cdna') return `${input.gene} ${input.change}`;
   return 'the variant';
 }
+
+type GeneInput = Extract<VariantInput, { kind: 'gene_protein' | 'gene_cdna' }>;
+const isGene = (input: VariantInput): input is GeneInput => input.kind === 'gene_protein' || input.kind === 'gene_cdna';
+// On the transcript route a mismatch is in the reference amino acid as well as the reference base.
+const TRANSCRIPT_MISMATCH = /Sequence translated from reference .* does not match input sequence|Reference allele extracted from .* does not match/i;
 
 export async function annotateVariant(
   client: GenomeNexusClient,
@@ -107,10 +118,10 @@ export async function annotateVariant(
       'genome_build is required for genomic HGVS, chromosome/start/end/ref/alt and rsID input: the same coordinates mean different variants on GRCh37 and GRCh38. Give "GRCh37" or "GRCh38".',
     );
   }
-  if (input.kind !== 'genomic_hgvs' && input.kind !== 'coordinates') {
+  if (input.kind === 'rsid' || input.kind === 'transcript_hgvs') {
     throw new GnError(
       'INVALID_INPUT',
-      'This server version annotates genomic HGVS and chromosome/start/end/ref/alt input only; rsID, transcript and gene input come in a later version. Give the variant as genomic HGVS (e.g. 7:g.140453136A>T).',
+      'This server version annotates genomic HGVS, chromosome/start/end/ref/alt and gene plus protein or cDNA change input; rsID and transcript input come in a later version. Give the variant as genomic HGVS (e.g. 7:g.140453136A>T) or as a gene and change (e.g. BRAF V600E).',
     );
   }
   const build = args.genome_build ?? config.defaultBuild;
@@ -137,7 +148,12 @@ async function annotate(
   // In INCLUDES order, so the upstream request and data_sources don't depend on the caller's order.
   const includes = INCLUDES.filter((i) => args.include?.includes(i));
   const query = { isoformOverrideSource: isoform, fields: upstreamFields(includes) };
-  const target = annotationPath(input);
+  // I2: a gene and change are resolved on the selected isoform's transcript, found first.
+  const resolved = isGene(input) ? await geneTranscript(client, build, input.gene, isoform, deadline) : null;
+  if (input.kind === 'gene_protein' && resolved?.proteinId === null) {
+    throw new GnError('NOT_FOUND', `The ${isoform} transcript of ${input.gene} on ${build}, ${resolved.transcriptId}, has no protein, so ${input.change} can't be resolved on it.`);
+  }
+  const target = annotationPath(input, resolved);
 
   const main = client.request(build, { path: target, query }, deadline);
   // A8's reference request starts as soon as the main one is back, alongside /version.
@@ -145,6 +161,7 @@ async function annotate(
     const s = record(record(record(r)['annotation_summary'])['transcriptConsequenceSummary']);
     const change = record(r)['successfully_annotated'] === true ? proteinChangeOf(s) : null;
     if (change === null) return null;
+    if (isGene(input) && resolved !== null) return transcriptNumbering(client, build, input.gene, isoform, resolved.transcriptId, deadline);
     const ids = { transcriptId: text(s['transcriptId']), proteinChange: change, gene: text(s['hugoGeneSymbol']) };
     return numberingWarning(client, build, target, isoform, ids, deadline);
   });
@@ -160,6 +177,7 @@ async function annotate(
   const version = text(record(record(record(versionBody)['genomeNexus'])['server'])['version']);
   const body = record(raw);
   if (body['successfully_annotated'] !== true) {
+    if (isGene(input) && resolved !== null) throw geneError(input, resolved, build, isoform, text(body['errorMessage']));
     throw await annotationError(client, config, build, target, query, input, text(body['errorMessage']), deadline);
   }
 
@@ -173,6 +191,16 @@ async function annotate(
   const alphaMissense = record(selected['alphaMissense']);
   const warnings: string[] = [];
   if (transcriptId === null) warnings.push('Upstream reports no transcript for this variant (e.g. an intergenic variant), so no transcript-level fields are given.');
+  if (isGene(input) && resolved?.symbol != null && resolved.symbol.toUpperCase() !== input.gene.toUpperCase()) {
+    warnings.push(`Genome Nexus resolved the gene symbol ${input.gene} to ${resolved.symbol}.`);
+  }
+  // F18, genome-nexus/genome-nexus#898: on GRCh38, transcript-based input can get its alleles on the transcript strand.
+  const strandUnsure = isGene(input) && build === 'GRCh38';
+  if (strandUnsure) {
+    warnings.push(
+      'On GRCh38, upstream may report the alleles of a change given on a transcript on the transcript strand (genome-nexus/genome-nexus#898), so ref and alt are left out; the position is given.',
+    );
+  }
   const enriched = includes.length > 0 ? enrichments(body, build, includes, transcriptId, warnings) : null;
   const numberingNote = await numbering;
   if (numberingNote !== null) warnings.push(numberingNote);
@@ -191,8 +219,8 @@ async function annotate(
       chromosome: text(location['chromosome']),
       start: num(location['start']),
       end: num(location['end']),
-      ref: allele(location['referenceAllele']),
-      alt: allele(location['variantAllele']),
+      ref: strandUnsure ? null : allele(location['referenceAllele']),
+      alt: strandUnsure ? null : allele(location['variantAllele']),
       type: text(summary['variantType']),
     },
     gene: { symbol: gene, entrez_id: text(selected['entrezGeneId']) },
@@ -284,6 +312,50 @@ async function numberingWarning(
     `${numberingOnly ? NUMBERING_DIFFERS : 'Protein change differs between isoforms'}: ${here} is ${otherChange} on ${otherId} (${reference}). ` +
     'Use the protein change that matches the transcript your source uses.'
   );
+}
+
+/**
+ * A8 for a change resolved on a transcript (I2): upstream annotates it on that transcript whatever the
+ * isoform source, so the reference request can't compare numbering. Until the change has a verified
+ * HGVS-g (I5), the row says so when the reference source picks another transcript.
+ */
+async function transcriptNumbering(
+  client: GenomeNexusClient,
+  build: Build,
+  gene: string,
+  isoform: IsoformSource,
+  transcriptId: string,
+  deadline: Deadline,
+): Promise<string | null> {
+  const reference: IsoformSource = isoform === 'uniprot' ? 'mskcc' : 'uniprot';
+  const named = reference === 'uniprot' ? "the uniprot transcript (upstream's default)" : 'the mskcc transcript';
+  let other: string;
+  try {
+    other = (await geneTranscript(client, build, gene, reference, deadline)).transcriptId;
+  } catch (e) {
+    if (!(e instanceof GnError)) throw e;
+    const why = e.code === 'UPSTREAM_TIMEOUT' ? "that request didn't finish in time" : 'that request failed';
+    return `Protein numbering wasn't checked against ${named}: ${why}.`;
+  }
+  if (other === transcriptId) return null;
+  return (
+    `Protein numbering wasn't checked against ${named}, ${other}: the change was resolved on ${transcriptId} (${isoform}) only, ` +
+    'and the two transcripts can number residues differently.'
+  );
+}
+
+/** E7 for a gene and change (I2): a reference mismatch on the transcript, or a change upstream couldn't resolve on it. */
+function geneError(input: GeneInput, gene: GeneTranscript, build: Build, isoform: IsoformSource, message: string | null): GnError {
+  const upstream = message === null ? {} : { upstreamText: message };
+  const on = `${gene.symbol ?? input.gene}'s ${isoform} transcript ${gene.transcriptId} on ${build}`;
+  if (message !== null && TRANSCRIPT_MISMATCH.test(message)) {
+    return new GnError(
+      'REF_MISMATCH',
+      `${describe(input)} doesn't match the reference sequence of ${on}. Check the change; protein numbering can differ between isoforms (e.g. BRAF V600E is V640E on GRCh38's uniprot transcript), so the other isoform_source may match.`,
+      upstream,
+    );
+  }
+  return new GnError('NOT_FOUND', `Genome Nexus could not resolve ${describe(input)} on ${on}. Check the change.`, upstream);
 }
 
 /** Starts A8's warning when only the position differs; other warnings key off it. */
