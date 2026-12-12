@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://www.genomenexus.org/annotation/ENST00000288602%3Ac.1799G%3EA?isoformOverrideSource=mskcc&fields=annotation_summary",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"variant\":\"ENST00000288602:c.1799G>A\",\"errorMessage\":\"Unable to parse HGVS notation 'ENST00000288602:c.1799G>A':  : Reference allele extracted from ENST00000288602:140453136-140453136 (T) does not match reference allele given by HGVS notation ENST00000288602:c.1799G>A (G): Could not get a Transcript object for 'ENST00000288602'\",\"originalVariantQuery\":\"ENST00000288602:c.1799G>A\",\"successfully_annotated\":false}"
+  }
+}
