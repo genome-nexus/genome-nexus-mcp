@@ -182,8 +182,9 @@ describe('annotateVariant on recorded responses', () => {
     expect(a.transcript.protein_change).toBe('p.T639I');
     expect(a.enrichments?.ptms).toEqual({ status: 'unavailable' });
     expect(a.warnings.join(' ')).toContain('ENST00000288602.6, not the selected ENST00000288602.11');
-    expect(a.enrichments?.mutation_assessor).toEqual({ status: 'none_found' });
-    expect(a.warnings.join(' ')).toContain('Mutation Assessor returned no score, but it scores changes in UniProt numbering');
+    // Upstream sends no mutation_assessor block for this missense change, as for BRAF V600E on GRCh38 (#48).
+    expect(a.enrichments?.mutation_assessor).toEqual({ status: 'unavailable' });
+    expect(a.warnings).toContain('Upstream sent no Mutation Assessor data for this call, so it is unavailable here; that does not mean there is no record.');
   });
 
   it('gives gnomAD and Mutation Assessor on GRCh38 (A3)', async () => {
@@ -195,6 +196,38 @@ describe('annotateVariant on recorded responses', () => {
       gnomad_genome: { allele_frequency: expect.any(Number), allele_count: expect.any(Number), allele_number: expect.any(Number) },
     });
     expect(a.enrichments?.mutation_assessor).toMatchObject({ status: 'found', protein_change: 'p.R273H' });
+  });
+
+  // Q6 (#48): what upstream sends for ptms and mutation_assessor when the variant has no protein change
+  // to score, recorded on both builds.
+  it.each([
+    ['intronic', 'GRCh37', '17:g.7579000G>A'],
+    ['intronic', 'GRCh38', '17:g.7675682G>A'],
+    ['splice acceptor', 'GRCh37', '17:g.7578555C>T'],
+    ['splice acceptor', 'GRCh38', '17:g.7675237C>T'],
+    ['nonsense', 'GRCh37', '17:g.7578212G>A'],
+    ['nonsense', 'GRCh38', '17:g.7674894G>A'],
+  ] as const)('gets a ptms block and no Mutation Assessor score for a TP53 %s variant on %s (A3, A4, Q6)', async (_kind, build, variant) => {
+    const a = await annotate({ variant, genome_build: build, include: ['ptms', 'mutation_assessor'] });
+    expect(a.transcript.transcript_id).toBe('ENST00000269305');
+    // The block comes through (no "sent no" warning); PTMs can still be unavailable by A4's version check.
+    expect(a.warnings.join(' ')).not.toContain('Upstream sent no');
+    expect(a.enrichments?.mutation_assessor).toEqual({ status: 'none_found' });
+  });
+
+  it('says none found for PTMs at an intronic position, which has no residue (A3, A4, Q6)', async () => {
+    const a = await annotate({ variant: '17:g.7579000G>A', genome_build: 'GRCh37', include: ['ptms'] });
+    expect(a.transcript.protein_change).toBeNull();
+    expect(a.enrichments?.ptms).toEqual({ status: 'none_found' });
+  });
+
+  it('reports Mutation Assessor as unavailable for BRAF V600E on GRCh38, which upstream scores on GRCh37 (A3, A4, Q6)', async () => {
+    const grch37 = await annotate({ variant: '7:g.140453136A>T', genome_build: 'GRCh37', include: ['mutation_assessor'] });
+    expect(grch37.enrichments?.mutation_assessor).toMatchObject({ status: 'found', protein_change: 'p.V600E', score: expect.any(Number) });
+    const grch38 = await annotate({ variant: '7:g.140753336A>T', genome_build: 'GRCh38', include: ['mutation_assessor'] });
+    expect(grch38.transcript.protein_change).toBe('p.V600E');
+    expect(grch38.enrichments?.mutation_assessor).toEqual({ status: 'unavailable' });
+    expect(grch38.warnings).toContain('Upstream sent no Mutation Assessor data for this call, so it is unavailable here; that does not mean there is no record.');
   });
 
   it('says none found for PTMs and Mutation Assessor on an intergenic variant, whose blocks upstream leaves out (A3, A4)', async () => {
@@ -369,7 +402,11 @@ describe('annotateVariant input and errors', () => {
   it('warns that Mutation Assessor may score the change elsewhere only for a missense change (A3, E3)', async () => {
     const withClass = (changes: Record<string, string>, variantClassification: string) => (url: string) => {
       const body = byIsoform(changes)(url);
-      return { ...body, annotation_summary: { transcriptConsequenceSummary: { ...body.annotation_summary.transcriptConsequenceSummary, variantClassification } } };
+      return {
+        ...body,
+        annotation_summary: { transcriptConsequenceSummary: { ...body.annotation_summary.transcriptConsequenceSummary, variantClassification } },
+        mutation_assessor: null,
+      };
     };
     const missense = fake(withClass({ uniprot: 'p.T639I', mskcc: 'p.T599I' }, 'Missense_Mutation'));
     const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh38', isoform_source: 'uniprot', include: ['mutation_assessor'] }, {}, missense.fetch);
@@ -606,7 +643,7 @@ describe('annotateVariant input and errors', () => {
   });
 
   it('says none found when upstream has no Mutation Assessor score or gnomAD record (A3)', async () => {
-    const { fetch } = withEnrichment({ mutation_assessor: null, my_variant_info: { annotation: {} } });
+    const { fetch } = withEnrichment({ mutation_assessor: null, my_variant_info: { annotation: {} }, ptms: { annotation: [] } });
     const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh38', include: ['mutation_assessor', 'population_frequency', 'ptms'] }, {}, fetch);
     expect(a.enrichments).toEqual({ population_frequency: { status: 'none_found' }, ptms: { status: 'none_found' }, mutation_assessor: { status: 'none_found' } });
   });
@@ -615,12 +652,12 @@ describe('annotateVariant input and errors', () => {
     const { fetch } = withEnrichment({});
     const include = ['clinvar', 'hotspots', 'population_frequency', 'ptms', 'mutation_assessor'] as const;
     const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: [...include] }, {}, fetch);
-    // With no protein position there is nothing to key a PTM to, and a missing mutation_assessor block means no score.
+    // Upstream sends a ptms block whenever there is a transcript (#48); Mutation Assessor scores only missense changes.
     expect(a.enrichments).toEqual({
       clinvar: { status: 'unavailable' },
       hotspots: { status: 'unavailable' },
       population_frequency: { status: 'unavailable' },
-      ptms: { status: 'none_found' },
+      ptms: { status: 'unavailable' },
       mutation_assessor: { status: 'none_found' },
     });
     expect(a.provenance.data_sources.map((d) => d.source)).toEqual(['Ensembl VEP']);
@@ -628,7 +665,18 @@ describe('annotateVariant input and errors', () => {
       'Upstream sent no ClinVar data for this call, so it is unavailable here; that does not mean there is no record.',
       'Upstream sent no Cancer hotspot data for this call, so it is unavailable here; that does not mean there is no record.',
       'Upstream sent no gnomAD data for this call, so it is unavailable here; that does not mean there is no record.',
+      'Upstream sent no PTM data for this call, so it is unavailable here; that does not mean there is no record.',
     ]);
+  });
+
+  it('reports a missense change with no mutation_assessor block as unavailable, not "no score" (A4, Q6)', async () => {
+    const { fetch } = fake(() => ({
+      successfully_annotated: true,
+      annotation_summary: { transcriptConsequenceSummary: { transcriptId: 'ENST1', hgvspShort: 'p.V600E', variantClassification: 'Missense_Mutation' } },
+    }));
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh38', include: ['mutation_assessor'] }, {}, fetch);
+    expect(a.enrichments).toEqual({ mutation_assessor: { status: 'unavailable' } });
+    expect(a.warnings).toContain('Upstream sent no Mutation Assessor data for this call, so it is unavailable here; that does not mean there is no record.');
   });
 
   it('gives none found for an empty ClinVar record (A3)', async () => {
