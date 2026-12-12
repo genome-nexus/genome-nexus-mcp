@@ -10,6 +10,7 @@ import { isCoordinateInput, parseVariant, type VariantInput } from './input.js';
 import { INCLUDES, dataSources, enrichments, sentBlocks, upstreamFields, type DataSource, type Enrichments, type Include } from './enrich.js';
 import { num, record, text } from './fields.js';
 import { geneTranscript, threeLetter, type GeneTranscript } from './resolve.js';
+import { fromSearch, substitution } from './search.js';
 
 export interface AnnotateArgs {
   readonly variant: string;
@@ -31,8 +32,20 @@ export interface TranscriptRow {
   readonly selected: boolean;
 }
 
+export interface Candidate {
+  readonly hgvsg: string;
+  readonly chromosome: string | null;
+  readonly start: number | null;
+  readonly end: number | null;
+  readonly ref: string | null;
+  readonly alt: string | null;
+  readonly hgvsc: string | null;
+}
+
 export interface Annotation {
-  readonly status: 'annotated';
+  /** `needs_disambiguation` (I4): a protein change with several genomic candidates, which are listed. */
+  readonly status: 'annotated' | 'needs_disambiguation';
+  readonly candidates?: readonly Candidate[] | undefined;
   readonly variant: {
     readonly hgvsg: string | null;
     readonly chromosome: string | null;
@@ -143,6 +156,8 @@ async function annotate(
   build: Build,
   defaulted: boolean,
   deadline: Deadline,
+  // False for I4's candidates: A8 doesn't apply to a needs_disambiguation row.
+  checkNumbering = true,
 ): Promise<Annotation> {
   const isoform = args.isoform_source ?? config.defaultIsoform;
   // In INCLUDES order, so the upstream request and data_sources don't depend on the caller's order.
@@ -160,7 +175,7 @@ async function annotate(
   const numbering = main.then((r) => {
     const s = record(record(record(r)['annotation_summary'])['transcriptConsequenceSummary']);
     const change = record(r)['successfully_annotated'] === true ? proteinChangeOf(s) : null;
-    if (change === null) return null;
+    if (change === null || !checkNumbering) return null;
     // For a gene and change too: with the other isoform source, upstream annotates the same input on that source's transcript.
     const ids = { transcriptId: text(s['transcriptId']), proteinChange: change, gene: text(s['hugoGeneSymbol']) };
     return numberingWarning(client, build, target, isoform, ids, deadline);
@@ -177,7 +192,25 @@ async function annotate(
   const version = text(record(record(record(versionBody)['genomeNexus'])['server'])['version']);
   const body = record(raw);
   if (body['successfully_annotated'] !== true) {
-    if (isGene(input) && resolved !== null) throw geneError(input, resolved, build, isoform, text(body['errorMessage']));
+    const message = text(body['errorMessage']);
+    // I3: a protein substitution the transcript can't resolve, other than by a reference mismatch, goes to /search.
+    const change = input.kind === 'gene_protein' ? substitution(input.change) : null;
+    if (isGene(input) && resolved?.proteinId != null && change !== null && !(message !== null && TRANSCRIPT_MISMATCH.test(message))) {
+      return fromSearch({
+        client,
+        build,
+        isoform,
+        args,
+        described: describe(input),
+        gene: { ...resolved, symbol: resolved.symbol ?? input.gene, proteinId: resolved.proteinId },
+        change,
+        message,
+        lead: synonym(input, resolved),
+        deadline,
+        annotate: (hgvsg, rowArgs, checkNumbering) => annotate(client, config, rowArgs, parseVariant(hgvsg), build, defaulted, deadline, checkNumbering),
+      });
+    }
+    if (isGene(input) && resolved !== null) throw geneError(input, resolved, build, isoform, message);
     throw await annotationError(client, config, build, target, query, input, text(body['errorMessage']), deadline);
   }
 
@@ -198,9 +231,7 @@ async function annotate(
   const alphaMissense = record(selected['alphaMissense']);
   const warnings: string[] = [];
   if (transcriptId === null) warnings.push('Upstream reports no transcript for this variant (e.g. an intergenic variant), so no transcript-level fields are given.');
-  if (isGene(input) && resolved?.symbol != null && resolved.symbol.toUpperCase() !== input.gene.toUpperCase()) {
-    warnings.push(`Genome Nexus resolved the gene symbol ${input.gene} to ${resolved.symbol}.`);
-  }
+  if (isGene(input) && resolved !== null) warnings.push(...synonym(input, resolved));
   // F18, genome-nexus/genome-nexus#898: on GRCh38, transcript-based input on a minus-strand gene gets its alleles on the
   // transcript strand; upstream then reports strand -1 (recorded: BRAF, TP53), and 1 with genomic alleles (PIK3CA).
   const strandUnsure = isGene(input) && build === 'GRCh38' && body['strand'] !== 1;
@@ -333,6 +364,10 @@ async function numberingWarning(
  * isoform source, so the reference request can't compare numbering. Until the change has a verified
  * HGVS-g (I5), the row says so when the reference source picks another transcript.
  */
+function synonym(input: GeneInput, gene: GeneTranscript): string[] {
+  return gene.symbol !== null && gene.symbol.toUpperCase() !== input.gene.toUpperCase() ? [`Genome Nexus resolved the gene symbol ${input.gene} to ${gene.symbol}.`] : [];
+}
+
 /** E7 for a gene and change (I2): a reference mismatch on the transcript, or a change upstream couldn't resolve on it. */
 function geneError(input: GeneInput, gene: GeneTranscript, build: Build, isoform: IsoformSource, message: string | null): GnError {
   const upstream = message === null ? {} : { upstreamText: message };
