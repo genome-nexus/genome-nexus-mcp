@@ -207,6 +207,12 @@ describe('annotateVariant on recorded responses', () => {
     ['splice acceptor', 'GRCh38', '17:g.7675237C>T'],
     ['nonsense', 'GRCh37', '17:g.7578212G>A'],
     ['nonsense', 'GRCh38', '17:g.7674894G>A'],
+    ['synonymous (p.R213=)', 'GRCh37', '17:g.7578210T>C'],
+    ['synonymous (p.R213=)', 'GRCh38', '17:g.7674892T>C'],
+    ['in-frame deletion', 'GRCh37', '17:g.7578458_7578460del'],
+    ['in-frame deletion', 'GRCh38', '17:g.7675140_7675142del'],
+    ['frameshift', 'GRCh37', '17:g.7578461del'],
+    ['frameshift', 'GRCh38', '17:g.7675143del'],
   ] as const)('gets a ptms block and no Mutation Assessor score for a TP53 %s variant on %s (A3, A4, Q6)', async (_kind, build, variant) => {
     const a = await annotate({ variant, genome_build: build, include: ['ptms', 'mutation_assessor'] });
     expect(a.transcript.transcript_id).toBe('ENST00000269305');
@@ -666,13 +672,14 @@ describe('annotateVariant input and errors', () => {
     const { fetch } = withEnrichment({});
     const include = ['clinvar', 'hotspots', 'population_frequency', 'ptms', 'mutation_assessor'] as const;
     const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: [...include] }, {}, fetch);
-    // Upstream sends a ptms block whenever there is a transcript (#48); Mutation Assessor scores only missense changes.
+    // Upstream sends a ptms block whenever there is a transcript (#48). With no variant classification it
+    // can't be told whether Mutation Assessor would score the change, so that's unavailable too.
     expect(a.enrichments).toEqual({
       clinvar: { status: 'unavailable' },
       hotspots: { status: 'unavailable' },
       population_frequency: { status: 'unavailable' },
       ptms: { status: 'unavailable' },
-      mutation_assessor: { status: 'none_found' },
+      mutation_assessor: { status: 'unavailable' },
     });
     expect(a.provenance.data_sources.map((d) => d.source)).toEqual(['Ensembl VEP']);
     expect(a.warnings).toEqual([
@@ -680,6 +687,7 @@ describe('annotateVariant input and errors', () => {
       'Upstream sent no Cancer hotspot data for this call, so it is unavailable here; that does not mean there is no record.',
       'Upstream sent no gnomAD data for this call, so it is unavailable here; that does not mean there is no record.',
       'Upstream sent no PTM data for this call, so it is unavailable here; that does not mean there is no record.',
+      'Upstream sent no Mutation Assessor data for this call, so it is unavailable here; that does not mean there is no record.',
     ]);
   });
 

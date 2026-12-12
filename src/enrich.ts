@@ -110,15 +110,18 @@ export function enrichments(
     mutation_assessor?: MutationAssessor;
   } = {};
   // Recorded on both builds (#48): upstream sends no hotspots or ptms block for an intergenic variant
-  // (no transcript to key a record to), but sends ptms for the TP53 intronic, splice, nonsense and
-  // missense variants recorded. It sends no mutation_assessor block for the intronic, splice, nonsense
-  // and intergenic variants recorded (Mutation Assessor scores only missense changes), and none for some
-  // missense changes it does score (BRAF V600E on GRCh38). Otherwise a missing block means unavailable.
+  // (no transcript to key a record to), but sends ptms for every TP53 variant recorded (intronic, splice,
+  // nonsense, synonymous, in-frame deletion, frameshift, missense). It sends no mutation_assessor block
+  // for those that aren't missense, nor for the intergenic one, and none for some missense changes it
+  // does score (BRAF V600E on GRCh38). Otherwise a missing block means unavailable.
   const selected = record(record(body['annotation_summary'])['transcriptConsequenceSummary']);
-  const missense = text(selected['variantClassification']) === 'Missense_Mutation';
+  // Mutation Assessor scores only missense changes: with no transcript, or a classification other than
+  // missense, a missing block is "no score"; with no classification it can't be told, so it's unavailable.
+  const classification = text(selected['variantClassification']);
+  const notScored = selectedTranscript === null || (classification !== null && classification !== 'Missense_Mutation');
   const sent = (include: Include) =>
     UPSTREAM_FIELD[include] in body ||
-    (include === 'mutation_assessor' && !missense) ||
+    (include === 'mutation_assessor' && notScored) ||
     ((include === 'hotspots' || include === 'ptms') && selectedTranscript === null);
   for (const include of includes) {
     if (sent(include)) continue;
