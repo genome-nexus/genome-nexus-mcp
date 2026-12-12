@@ -6,6 +6,7 @@ import type { AnnotateArgs, Annotation } from './annotate.js';
 import { path, type Deadline, type GenomeNexusClient } from './client.js';
 import type { Build, IsoformSource } from './config.js';
 import { GENOMIC_LEVEL, disambiguation } from './disambiguate.js';
+import { INCLUDES } from './enrich.js';
 import { GnError } from './errors.js';
 import { record, text } from './fields.js';
 import { parseVariant } from './input.js';
@@ -106,40 +107,41 @@ export async function fromSearch(ctx: SearchContext): Promise<Annotation> {
   }
   const searched = `Upstream couldn't resolve ${ctx.described} on ${gene.transcriptId} directly, so the genomic variant was found with Genome Nexus search`;
   // I2: the reported transcript is the selected isoform's, which the change was searched on; and search's
-  // index can differ from upstream's live annotation (F21), so the change is checked too.
-  const annotated = async (hgvsg: string, args: AnnotateArgs, checkNumbering: boolean): Promise<Annotation> => {
+  // index can differ from upstream's live annotation (F21), so the change is checked too. A candidate that
+  // fails the check is left out (I3's last filter); any other failure fails the call.
+  const annotated = async (hgvsg: string, args: AnnotateArgs, checkNumbering: boolean): Promise<Annotation | string> => {
     const a = await ctx.annotate(hgvsg, args, checkNumbering);
     const on = a.transcript.transcript_id?.replace(/\.[0-9]+$/, '') === gene.transcriptId.replace(/\.[0-9]+$/, '');
-    if (!on || a.transcript.protein_change !== change) {
-      throw new GnError(
-        'UPSTREAM_ERROR',
-        `Upstream annotated ${hgvsg}, found by search for ${ctx.described}, as ${a.transcript.protein_change ?? 'no protein change'} on ${a.transcript.transcript_id ?? 'no transcript'}, ` +
-          `not ${change} on ${gene.transcriptId}, the ${isoform} transcript, so it is not reported.`,
-      );
-    }
-    return a;
+    if (on && a.transcript.protein_change === change) return a;
+    return `${hgvsg}, which upstream annotates as ${a.transcript.protein_change ?? 'no protein change'} on ${a.transcript.transcript_id ?? 'no transcript'}`;
   };
-  // I4: variant-level enrichments are left out, so they aren't asked for; A8 doesn't apply.
-  const includes = (ctx.args.include ?? []).filter((i) => !GENOMIC_LEVEL.includes(i));
-  const rowArgs = { ...ctx.args, include: includes };
-  const settled = found.length === 1 ? [] : await Promise.allSettled(found.map((h) => annotated(h, rowArgs, false)));
-  // A candidate that fails is left out, with a warning, as long as another one remains.
-  const failed = settled.flatMap((r, i) => (r.status === 'rejected' ? [{ hgvsg: found[i] ?? '', reason: r.reason as unknown }] : []));
-  for (const f of failed) if (!(f.reason instanceof GnError)) throw f.reason;
-  const kept = found.filter((_, i) => settled[i]?.status !== 'rejected');
-  const dropped = failed.map((f) => `Search also gave ${f.hgvsg}, left out because ${f.reason instanceof GnError ? f.reason.message : 'it failed'}`);
-  if (kept.length === 0) throw failed[0]?.reason;
-  if (kept.length === 1) {
-    const hgvsg = kept[0] ?? '';
+  const none = (left: readonly string[]) =>
+    new GnError(
+      'NOT_FOUND',
+      `Genome Nexus could not resolve ${ctx.described} on ${gene.symbol}'s ${isoform} transcript ${gene.transcriptId} on ${build}, ` +
+        `and of the genomic variants its search gave, none is annotated as ${change} on it: ${left.join('; ')}.`,
+      ctx.message === null ? {} : { upstreamText: ctx.message },
+    );
+  const single = async (hgvsg: string, dropped: readonly string[]): Promise<Annotation> => {
     const a = await annotated(hgvsg, ctx.args, true);
-    return { ...a, warnings: [`${searched}: ${hgvsg}.`, ...dropped, ...ctx.lead, ...a.warnings] };
-  }
-  const rows = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+    if (typeof a === 'string') throw none([...dropped, a]);
+    const left = dropped.map((d) => `Search also gave ${d}, so it is left out.`);
+    return { ...a, warnings: [`${searched}: ${hgvsg}.`, ...left, ...ctx.lead, ...a.warnings] };
+  };
+  if (found.length === 1) return single(found[0] ?? '', []);
+  // I4: variant-level enrichments are left out, so they aren't asked for; A8 doesn't apply.
+  const includes = INCLUDES.filter((i) => ctx.args.include?.includes(i) === true && !GENOMIC_LEVEL.includes(i));
+  const results = await Promise.all(found.map((h) => annotated(h, { ...ctx.args, include: includes }, false)));
+  const dropped = results.filter((r): r is string => typeof r === 'string');
+  const rows = results.filter((r): r is Annotation => typeof r !== 'string');
+  const kept = found.filter((_, i) => typeof results[i] !== 'string');
+  if (kept.length === 0) throw none(dropped);
+  if (kept.length === 1) return single(kept[0] ?? '', dropped);
   const lead = [
     `${ctx.described} is caused by ${kept.length} genomic variants on ${gene.transcriptId} (${build}): ${kept.join(', ')}. ` +
       'Choose one and annotate it by its HGVS-g: only fields that all of them share are given here, and variant-level data (ClinVar, population frequency) is left out.',
     `${searched}.`,
-    ...dropped,
+    ...dropped.map((d) => `Search also gave ${d}, so it is left out.`),
     ...ctx.lead,
   ];
   return disambiguation(rows, kept, includes, lead);

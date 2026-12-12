@@ -297,10 +297,11 @@ describe('annotateVariant input and errors', () => {
       const row = rows[id];
       if (row === undefined) return { successfully_annotated: false, errorMessage: 'Could not uniquely determine nucleotide change' };
       // A row's `body` key holds blocks beside annotation_summary (e.g. mutation_assessor); the rest is its summary.
-      const { body = {}, ...fields } = row as { body?: Record<string, unknown> };
+      // `summaries` adds rows for other transcripts (A7).
+      const { body = {}, summaries = [], ...fields } = row as { body?: Record<string, unknown>; summaries?: unknown[] };
       const summary = { transcriptId: 'ENST1', hugoGeneSymbol: 'G', hgvspShort: 'p.Q61H', hgvsp: 'p.Gln61His', ...fields };
       const location = { chromosome: '1', start: Number(/g\.(\d+)/.exec(id)?.[1]), referenceAllele: 'C', variantAllele: id.slice(-1) };
-      return { successfully_annotated: true, ...body, annotation_summary: { genomicLocation: location, transcriptConsequenceSummary: summary, transcriptConsequenceSummaries: [summary] } };
+      return { successfully_annotated: true, ...body, annotation_summary: { genomicLocation: location, transcriptConsequenceSummary: summary, transcriptConsequenceSummaries: [summary, ...summaries] } };
     });
   }
   const hit = (variant: string | null, hgvsp = ['ENSP1.2:p.Gln61His']) => ({ variant, hgvsp });
@@ -358,9 +359,8 @@ describe('annotateVariant input and errors', () => {
     expect(a.transcript).toMatchObject({ protein_change: 'p.Q61H', consequence: null, hgvsc: null });
     expect(a.predictions.sift).toEqual({ score: 0, prediction: 'deleterious' });
     expect(a.enrichments).toBeUndefined();
-    // A7: the candidates' transcript rows differ (consequence), so none are given.
-    expect(a.transcripts).toBeUndefined();
-    expect(a.warnings).toContain('The candidates\' transcript rows differ, so transcripts "all" is not given; annotate one candidate for it.');
+    // A7: one row per transcript, null where the candidates differ (consequence).
+    expect(a.transcripts).toEqual([{ transcript_id: 'ENST1', protein_change: 'p.Q61H', consequence: null, selected: true }]);
     // A8 doesn't apply to a needs_disambiguation row: no uniprot request.
     expect(urls.some((u) => new URL(u).searchParams.get('isoformOverrideSource') === 'uniprot')).toBe(false);
   });
@@ -381,7 +381,31 @@ describe('annotateVariant input and errors', () => {
     const a = await annotate({ variant: 'G Q61H', genome_build: 'GRCh37' }, {}, fetch);
     expect(a.status).toBe('annotated');
     expect(a.warnings[0]).toContain('found with Genome Nexus search: 1:g.100C>A.');
-    expect(a.warnings[1]).toBe('Search also gave 1:g.100C>G, left out because Upstream annotated 1:g.100C>G, found by search for G p.Q61H, as p.Q61D on ENST1, not p.Q61H on ENST1, the mskcc transcript, so it is not reported.');
+    expect(a.warnings[1]).toBe('Search also gave 1:g.100C>G, which upstream annotates as p.Q61D on ENST1, so it is left out.');
+  });
+
+  it('returns NOT_FOUND when upstream annotates no candidate as the change (I3, F21)', async () => {
+    const other = { hgvspShort: 'p.Q61D', hgvsp: 'p.Gln61Asp' };
+    const { fetch } = searchFake([hit('1:g.100C>A'), hit('1:g.100C>G')], { '1:g.100C>A': other, '1:g.100C>G': { transcriptId: 'ENST9' } });
+    const e = await failure(annotate({ variant: 'G Q61H', genome_build: 'GRCh37' }, {}, fetch));
+    expect(e.code).toBe('NOT_FOUND');
+    expect(e.message).toContain('none is annotated as p.Q61H on it: 1:g.100C>A, which upstream annotates as p.Q61D on ENST1; 1:g.100C>G, which upstream annotates as p.Q61H on ENST9.');
+  });
+
+  it('fails the call, rather than drop a candidate, when one fails upstream (I4)', async () => {
+    const { fetch: inner } = searchFake([hit('1:g.100C>A'), hit('1:g.100C>G')], { '1:g.100C>A': {}, '1:g.100C>G': {} });
+    const fetch: FetchLike = (url, init) =>
+      decodeURIComponent(url).includes('/annotation/1:g.100C>G') ? Promise.resolve(new Response('', { status: 500 })) : inner(url, init);
+    const e = await failure(annotate({ variant: 'G Q61H', genome_build: 'GRCh37', include: ['clinvar'] }, {}, fetch));
+    expect(e.code).toBe('UPSTREAM_ERROR');
+  });
+
+  it('leaves out transcripts "all" when the candidates give different transcripts (I4, A7)', async () => {
+    const extra = { summaries: [{ transcriptId: 'ENST2', hgvspShort: 'p.Q20H', hgvsp: 'p.Gln20His' }] };
+    const { fetch } = searchFake([hit('1:g.100C>A'), hit('1:g.100C>G')], { '1:g.100C>A': extra, '1:g.100C>G': {} });
+    const a = await annotate({ variant: 'G Q61H', genome_build: 'GRCh37', transcripts: 'all' }, {}, fetch);
+    expect(a.transcripts).toBeUndefined();
+    expect(a.warnings).toContain('The candidates give different transcripts, so transcripts "all" is not given; annotate one candidate for it.');
   });
 
   it('returns NOT_FOUND when search leaves no candidate (I3)', async () => {

@@ -1,7 +1,7 @@
 // I4: a protein change caused by several genomic variants gives one row with the fields every
 // candidate's annotation shares, chosen in session: null, or unavailable for an enrichment, where
 // they differ; and the candidates, for the agent to choose from. Ambiguity is not an error.
-import type { Annotation, Prediction } from './annotate.js';
+import type { Annotation, Prediction, TranscriptRow } from './annotate.js';
 import { sourcesOf, type Enrichments, type Include } from './enrich.js';
 
 /** Data about the exact variant, which a needs_disambiguation row leaves out. */
@@ -33,12 +33,14 @@ export function disambiguation(rows: readonly Annotation[], found: readonly stri
     return value ?? none;
   };
   const predictions = { sift: prediction('sift'), polyphen: prediction('polyphen'), alphamissense: prediction('alphamissense') };
+  // A7: with transcripts "all", one row per transcript every candidate gives, each field null where they differ.
+  const transcripts = mergeRows(rows.map((a) => a.transcripts));
+  if (first.transcripts !== undefined && transcripts === undefined) {
+    warnings.push('The candidates give different transcripts, so transcripts "all" is not given; annotate one candidate for it.');
+  }
   for (const warning of rows.flatMap((a) => a.warnings)) if (!warnings.includes(warning)) warnings.push(warning);
   const sources = new Map(rows.flatMap((a) => a.provenance.data_sources).filter((d) => !hidden.has(d.source)).map((d) => [d.source, d]));
   const link = agreed((a) => a.oncokb_link);
-  // A7: the transcript rows, when transcripts is "all" and every candidate gives the same rows.
-  const transcripts = agreed((a) => a.transcripts);
-  if (first.transcripts !== undefined && transcripts === undefined) warnings.push('The candidates\' transcript rows differ, so transcripts "all" is not given; annotate one candidate for it.');
   return {
     status: 'needs_disambiguation',
     candidates: rows.map((a, i) => ({
@@ -77,4 +79,17 @@ export function disambiguation(rows: readonly Annotation[], found: readonly stri
     warnings,
     provenance: { ...first.provenance, transcript_id: field((a) => a.provenance.transcript_id), data_sources: [...sources.values()] },
   };
+}
+
+/** A7's rows merged across candidates, or undefined when they weren't asked for or list different transcripts. */
+function mergeRows(lists: readonly (readonly TranscriptRow[] | undefined)[]): TranscriptRow[] | undefined {
+  const [first, ...rest] = lists;
+  if (first === undefined) return undefined;
+  const ids = (list: readonly TranscriptRow[] | undefined) => list?.map((t) => t.transcript_id).join(',');
+  if (rest.some((list) => ids(list) !== ids(first))) return undefined;
+  return first.map((row, i) => {
+    const others = rest.map((list) => list?.[i]);
+    const same = <K extends 'protein_change' | 'consequence'>(k: K) => (others.every((o) => o?.[k] === row[k]) ? row[k] : null);
+    return { transcript_id: row.transcript_id, protein_change: same('protein_change'), consequence: same('consequence'), selected: row.selected };
+  });
 }
