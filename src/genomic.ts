@@ -38,6 +38,18 @@ export function snvOf(location: Record<string, unknown>): Snv | null {
 
 const hgvs = (s: Snv) => `${s.chromosome}:g.${s.start}${s.ref}>${s.alt}`;
 
+/** A chromosome and start in §4's format, whatever the alleles. */
+function usable(location: Record<string, unknown>): boolean {
+  const chromosome = text(location['chromosome']);
+  const start = num(location['start']);
+  if (chromosome === null || start === null) return false;
+  try {
+    return parseVariant(hgvs({ chromosome, start, ref: 'A', alt: 'C' })).kind === 'genomic_hgvs';
+  } catch {
+    return false;
+  }
+}
+
 export interface Verified {
   readonly hgvsg: string;
   /** The genomic annotation, for the variant-level fields (decided in session). */
@@ -53,13 +65,25 @@ export async function verifySnv(
   snv: Snv,
   query: Readonly<Record<string, string>>,
   described: string,
+  /** The transcript route's protein change, which the genomic call must reproduce. */
+  expected: string | null,
   deadline: Deadline,
 ): Promise<Verified> {
-  const annotate = async (s: Snv) => ({ hgvsg: hgvs(s), body: record(await client.request(build, { path: path`/annotation/${hgvs(s)}`, query }, deadline)) });
+  const at = `${snv.chromosome}:${snv.start} ${snv.ref}>${snv.alt}`;
+  const annotate = async (s: Snv) => {
+    const body = record(await client.request(build, { path: path`/annotation/${hgvs(s)}`, query }, deadline));
+    const change = text(record(record(body['annotation_summary'])['transcriptConsequenceSummary'])['hgvspShort']);
+    if (body['successfully_annotated'] === true && expected !== null && change !== expected) {
+      throw new GnError(
+        'UPSTREAM_ERROR',
+        `Genome Nexus (${build}) placed ${described} (${expected}) at ${at}, but ${hgvs(s)} annotates as ${change ?? 'no protein change'}, so the genomic variant is unknown.`,
+      );
+    }
+    return { hgvsg: hgvs(s), body };
+  };
   const first = await annotate(snv);
   if (first.body['successfully_annotated'] === true) return { ...first, note: null };
   const message = text(first.body['errorMessage']);
-  const at = `${snv.chromosome}:${snv.start} ${snv.ref}>${snv.alt}`;
   if (message === null || !REF_MISMATCH.test(message)) {
     throw new GnError(
       'UPSTREAM_ERROR',
@@ -109,8 +133,9 @@ export async function transcriptVariant(
   deadline: Deadline,
 ): Promise<TranscriptVariant> {
   const location = record(record(body['annotation_summary'])['genomicLocation']);
-  if (text(location['chromosome']) === null || num(location['start']) === null) {
-    return { hgvsg: null, location, body, allelesUnsure: false, clinvarUnsure: false, warnings: [`Upstream gave no location for ${described}, so no genomic HGVS is built for it.`] };
+  if (!usable(location)) {
+    const note = `Upstream gave no location in the chromosome and position format for ${described}, so no genomic HGVS is built for it.`;
+    return { hgvsg: null, location, body, allelesUnsure: false, clinvarUnsure: false, warnings: [note] };
   }
   const snv = snvOf(location);
   if (snv === null) {
@@ -126,7 +151,8 @@ export async function transcriptVariant(
     return { hgvsg: null, location, body, allelesUnsure, clinvarUnsure, warnings: [note] };
   }
   const fields = upstreamFields(includes.filter((i) => i === 'clinvar' || i === 'population_frequency'));
-  const verified = await verifySnv(client, build, snv, { isoformOverrideSource: isoform, fields }, described, deadline);
+  const expected = text(record(record(body['annotation_summary'])['transcriptConsequenceSummary'])['hgvspShort']);
+  const verified = await verifySnv(client, build, snv, { isoformOverrideSource: isoform, fields }, described, expected, deadline);
   const keep = (from: Record<string, unknown>, genomic: boolean) => Object.entries(from).filter(([k]) => GENOMIC_BLOCKS.includes(k) === genomic);
   return {
     hgvsg: verified.hgvsg,
@@ -167,16 +193,35 @@ export async function transcriptError(
       );
     }
   }
-  if (message !== null && TRANSCRIPT_MISMATCH.test(message)) {
+  if (message?.includes('Could not uniquely determine nucleotide change') === true) {
+    return new GnError(
+      'NOT_FOUND',
+      `More than one nucleotide change causes ${input}, so upstream can't annotate it as one variant. Give the gene and change (e.g. KRAS Q61H) for the candidate genomic variants, or one of them as genomic HGVS.`,
+      upstream,
+    );
+  }
+  // "(-)" is upstream's answer for a position it can't read (e.g. intronic c.-29+1), whatever base is given: not a mismatch.
+  if (message !== null && TRANSCRIPT_MISMATCH.test(message) && !message.includes('extracted from response (-)')) {
     return new GnError('REF_MISMATCH', `${input} doesn't match the reference sequence of ${id} on ${build}. Check the change and the transcript.`, upstream);
   }
   return new GnError('UPSTREAM_ERROR', `Genome Nexus (${build}) could not annotate ${input}. Check the variant, the transcript and the build.`, upstream);
 }
 
-/** The warning when upstream reports another transcript than the ENST or NM the change was given on (it selects by isoform source). */
-export function otherTranscript(input: string, transcriptId: string | null, refSeq: string | null, isoform: string): string[] {
+/**
+ * The warning when upstream reports the change on another transcript than the one it was given on (it selects by
+ * isoform source): for ENST and NM input by ID, for ENSP and NP input by protein position, the response having no protein ID.
+ */
+export function otherTranscript(input: string, transcriptId: string | null, refSeq: string | null, hgvsp: string | null, isoform: string): string[] {
   const bare = unversioned(idOf(input));
-  if (!/^(?:ENST|NM_)/.test(bare) || transcriptId === null) return [];
+  if (transcriptId === null) return [];
+  const position = (change: string | null) => /[0-9]+/.exec(change ?? '')?.[0] ?? null;
+  if (/^(?:ENSP|NP_)/.test(bare)) {
+    const given = input.slice(input.indexOf(':') + 1);
+    if (hgvsp === null || position(given) === position(hgvsp)) return [];
+    return [
+      `The change was given on ${bare} as ${given}; upstream reports it on the ${isoform} transcript ${transcriptId} as ${hgvsp}, whose numbering differs. Give transcripts "all" for every transcript's row.`,
+    ];
+  }
   if ([transcriptId, refSeq].some((t) => t !== null && unversioned(t) === bare)) return [];
   return [
     `The change was given on ${bare}; upstream reports it on the ${isoform} transcript ${transcriptId}${refSeq === null ? '' : ` (${refSeq})`}, whose numbering can differ. Give transcripts "all" for every transcript's row.`,

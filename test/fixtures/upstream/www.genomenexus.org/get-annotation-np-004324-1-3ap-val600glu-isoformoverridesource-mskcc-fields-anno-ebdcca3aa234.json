@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://www.genomenexus.org/annotation/NP_004324.1%3Ap.Val600Glu?isoformOverrideSource=mskcc&fields=annotation_summary",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"variant\":\"NP_004324.1:p.Val600Glu\",\"errorMessage\":\"Unable to parse HGVS notation 'NP_004324.1:p.Val600Glu': Could not get a Transcript object for 'NP_004324.1'\",\"originalVariantQuery\":\"NP_004324.1:p.Val600Glu\",\"successfully_annotated\":false}"
+  }
+}

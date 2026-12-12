@@ -237,6 +237,6 @@
     "milestone": "M3",
     "criteria": ["I8"],
     "findings": ["F16"],
-    "verified": "GRCh37 /annotation/NM_004985.4:c.35G>A?isoformOverrideSource=mskcc: 'Could not get a Transcript object for NM_004985.4'; /annotation/NM_004985:c.35G>A: p.G12D on ENST00000311936 (refSeq NM_004985.3)"
+    "verified": "GRCh37 /annotation/NM_004985.4:c.35G>A?isoformOverrideSource=mskcc: \"Could not get a Transcript object for 'NM_004985.4'\"; /annotation/NM_004985:c.35G>A: p.G12D on ENST00000311936 (refSeq NM_004985.3)"
   }
 ]

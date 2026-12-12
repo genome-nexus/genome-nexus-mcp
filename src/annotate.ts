@@ -235,7 +235,7 @@ async function annotate(
   const warnings: string[] = [];
   if (transcriptId === null) warnings.push('Upstream reports no transcript for this variant (e.g. an intergenic variant), so no transcript-level fields are given.');
   if (isGene(input) && resolved !== null) warnings.push(...synonym(input, resolved));
-  if (input.kind === 'transcript_hgvs') warnings.push(...otherTranscript(input.hgvs, transcriptId, text(selected['refSeq']), isoform));
+  if (input.kind === 'transcript_hgvs') warnings.push(...otherTranscript(input.hgvs, transcriptId, text(selected['refSeq']), text(selected['hgvsp']), isoform));
   if (genomic !== null) warnings.push(...genomic.warnings);
   const strandUnsure = genomic?.allelesUnsure === true;
   const clinvarUnsure = genomic?.clinvarUnsure === true;

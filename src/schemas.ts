@@ -84,7 +84,7 @@ export const annotateVariantOutput = z.object({
     .describe('With needs_disambiguation, each genomic variant that causes the change; annotate one by its hgvsg.'),
   variant: z.object({
     hgvsg: nullableString.describe(
-      'Genomic HGVS. For a change given on a gene or transcript, built from the location and verified by annotating it; null when that change is not a single-nucleotide change.',
+      'Genomic HGVS. For a change given on a gene or transcript, built from the location and verified by annotating it; null when that change is not a single-nucleotide change, or upstream gives no location for it.',
     ),
     chromosome: nullableString,
     start: z.number().int().nullable(),

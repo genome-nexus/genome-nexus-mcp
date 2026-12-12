@@ -142,7 +142,7 @@
             "type": "object",
             "properties": {
               "hgvsg": {
-                "description": "Genomic HGVS. For a change given on a gene or transcript, built from the location and verified by annotating it; null when that change is not a single-nucleotide change.",
+                "description": "Genomic HGVS. For a change given on a gene or transcript, built from the location and verified by annotating it; null when that change is not a single-nucleotide change, or upstream gives no location for it.",
                 "type": [
                   "string",
                   "null"
