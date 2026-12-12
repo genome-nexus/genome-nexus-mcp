@@ -44,7 +44,7 @@ const GUIDANCE = [
 export const ANNOTATE_VARIANT_DESCRIPTION = [
   'Annotate one human variant: gene, transcript and RefSeq ID, HGVS c. and p., consequence, variant classification, exon, SIFT, PolyPhen and AlphaMissense, with provenance and warnings.',
   RESEARCH_USE,
-  `This version accepts genomic HGVS and chromosome,start,end,ref,alt input, which need genome_build (${WRONG_BUILD}), and a gene with a protein or cDNA change (BRAF V600E, KRAS c.35G>A), which is resolved on the isoform source's transcript and uses the server's default build unless genome_build is given.`,
+  `This version accepts genomic HGVS and chromosome,start,end,ref,alt input, which need genome_build (${WRONG_BUILD}); a gene with a protein or cDNA change (BRAF V600E, KRAS c.35G>A), which is resolved on the isoform source's transcript; and a change on a transcript (ENST00000288602:c.1799T>A, NM_004333:c.1799T>A, ENSP00000288602:p.Val600Glu). Gene and transcript input use the server's default build unless genome_build is given.`,
   'For coordinate input, a REF_MISMATCH error says whether the reference allele matches on the other build, when that build is turned on; call again with that genome_build only if the variant\'s source supports it.',
   'Extra data comes only when asked for with include: "clinvar" answers "what clinical significance (e.g. pathogenic) has ClinVar recorded for it?" (mostly germline classifications, not somatic oncogenicity), "hotspots" "is it a cancer hotspot?", "population_frequency" "how common is it?", "ptms" "does it hit a modification site?" and "mutation_assessor" "how damaging is the protein change?".',
   'Read warnings[] before interpreting the result.',
@@ -125,9 +125,10 @@ function errorResult(text: string): CallToolResult {
 }
 
 function summarize(a: Annotation): string {
-  const { chromosome, start, ref, alt } = a.variant;
-  // Without HGVS-g, the location in §4's chromosome:start ref>alt form.
-  const located = chromosome !== null && start !== null && ref !== null && alt !== null ? `${chromosome}:${start} ${ref}>${alt}` : null;
+  const { chromosome, start, end, ref, alt } = a.variant;
+  // Without HGVS-g, the location in §4's chromosome:start ref>alt form, or only the position (I5a).
+  const span = chromosome !== null && start !== null ? `${chromosome}:${start}${end !== null && end !== start ? `-${end}` : ''}` : null;
+  const located = span !== null && ref !== null && alt !== null ? `${span} ${ref}>${alt}` : span;
   const where = a.variant.hgvsg ?? located ?? 'The variant';
   const change = a.transcript.protein_change ?? a.transcript.hgvsc ?? 'no protein change';
   const gene = a.gene.symbol === null ? '' : `${a.gene.symbol} `;

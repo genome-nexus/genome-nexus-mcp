@@ -228,5 +228,15 @@
     "criteria": ["I3", "I4"],
     "findings": ["F20"],
     "verified": "GRCh37 /annotation/ENSP00000308495:p.Gln61His?isoformOverrideSource=mskcc: 'Could not uniquely determine nucleotide change'; /search?keyword=KRAS p.Q61H SNVs on ENSP00000308495: 12:g.25380275T>G and 12:g.25380275T>A, each annotating as p.Q61H on ENST00000311936"
+  },
+  {
+    "id": "q24",
+    "question": "On GRCh37, Genome Nexus can't annotate NM_004985.4:c.35G>A as written. Is the problem the RefSeq transcript ID itself or its version? Answer ID or version.",
+    "answer": "version",
+    "tier": "pr",
+    "milestone": "M3",
+    "criteria": ["I8"],
+    "findings": ["F16"],
+    "verified": "GRCh37 /annotation/NM_004985.4:c.35G>A?isoformOverrideSource=mskcc: 'Could not get a Transcript object for NM_004985.4'; /annotation/NM_004985:c.35G>A: p.G12D on ENST00000311936 (refSeq NM_004985.3)"
   }
 ]

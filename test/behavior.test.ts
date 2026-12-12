@@ -33,6 +33,8 @@ const CALLS: Readonly<Record<string, Record<string, unknown>>> = {
   'gene-protein-grch38': { variant: 'BRAF V600E', genome_build: 'GRCh38', include: ['clinvar'] },
   'gene-cdna-grch37': { variant: 'BRAF c.1799T>A', genome_build: 'GRCh37' },
   'gene-protein-ambiguous-grch37': { variant: 'KRAS Q61H', genome_build: 'GRCh37', include: ['clinvar', 'hotspots'] },
+  'transcript-refseq-grch37': { variant: 'NM_004333:c.1799T>A', genome_build: 'GRCh37' },
+  'transcript-delins-grch38': { variant: 'ENST00000646891:c.1799_1800delinsAA', genome_build: 'GRCh38', include: ['clinvar'] },
 };
 
 describe('behaviour snapshots', () => {
