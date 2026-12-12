@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://www.genomenexus.org/annotation/ENSP00000308495%3Ap.Gln61His?isoformOverrideSource=mskcc&fields=annotation_summary%2Cclinvar%2Chotspots",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"variant\":\"ENSP00000308495:p.Gln61His\",\"errorMessage\":\"Unable to parse HGVS notation 'ENSP00000308495:p.Gln61His':  : Could not uniquely determine nucleotide change from ENSP00000308495:p.Gln61His: Could not get a Transcript object for 'ENSP00000308495'\",\"originalVariantQuery\":\"ENSP00000308495:p.Gln61His\",\"successfully_annotated\":false,\"clinvar\":{\"annotation\":null}}"
+  }
+}

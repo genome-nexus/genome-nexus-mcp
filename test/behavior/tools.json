@@ -62,7 +62,81 @@
         "properties": {
           "status": {
             "type": "string",
-            "const": "annotated"
+            "enum": [
+              "annotated",
+              "needs_disambiguation"
+            ],
+            "description": "needs_disambiguation: the protein change is caused by several genomic variants, listed in candidates; the other fields are those they all share. Not an error."
+          },
+          "candidates": {
+            "description": "With needs_disambiguation, each genomic variant that causes the change; annotate one by its hgvsg.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "hgvsg": {
+                  "type": "string"
+                },
+                "chromosome": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "start": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "end": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "ref": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "alt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "hgvsc": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "hgvsg",
+                "chromosome",
+                "start",
+                "end",
+                "ref",
+                "alt",
+                "hgvsc"
+              ],
+              "additionalProperties": false
+            }
           },
           "variant": {
             "type": "object",

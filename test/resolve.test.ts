@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { threeLetter } from '../src/resolve.js';
+import { substitution } from '../src/search.js';
 
 describe('threeLetter (I2)', () => {
   it.each([
@@ -15,5 +16,20 @@ describe('threeLetter (I2)', () => {
     ['p.(V600E)', 'p.(Val600Glu)'],
   ])('%s → %s', (one, three) => {
     expect(threeLetter(one)).toBe(three);
+  });
+});
+
+describe('substitution (I3)', () => {
+  it.each([
+    ['p.Q61H', 'p.Q61H'],
+    ['p.Gln61His', 'p.Q61H'],
+    ['p.V600=', null],
+    ['p.V600V', null],
+    ['p.R213*', 'p.R213*'],
+    ['p.Tyr220Ter', 'p.Y220*'],
+    ['p.G12fs*4', null],
+    ['p.E746_A750del', null],
+  ])('%s → %s', (change, expected) => {
+    expect(substitution(change)).toBe(expected);
   });
 });

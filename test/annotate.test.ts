@@ -287,6 +287,141 @@ describe('annotateVariant input and errors', () => {
     expect((await annotate({ variant: 'G V600E' }, {}, fetch)).provenance.transcript_id).toBe('ENST1.4');
   });
 
+  /** A fake upstream for a gene and change that the transcript can't resolve, with `/search` results and per-HGVS-g annotations. */
+  function searchFake(results: unknown[], rows: Record<string, Record<string, unknown>>) {
+    return fake((url) => {
+      const u = new URL(url);
+      if (isCanonical(url)) return { transcriptId: 'ENST1', proteinId: 'ENSP1', hugoSymbols: ['G'] };
+      if (u.pathname === '/search') return [{ queryType: 'GENE_HGVSPSHORT', results }];
+      const id = decodeURIComponent(u.pathname.slice('/annotation/'.length));
+      const row = rows[id];
+      if (row === undefined) return { successfully_annotated: false, errorMessage: 'Could not uniquely determine nucleotide change' };
+      // A row's `body` key holds blocks beside annotation_summary (e.g. mutation_assessor); the rest is its summary.
+      // `summaries` adds rows for other transcripts (A7).
+      const { body = {}, summaries = [], ...fields } = row as { body?: Record<string, unknown>; summaries?: unknown[] };
+      const summary = { transcriptId: 'ENST1', hugoGeneSymbol: 'G', hgvspShort: 'p.Q61H', hgvsp: 'p.Gln61His', ...fields };
+      const location = { chromosome: '1', start: Number(/g\.(\d+)/.exec(id)?.[1]), referenceAllele: 'C', variantAllele: id.slice(-1) };
+      return { successfully_annotated: true, ...body, annotation_summary: { genomicLocation: location, transcriptConsequenceSummary: summary, transcriptConsequenceSummaries: [summary, ...summaries] } };
+    });
+  }
+  const hit = (variant: string | null, hgvsp = ['ENSP1.2:p.Gln61His']) => ({ variant, hgvsp });
+
+  it('annotates the one candidate search leaves, with a warning, after filtering its results (I3)', async () => {
+    const { fetch, urls } = searchFake(
+      [
+        hit(null), // no ID
+        hit('NC_000001.11:g.100C>A'), // not genomic HGVS in §4's format
+        hit('chr1:g.100C>A'), // normalized to 1:g.100C>A
+        hit('CHR1:g.100C>A'), // a duplicate once normalized
+        hit('1:g.100_101delinsAA'), // dropped: an SNV remains
+        hit('1:g.200C>T', ['ENSP2.1:p.Gln61His']), // another protein
+        hit('1:g.300C>G', ['ENSP1.2:p.Gln61Arg']), // another change
+      ],
+      { '1:g.100C>A': { hgvsc: 'ENST1.2:c.183C>A' } },
+    );
+    const a = await annotate({ variant: 'G Q61H', genome_build: 'GRCh37' }, {}, fetch);
+    expect(a.status).toBe('annotated');
+    expect(a.transcript.hgvsc).toBe('ENST1.2:c.183C>A');
+    expect(a.warnings[0]).toBe("Upstream couldn't resolve G p.Q61H on ENST1 directly, so the genomic variant was found with Genome Nexus search: 1:g.100C>A.");
+    const search = new URL(urls.find((u) => new URL(u).pathname === '/search') ?? '');
+    expect(search.searchParams.get('keyword')).toBe('G p.Q61H');
+  });
+
+  it('keeps a multi-nucleotide candidate when search gives no SNV (I3)', async () => {
+    const { fetch } = searchFake([hit('1:g.100_101delinsAA')], { '1:g.100_101delinsAA': {} });
+    const a = await annotate({ variant: 'G p.Gln61His', genome_build: 'GRCh37' }, {}, fetch);
+    expect(a.warnings[0]).toContain('found with Genome Nexus search: 1:g.100_101delinsAA.');
+  });
+
+  it('does not search after a reference mismatch, or for a change other than a substitution (I3)', async () => {
+    const mismatch = fake((url) =>
+      isCanonical(url)
+        ? { transcriptId: 'ENST1', proteinId: 'ENSP1', hugoSymbols: ['G'] }
+        : { successfully_annotated: false, errorMessage: 'Sequence translated from reference (V) does not match input sequence (A)' },
+    );
+    expect((await failure(annotate({ variant: 'G A600E' }, {}, mismatch.fetch))).code).toBe('REF_MISMATCH');
+    const other = searchFake([], {});
+    expect((await failure(annotate({ variant: 'G Q61fs' }, {}, other.fetch))).message).toContain('Check the change and upstream');
+    expect([...mismatch.urls, ...other.urls].some((u) => new URL(u).pathname === '/search')).toBe(false);
+  });
+
+  it('gives null, or unavailable, for what the candidates do not share (I4)', async () => {
+    const { fetch, urls } = searchFake([hit('1:g.100C>A'), hit('1:g.100C>G')], {
+      '1:g.100C>A': { hgvsc: 'ENST1:c.183C>A', consequenceTerms: 'missense_variant', siftPrediction: 'deleterious', siftScore: 0 },
+      '1:g.100C>G': { hgvsc: 'ENST1:c.183C>G', consequenceTerms: 'missense_variant,splice_region_variant', siftPrediction: 'deleterious', siftScore: 0 },
+    });
+    const a = await annotate({ variant: 'G Q61H', genome_build: 'GRCh37', include: ['population_frequency'], transcripts: 'all' }, {}, fetch);
+    expect(a.status).toBe('needs_disambiguation');
+    expect(a.candidates?.map((c) => [c.hgvsg, c.alt, c.hgvsc])).toEqual([
+      ['1:g.100C>A', 'A', 'ENST1:c.183C>A'],
+      ['1:g.100C>G', 'G', 'ENST1:c.183C>G'],
+    ]);
+    expect(a.transcript).toMatchObject({ protein_change: 'p.Q61H', consequence: null, hgvsc: null });
+    expect(a.predictions.sift).toEqual({ score: 0, prediction: 'deleterious' });
+    expect(a.enrichments).toBeUndefined();
+    // A7: one row per transcript, null where the candidates differ (consequence).
+    expect(a.transcripts).toEqual([{ transcript_id: 'ENST1', protein_change: 'p.Q61H', consequence: null, selected: true }]);
+    // A8 doesn't apply to a needs_disambiguation row: no uniprot request.
+    expect(urls.some((u) => new URL(u).searchParams.get('isoformOverrideSource') === 'uniprot')).toBe(false);
+  });
+
+  it('sorts candidates by position, and gives alleles only at a shared position (I4)', async () => {
+    const { fetch } = searchFake([hit('1:g.100C>A'), hit('1:g.99C>A')], { '1:g.100C>A': {}, '1:g.99C>A': {} });
+    const a = await annotate({ variant: 'G Q61H', genome_build: 'GRCh37' }, {}, fetch);
+    expect(a.candidates?.map((c) => c.hgvsg)).toEqual(['1:g.99C>A', '1:g.100C>A']);
+    expect(a.variant).toMatchObject({ chromosome: '1', start: null, ref: null, alt: null });
+  });
+
+  it('gives an enrichment the candidates disagree on as unavailable, and leaves its source out (I4, E2)', async () => {
+    const ma = (score: number) => ({ body: { mutation_assessor: { hgvspShort: 'p.Q61H', functionalImpactScore: score, functionalImpactPrediction: 'high' } } });
+    const { fetch } = searchFake([hit('1:g.100C>A'), hit('1:g.100C>G')], { '1:g.100C>A': ma(4.1), '1:g.100C>G': ma(3.9) });
+    const a = await annotate({ variant: 'G Q61H', genome_build: 'GRCh37', include: ['mutation_assessor'], transcripts: 'all' }, {}, fetch);
+    expect(a.enrichments?.mutation_assessor).toEqual({ status: 'unavailable' });
+    expect(a.warnings).toContain("The candidates' mutation_assessor results differ, so they are unavailable here; annotate one candidate for them.");
+    expect(a.provenance.data_sources.map((d) => d.source)).not.toContain('Mutation Assessor');
+    // A7: rows that agree are given.
+    expect(a.transcripts).toEqual([{ transcript_id: 'ENST1', protein_change: 'p.Q61H', consequence: null, selected: true }]);
+  });
+
+  it('leaves out a candidate upstream annotates as another change, with a warning, and annotates the one left (I3, F21)', async () => {
+    const { fetch } = searchFake([hit('1:g.100C>A'), hit('1:g.100C>G')], { '1:g.100C>A': {}, '1:g.100C>G': { hgvspShort: 'p.Q61D', hgvsp: 'p.Gln61Asp' } });
+    const a = await annotate({ variant: 'G Q61H', genome_build: 'GRCh37' }, {}, fetch);
+    expect(a.status).toBe('annotated');
+    expect(a.warnings[0]).toContain('found with Genome Nexus search: 1:g.100C>A.');
+    expect(a.warnings[1]).toBe('Search also gave 1:g.100C>G, which upstream annotates as p.Q61D on ENST1, so it is left out.');
+  });
+
+  it('returns NOT_FOUND when upstream annotates no candidate as the change (I3, F21)', async () => {
+    const other = { hgvspShort: 'p.Q61D', hgvsp: 'p.Gln61Asp' };
+    const { fetch } = searchFake([hit('1:g.100C>A'), hit('1:g.100C>G')], { '1:g.100C>A': other, '1:g.100C>G': { transcriptId: 'ENST9' } });
+    const e = await failure(annotate({ variant: 'G Q61H', genome_build: 'GRCh37' }, {}, fetch));
+    expect(e.code).toBe('NOT_FOUND');
+    expect(e.message).toContain('none is annotated as p.Q61H on it: 1:g.100C>A, which upstream annotates as p.Q61D on ENST1; 1:g.100C>G, which upstream annotates as p.Q61H on ENST9.');
+  });
+
+  it('fails the call, rather than drop a candidate, when one fails upstream (I4)', async () => {
+    const { fetch: inner } = searchFake([hit('1:g.100C>A'), hit('1:g.100C>G')], { '1:g.100C>A': {}, '1:g.100C>G': {} });
+    const fetch: FetchLike = (url, init) =>
+      decodeURIComponent(url).includes('/annotation/1:g.100C>G') ? Promise.resolve(new Response('', { status: 500 })) : inner(url, init);
+    const e = await failure(annotate({ variant: 'G Q61H', genome_build: 'GRCh37', include: ['clinvar'] }, {}, fetch));
+    expect(e.code).toBe('UPSTREAM_ERROR');
+  });
+
+  it('leaves out transcripts "all" when the candidates give different transcripts (I4, A7)', async () => {
+    const extra = { summaries: [{ transcriptId: 'ENST2', hgvspShort: 'p.Q20H', hgvsp: 'p.Gln20His' }] };
+    const { fetch } = searchFake([hit('1:g.100C>A'), hit('1:g.100C>G')], { '1:g.100C>A': extra, '1:g.100C>G': {} });
+    const a = await annotate({ variant: 'G Q61H', genome_build: 'GRCh37', transcripts: 'all' }, {}, fetch);
+    expect(a.transcripts).toBeUndefined();
+    expect(a.warnings).toContain('The candidates give different transcripts, so transcripts "all" is not given; annotate one candidate for it.');
+  });
+
+  it('returns NOT_FOUND when search leaves no candidate (I3)', async () => {
+    const { fetch } = searchFake([hit('1:g.100C>A', ['ENSP1:p.Gln61Arg'])], {});
+    const e = await failure(annotate({ variant: 'G Q61H' }, {}, fetch));
+    expect(e.code).toBe('NOT_FOUND');
+    expect(e.message).toContain('its search found no genomic variant that causes p.Q61H on ENSP1');
+  });
+
   it('reads only a JSON "not found: <symbol>" 404 as an unknown gene (I7)', async () => {
     const fetch: FetchLike = (url) =>
       Promise.resolve(isCanonical(url) ? new Response('', { status: 404 }) : new Response('{}', { status: 200 }));
@@ -910,11 +1045,46 @@ describe('gene and change input on recorded responses (T3.1)', () => {
     expect(e.message).toContain("could not resolve BRAF c.99999T>A on BRAF's mskcc transcript ENST00000288602 on GRCh37");
   });
 
-  // Interim: part 2 of T3.1 tries I3's /search fallback for a protein substitution first.
-  it('returns NOT_FOUND naming the transcript for a protein change upstream cannot resolve (interim, before I3\'s search)', async () => {
+  it.each([
+    ['GRCh37', 7578189],
+    ['GRCh38', 7674871],
+  ] as const)('searches for a nonsense change too: TP53 Y220* on %s (I3, I4)', async (build, start) => {
+    // The transcript route fails ("Could not uniquely determine nucleotide change"); upstream's HGVS p. is p.Tyr220Ter.
+    const a = await annotate({ variant: 'TP53 Y220*', genome_build: build });
+    expect(a.status).toBe('needs_disambiguation');
+    expect(a.candidates?.map((c) => c.hgvsg)).toEqual([`17:g.${start}A>C`, `17:g.${start}A>T`]);
+    expect(a.transcript).toMatchObject({ protein_change: 'p.Y220*', consequence: 'stop_gained', hgvsc: null });
+  });
+
+  it('returns NOT_FOUND when neither the transcript nor search resolves a protein substitution (I3)', async () => {
     const e = await failure(annotate({ variant: 'BRAF V9999E', genome_build: 'GRCh37' }));
     expect(e.code).toBe('NOT_FOUND');
-    expect(e.message).toContain('could not resolve BRAF p.V9999E on BRAF\'s mskcc transcript ENST00000288602 on GRCh37');
+    expect(e.message).toContain(
+      "could not resolve BRAF p.V9999E on BRAF's mskcc transcript ENST00000288602 on GRCh37, and its search found no genomic variant that causes p.V9999E on ENSP00000288602",
+    );
+  });
+
+  it.each([
+    ['GRCh37', 25380275, '.3'],
+    ['GRCh38', 25227341, '.8'],
+  ] as const)('returns needs_disambiguation for KRAS Q61H on %s, which two SNVs cause (I3, I4)', async (build, start, version) => {
+    const a = await annotate({ variant: 'KRAS Q61H', genome_build: build, include: ['clinvar', 'hotspots'], transcripts: 'all' });
+    expect(a.status).toBe('needs_disambiguation');
+    expect(a.candidates).toEqual([
+      { hgvsg: `12:g.${start}T>A`, chromosome: '12', start, end: start, ref: 'T', alt: 'A', hgvsc: `ENST00000311936${version}:c.183A>T` },
+      { hgvsg: `12:g.${start}T>G`, chromosome: '12', start, end: start, ref: 'T', alt: 'G', hgvsc: `ENST00000311936${version}:c.183A>C` },
+    ]);
+    // The fields both candidates share; HGVS c. and the alternate allele differ.
+    expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000311936', protein_change: 'p.Q61H', consequence: 'missense_variant', exon: '3/5', hgvsc: null });
+    expect(a.variant).toMatchObject({ hgvsg: null, chromosome: '12', start, ref: 'T', alt: null });
+    expect(a.predictions.sift.prediction).toBe('deleterious');
+    // ClinVar is variant-level: left out, and not asked for. Hotspots are kept when the candidates agree.
+    expect(a.enrichments?.clinvar).toBeUndefined();
+    expect(a.enrichments?.hotspots?.status).not.toBe('unavailable');
+    // A7: both candidates give the same transcript rows.
+    expect(a.transcripts?.find((t) => t.selected)).toMatchObject({ transcript_id: 'ENST00000311936', protein_change: 'p.Q61H' });
+    expect(a.warnings[0]).toContain('KRAS p.Q61H is caused by 2 genomic variants on ENST00000311936');
+    expect(a.warnings[1]).toContain('found with Genome Nexus search');
   });
 
   it('gives no numbering warning when the two isoform sources pick different transcripts with the same change (A8)', async () => {

@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://www.genomenexus.org/search?keyword=BRAF+p.V9999E",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "[{\"queryType\":\"GENE_HGVSPSHORT\",\"results\":[]}]"
+  }
+}

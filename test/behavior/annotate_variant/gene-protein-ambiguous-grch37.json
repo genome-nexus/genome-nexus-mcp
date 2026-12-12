@@ -1,0 +1,152 @@
+{
+  "arguments": {
+    "variant": "KRAS Q61H",
+    "genome_build": "GRCh37",
+    "include": [
+      "clinvar",
+      "hotspots"
+    ]
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Needs disambiguation on GRCh37: KRAS p.Q61H on ENST00000311936 (mskcc) is caused by 2 genomic variants: 12:g.25380275T>A, 12:g.25380275T>G.\nCancer hotspots: Q61 (single residue, 190 tumours) on ENST00000311936; Q61 (3d, 75 tumours) on ENST00000311936.\nWarning: KRAS p.Q61H is caused by 2 genomic variants on ENST00000311936 (GRCh37): 12:g.25380275T>A, 12:g.25380275T>G. Choose one and annotate it by its HGVS-g: only fields that all of them share are given here, and variant-level data (ClinVar, population frequency) is left out.\nWarning: Upstream couldn't resolve KRAS p.Q61H on ENST00000311936 directly, so the genomic variant was found with Genome Nexus search."
+      },
+      {
+        "type": "text",
+        "text": "{\"status\":\"needs_disambiguation\",\"candidates\":[{\"hgvsg\":\"12:g.25380275T>A\",\"chromosome\":\"12\",\"start\":25380275,\"end\":25380275,\"ref\":\"T\",\"alt\":\"A\",\"hgvsc\":\"ENST00000311936.3:c.183A>T\"},{\"hgvsg\":\"12:g.25380275T>G\",\"chromosome\":\"12\",\"start\":25380275,\"end\":25380275,\"ref\":\"T\",\"alt\":\"G\",\"hgvsc\":\"ENST00000311936.3:c.183A>C\"}],\"variant\":{\"hgvsg\":null,\"chromosome\":\"12\",\"start\":25380275,\"end\":25380275,\"ref\":\"T\",\"alt\":null,\"type\":\"SNP\"},\"gene\":{\"symbol\":\"KRAS\",\"entrez_id\":\"3845\"},\"transcript\":{\"transcript_id\":\"ENST00000311936\",\"refseq_id\":\"NM_004985.3\",\"hgvsc\":null,\"hgvsp\":\"p.Gln61His\",\"protein_change\":\"p.Q61H\",\"consequence\":\"missense_variant\",\"variant_classification\":\"Missense_Mutation\",\"exon\":\"3/5\"},\"predictions\":{\"sift\":{\"score\":0,\"prediction\":\"deleterious\"},\"polyphen\":{\"score\":0.072,\"prediction\":\"benign\"},\"alphamissense\":{\"score\":0.9977,\"prediction\":\"pathogenic\"}},\"oncokb_link\":{\"url\":\"https://www.oncokb.org/gene/KRAS/Q61H\",\"label\":\"External link: KRAS Q61H on oncokb.org. No OncoKB data is included in this response.\"},\"enrichments\":{\"hotspots\":{\"status\":\"found\",\"hits\":[{\"transcript_id\":\"ENST00000311936\",\"residue\":\"Q61\",\"type\":\"single residue\",\"tumor_count\":190,\"version\":\"v2\"},{\"transcript_id\":\"ENST00000311936\",\"residue\":\"Q61\",\"type\":\"3d\",\"tumor_count\":75,\"version\":\"v2\"}]}},\"warnings\":[\"KRAS p.Q61H is caused by 2 genomic variants on ENST00000311936 (GRCh37): 12:g.25380275T>A, 12:g.25380275T>G. Choose one and annotate it by its HGVS-g: only fields that all of them share are given here, and variant-level data (ClinVar, population frequency) is left out.\",\"Upstream couldn't resolve KRAS p.Q61H on ENST00000311936 directly, so the genomic variant was found with Genome Nexus search.\"],\"provenance\":{\"build\":\"GRCh37\",\"build_defaulted\":false,\"upstream_host\":\"www.genomenexus.org\",\"genome_nexus_version\":\"2.2.3\",\"transcript_id\":\"ENST00000311936\",\"isoform_source\":\"mskcc\",\"data_notes\":[],\"data_sources\":[{\"source\":\"Ensembl VEP\",\"version\":\"cache 116\",\"licence_url\":\"https://www.ebi.ac.uk/about/terms-of-use/\"},{\"source\":\"SIFT\",\"version\":\"6.2.1\",\"licence_url\":\"https://siftdna.org/\"},{\"source\":\"PolyPhen-2\",\"version\":\"2.2.3, release 405c\",\"licence_url\":\"https://genetics.bwh.harvard.edu/wiki/!pph2/downloads\"},{\"source\":\"AlphaMissense\",\"version\":null,\"licence_url\":\"https://creativecommons.org/licenses/by/4.0/\"},{\"source\":\"Cancer Hotspots\",\"version\":\"v2\",\"licence_url\":\"https://opendatacommons.org/licenses/odbl/1-0/\"},{\"source\":\"3D Hotspots\",\"version\":\"v2\",\"licence_url\":\"https://opendatacommons.org/licenses/odbl/1-0/\"}]}}"
+      }
+    ],
+    "structuredContent": {
+      "status": "needs_disambiguation",
+      "candidates": [
+        {
+          "hgvsg": "12:g.25380275T>A",
+          "chromosome": "12",
+          "start": 25380275,
+          "end": 25380275,
+          "ref": "T",
+          "alt": "A",
+          "hgvsc": "ENST00000311936.3:c.183A>T"
+        },
+        {
+          "hgvsg": "12:g.25380275T>G",
+          "chromosome": "12",
+          "start": 25380275,
+          "end": 25380275,
+          "ref": "T",
+          "alt": "G",
+          "hgvsc": "ENST00000311936.3:c.183A>C"
+        }
+      ],
+      "variant": {
+        "hgvsg": null,
+        "chromosome": "12",
+        "start": 25380275,
+        "end": 25380275,
+        "ref": "T",
+        "alt": null,
+        "type": "SNP"
+      },
+      "gene": {
+        "symbol": "KRAS",
+        "entrez_id": "3845"
+      },
+      "transcript": {
+        "transcript_id": "ENST00000311936",
+        "refseq_id": "NM_004985.3",
+        "hgvsc": null,
+        "hgvsp": "p.Gln61His",
+        "protein_change": "p.Q61H",
+        "consequence": "missense_variant",
+        "variant_classification": "Missense_Mutation",
+        "exon": "3/5"
+      },
+      "predictions": {
+        "sift": {
+          "score": 0,
+          "prediction": "deleterious"
+        },
+        "polyphen": {
+          "score": 0.072,
+          "prediction": "benign"
+        },
+        "alphamissense": {
+          "score": 0.9977,
+          "prediction": "pathogenic"
+        }
+      },
+      "oncokb_link": {
+        "url": "https://www.oncokb.org/gene/KRAS/Q61H",
+        "label": "External link: KRAS Q61H on oncokb.org. No OncoKB data is included in this response."
+      },
+      "enrichments": {
+        "hotspots": {
+          "status": "found",
+          "hits": [
+            {
+              "transcript_id": "ENST00000311936",
+              "residue": "Q61",
+              "type": "single residue",
+              "tumor_count": 190,
+              "version": "v2"
+            },
+            {
+              "transcript_id": "ENST00000311936",
+              "residue": "Q61",
+              "type": "3d",
+              "tumor_count": 75,
+              "version": "v2"
+            }
+          ]
+        }
+      },
+      "warnings": [
+        "KRAS p.Q61H is caused by 2 genomic variants on ENST00000311936 (GRCh37): 12:g.25380275T>A, 12:g.25380275T>G. Choose one and annotate it by its HGVS-g: only fields that all of them share are given here, and variant-level data (ClinVar, population frequency) is left out.",
+        "Upstream couldn't resolve KRAS p.Q61H on ENST00000311936 directly, so the genomic variant was found with Genome Nexus search."
+      ],
+      "provenance": {
+        "build": "GRCh37",
+        "build_defaulted": false,
+        "upstream_host": "www.genomenexus.org",
+        "genome_nexus_version": "2.2.3",
+        "transcript_id": "ENST00000311936",
+        "isoform_source": "mskcc",
+        "data_notes": [],
+        "data_sources": [
+          {
+            "source": "Ensembl VEP",
+            "version": "cache 116",
+            "licence_url": "https://www.ebi.ac.uk/about/terms-of-use/"
+          },
+          {
+            "source": "SIFT",
+            "version": "6.2.1",
+            "licence_url": "https://siftdna.org/"
+          },
+          {
+            "source": "PolyPhen-2",
+            "version": "2.2.3, release 405c",
+            "licence_url": "https://genetics.bwh.harvard.edu/wiki/!pph2/downloads"
+          },
+          {
+            "source": "AlphaMissense",
+            "version": null,
+            "licence_url": "https://creativecommons.org/licenses/by/4.0/"
+          },
+          {
+            "source": "Cancer Hotspots",
+            "version": "v2",
+            "licence_url": "https://opendatacommons.org/licenses/odbl/1-0/"
+          },
+          {
+            "source": "3D Hotspots",
+            "version": "v2",
+            "licence_url": "https://opendatacommons.org/licenses/odbl/1-0/"
+          }
+        ]
+      }
+    }
+  }
+}
