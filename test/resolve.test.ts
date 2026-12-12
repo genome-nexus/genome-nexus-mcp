@@ -25,7 +25,8 @@ describe('substitution (I3)', () => {
     ['p.Gln61His', 'p.Q61H'],
     ['p.V600=', null],
     ['p.V600V', null],
-    ['p.R213*', null],
+    ['p.R213*', 'p.R213*'],
+    ['p.Tyr220Ter', 'p.Y220*'],
     ['p.G12fs*4', null],
     ['p.E746_A750del', null],
   ])('%s → %s', (change, expected) => {

@@ -2,7 +2,7 @@
 // candidate's annotation shares, chosen in session: null, or unavailable for an enrichment, where
 // they differ; and the candidates, for the agent to choose from. Ambiguity is not an error.
 import type { Annotation, Prediction } from './annotate.js';
-import type { Enrichments, Include } from './enrich.js';
+import { sourcesOf, type Enrichments, type Include } from './enrich.js';
 
 /** Data about the exact variant, which a needs_disambiguation row leaves out. */
 export const GENOMIC_LEVEL: readonly Include[] = ['clinvar', 'population_frequency'];
@@ -17,14 +17,28 @@ export function disambiguation(rows: readonly Annotation[], found: readonly stri
   const none: Prediction = { score: null, prediction: null };
   const enriched: Record<string, unknown> = {};
   const warnings = [...lead];
+  // E2: a source whose data this row doesn't report isn't listed.
+  const hidden = new Set<string>();
   for (const include of includes) {
     const value = agreed((a) => a.enrichments?.[include]);
     enriched[include] = value ?? { status: 'unavailable' };
-    if (value === undefined) warnings.push(`The candidates' ${include} results differ, so they are unavailable here; annotate one candidate for them.`);
+    if (value === undefined) {
+      warnings.push(`The candidates' ${include} results differ, so they are unavailable here; annotate one candidate for them.`);
+      for (const s of sourcesOf(include)) hidden.add(s);
+    }
   }
+  const prediction = (name: 'sift' | 'polyphen' | 'alphamissense'): Prediction => {
+    const value = agreed((a) => a.predictions[name]);
+    if (value === undefined) for (const s of sourcesOf(name)) hidden.add(s);
+    return value ?? none;
+  };
+  const predictions = { sift: prediction('sift'), polyphen: prediction('polyphen'), alphamissense: prediction('alphamissense') };
   for (const warning of rows.flatMap((a) => a.warnings)) if (!warnings.includes(warning)) warnings.push(warning);
-  const sources = new Map(rows.flatMap((a) => a.provenance.data_sources).map((d) => [d.source, d]));
+  const sources = new Map(rows.flatMap((a) => a.provenance.data_sources).filter((d) => !hidden.has(d.source)).map((d) => [d.source, d]));
   const link = agreed((a) => a.oncokb_link);
+  // A7: the transcript rows, when transcripts is "all" and every candidate gives the same rows.
+  const transcripts = agreed((a) => a.transcripts);
+  if (first.transcripts !== undefined && transcripts === undefined) warnings.push('The candidates\' transcript rows differ, so transcripts "all" is not given; annotate one candidate for it.');
   return {
     status: 'needs_disambiguation',
     candidates: rows.map((a, i) => ({
@@ -56,11 +70,8 @@ export function disambiguation(rows: readonly Annotation[], found: readonly stri
       variant_classification: field((a) => a.transcript.variant_classification),
       exon: field((a) => a.transcript.exon),
     },
-    predictions: {
-      sift: agreed((a) => a.predictions.sift) ?? none,
-      polyphen: agreed((a) => a.predictions.polyphen) ?? none,
-      alphamissense: agreed((a) => a.predictions.alphamissense) ?? none,
-    },
+    predictions,
+    ...(transcripts === undefined ? {} : { transcripts }),
     ...(link === undefined ? {} : { oncokb_link: link }),
     ...(includes.length === 0 ? {} : { enrichments: enriched as Enrichments }),
     warnings,

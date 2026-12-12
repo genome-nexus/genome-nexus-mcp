@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://www.genomenexus.org/annotation/ENSP00000269305%3Ap.Tyr220*?isoformOverrideSource=mskcc&fields=annotation_summary",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"variant\":\"ENSP00000269305:p.Tyr220*\",\"errorMessage\":\"Unable to parse HGVS notation 'ENSP00000269305:p.Tyr220*':  : Could not uniquely determine nucleotide change from ENSP00000269305:p.Tyr220*: Could not get a Transcript object for 'ENSP00000269305'\",\"originalVariantQuery\":\"ENSP00000269305:p.Tyr220*\",\"successfully_annotated\":false}"
+  }
+}

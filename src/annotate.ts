@@ -359,11 +359,7 @@ async function numberingWarning(
   );
 }
 
-/**
- * A8 for a change resolved on a transcript (I2): upstream annotates it on that transcript whatever the
- * isoform source, so the reference request can't compare numbering. Until the change has a verified
- * HGVS-g (I5), the row says so when the reference source picks another transcript.
- */
+/** F23: the note that upstream resolved a synonym to the official symbol. */
 function synonym(input: GeneInput, gene: GeneTranscript): string[] {
   return gene.symbol !== null && gene.symbol.toUpperCase() !== input.gene.toUpperCase() ? [`Genome Nexus resolved the gene symbol ${input.gene} to ${gene.symbol}.`] : [];
 }

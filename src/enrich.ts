@@ -302,6 +302,11 @@ const SOURCES = {
   mutation_assessor: { source: 'Mutation Assessor', id: 'mutation_assessor', licence: 'https://creativecommons.org/licenses/by/4.0/' },
 } as const;
 
+/** The data sources named for a field, for E2: a needs_disambiguation row leaves out those it doesn't report. */
+export function sourcesOf(field: Include | 'sift' | 'polyphen' | 'alphamissense'): string[] {
+  return field === 'hotspots' ? [SOURCES.hotspots.source, SOURCES.hotspots3d.source] : [SOURCES[field].source];
+}
+
 /** What the response carries, beyond VEP's own fields, for E2. */
 export interface Carried {
   readonly sift: boolean;
