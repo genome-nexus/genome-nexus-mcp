@@ -111,7 +111,7 @@ export function enrichments(
   } = {};
   // Recorded on both builds (#48): upstream sends no hotspots or ptms block for an intergenic variant
   // (no transcript to key a record to), but sends ptms for every TP53 variant recorded (intronic, splice,
-  // nonsense, synonymous, in-frame deletion, frameshift, missense). It sends no mutation_assessor block
+  // nonsense, synonymous, in-frame deletion, frameshift, start-lost, missense). It sends no mutation_assessor block
   // for those that aren't missense, nor for the intergenic one, and none for some missense changes it
   // does score (BRAF V600E on GRCh38). Otherwise a missing block means unavailable.
   const selected = record(record(body['annotation_summary'])['transcriptConsequenceSummary']);

@@ -213,6 +213,8 @@ describe('annotateVariant on recorded responses', () => {
     ['in-frame deletion', 'GRCh38', '17:g.7675140_7675142del'],
     ['frameshift', 'GRCh37', '17:g.7578461del'],
     ['frameshift', 'GRCh38', '17:g.7675143del'],
+    ['start-lost (p.M1?)', 'GRCh37', '17:g.7579912T>C'],
+    ['start-lost (p.M1?)', 'GRCh38', '17:g.7676592C>T'],
   ] as const)('gets a ptms block and no Mutation Assessor score for a TP53 %s variant on %s (A3, A4, Q6)', async (_kind, build, variant) => {
     const a = await annotate({ variant, genome_build: build, include: ['ptms', 'mutation_assessor'] });
     expect(a.transcript.transcript_id).toBe('ENST00000269305');
