@@ -185,6 +185,13 @@ async function annotate(
   const location = record(summary['genomicLocation']);
   const selected = record(summary['transcriptConsequenceSummary']);
   const transcriptId = text(selected['transcriptId']);
+  // I2: the reported transcript is the one the change was resolved on; upstream picks it by isoform source.
+  if (resolved !== null && unversioned(transcriptId) !== unversioned(resolved.transcriptId)) {
+    throw new GnError(
+      'UPSTREAM_ERROR',
+      `Upstream annotated ${describe(input)} on ${transcriptId ?? 'no transcript'}, not on ${resolved.transcriptId}, the ${isoform} transcript it was resolved on, so the result is not reported.`,
+    );
+  }
   const gene = text(selected['hugoGeneSymbol']);
   const proteinChange = proteinChangeOf(selected);
   const prediction = (score: unknown, label: unknown): Prediction => ({ score: num(score), prediction: text(label) });
@@ -196,12 +203,17 @@ async function annotate(
   }
   // F18, genome-nexus/genome-nexus#898: on GRCh38, transcript-based input can get its alleles on the transcript strand.
   const strandUnsure = isGene(input) && build === 'GRCh38';
+  // Upstream looks ClinVar up by those alleles, so on the transcript strand it finds no record (A3, A4).
+  const clinvarUnsure = strandUnsure && includes.includes('clinvar');
   if (strandUnsure) {
     warnings.push(
-      'On GRCh38, upstream may report the alleles of a change given on a transcript on the transcript strand (genome-nexus/genome-nexus#898), so ref and alt are left out; the position is given.',
+      'On GRCh38, upstream may report the alleles of a change given on a transcript on the transcript strand (genome-nexus/genome-nexus#898), so ref and alt are left out' +
+        (clinvarUnsure ? ', and ClinVar, which upstream looks up by those alleles, is unavailable' : '') +
+        '; the position is given.',
     );
   }
-  const enriched = includes.length > 0 ? enrichments(body, build, includes, transcriptId, warnings) : null;
+  const used = clinvarUnsure ? Object.fromEntries(Object.entries(body).filter(([k]) => k !== 'clinvar')) : body;
+  const enriched = includes.length > 0 ? enrichments(used, build, includes, transcriptId, warnings) : null;
   const numberingNote = await numbering;
   if (numberingNote !== null) warnings.push(numberingNote);
   // Mutation Assessor scores missense changes only, in UniProt numbering.
@@ -262,7 +274,7 @@ async function annotate(
           alphamissense: num(alphaMissense['score']) !== null || text(alphaMissense['pathogenicity']) !== null,
         },
         enriched,
-        sentBlocks(body, includes),
+        sentBlocks(used, includes),
         versionBody,
       ),
     },
@@ -355,8 +367,11 @@ function geneError(input: GeneInput, gene: GeneTranscript, build: Build, isoform
       upstream,
     );
   }
-  return new GnError('NOT_FOUND', `Genome Nexus could not resolve ${describe(input)} on ${on}. Check the change.`, upstream);
+  // Not necessarily a bad change: upstream's message, passed on as data, says what failed.
+  return new GnError('NOT_FOUND', `Genome Nexus could not resolve ${describe(input)} on ${on}. Check the change and upstream's message.`, upstream);
 }
+
+const unversioned = (id: string | null): string | null => id?.replace(/\.\d+$/, '') ?? null;
 
 /** Starts A8's warning when only the position differs; other warnings key off it. */
 const NUMBERING_DIFFERS = 'Protein numbering differs between isoforms';
