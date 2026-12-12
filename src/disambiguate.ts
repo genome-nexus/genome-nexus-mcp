@@ -14,6 +14,7 @@ export function disambiguation(rows: readonly Annotation[], found: readonly stri
   const key = (v: unknown) => JSON.stringify(v) ?? 'undefined';
   const agreed = <T>(get: (a: Annotation) => T): T | undefined => (rows.every((a) => key(get(a)) === key(get(first))) ? get(first) : undefined);
   const field = <T>(get: (a: Annotation) => T | null): T | null => agreed(get) ?? null;
+  const samePlace = agreed((a) => [a.variant.chromosome, a.variant.start, a.variant.end]) !== undefined;
   const none: Prediction = { score: null, prediction: null };
   const enriched: Record<string, unknown> = {};
   const warnings = [...lead];
@@ -57,8 +58,9 @@ export function disambiguation(rows: readonly Annotation[], found: readonly stri
       chromosome: field((a) => a.variant.chromosome),
       start: field((a) => a.variant.start),
       end: field((a) => a.variant.end),
-      ref: field((a) => a.variant.ref),
-      alt: field((a) => a.variant.alt),
+      // Alleles only at a shared position: an allele without its position means nothing.
+      ref: samePlace ? field((a) => a.variant.ref) : null,
+      alt: samePlace ? field((a) => a.variant.alt) : null,
       type: field((a) => a.variant.type),
     },
     gene: { symbol: field((a) => a.gene.symbol), entrez_id: field((a) => a.gene.entrez_id) },

@@ -365,6 +365,13 @@ describe('annotateVariant input and errors', () => {
     expect(urls.some((u) => new URL(u).searchParams.get('isoformOverrideSource') === 'uniprot')).toBe(false);
   });
 
+  it('sorts candidates by position, and gives alleles only at a shared position (I4)', async () => {
+    const { fetch } = searchFake([hit('1:g.100C>A'), hit('1:g.99C>A')], { '1:g.100C>A': {}, '1:g.99C>A': {} });
+    const a = await annotate({ variant: 'G Q61H', genome_build: 'GRCh37' }, {}, fetch);
+    expect(a.candidates?.map((c) => c.hgvsg)).toEqual(['1:g.99C>A', '1:g.100C>A']);
+    expect(a.variant).toMatchObject({ chromosome: '1', start: null, ref: null, alt: null });
+  });
+
   it('gives an enrichment the candidates disagree on as unavailable, and leaves its source out (I4, E2)', async () => {
     const ma = (score: number) => ({ body: { mutation_assessor: { hgvspShort: 'p.Q61H', functionalImpactScore: score, functionalImpactPrediction: 'high' } } });
     const { fetch } = searchFake([hit('1:g.100C>A'), hit('1:g.100C>G')], { '1:g.100C>A': ma(4.1), '1:g.100C>G': ma(3.9) });

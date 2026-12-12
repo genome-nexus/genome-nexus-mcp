@@ -60,8 +60,11 @@ export async function searchCandidates(
   }
   const unique = [...found.keys()];
   const single = unique.filter((h) => SNV.test(h));
-  // Sorted, so the list doesn't depend on the order search returns.
-  return (single.length > 0 ? single : unique).filter((h) => found.get(h) === true).sort();
+  // Sorted by position, then allele, so the list doesn't depend on the order search returns.
+  const at = (h: string) => Number(/g\.(\d+)/.exec(h)?.[1] ?? 0);
+  return (single.length > 0 ? single : unique)
+    .filter((h) => found.get(h) === true)
+    .sort((a, b) => at(a) - at(b) || (a < b ? -1 : a > b ? 1 : 0));
 }
 
 /** The ID as normalized genomic HGVS, or null when it isn't in §4's genomic HGVS format. */
