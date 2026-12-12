@@ -20,7 +20,7 @@ export const annotateVariantInput = z.strictObject(
     variant: z
       .string({ error: 'variant must be a string, e.g. "7:g.140453136A>T".' })
       .describe(
-        'One variant, as genomic HGVS (7:g.140453136A>T; a chr prefix is allowed), chromosome,start,end,ref,alt (7,140453136,140453136,A,T or 7:140453136 A>T; - for an empty allele), or a gene and a protein or cDNA change (BRAF V600E, TP53 p.Arg273His, KRAS c.35G>A).',
+        'One variant, as genomic HGVS (7:g.140453136A>T; a chr prefix is allowed), chromosome,start,end,ref,alt (7,140453136,140453136,A,T or 7:140453136 A>T; - for an empty allele), or a gene and a protein or cDNA change (BRAF V600E, TP53 p.R273H, KRAS c.35G>A).',
       ),
     genome_build: BUILD.optional(),
     isoform_source: ISOFORM.optional(),
