@@ -263,7 +263,7 @@ describe('annotateVariant input and errors', () => {
     const annotation = new URL(urls.find((u) => u.includes('/annotation/'))!);
     expect(decodeURIComponent(annotation.pathname)).toBe('/annotation/ENSP1:p.Val600Glu');
     expect(annotation.searchParams.get('isoformOverrideSource')).toBe('mskcc');
-    // A8: both isoform sources pick ENST1 here, so the numbering is the same and there is no warning.
+    // A8: the reference request (same path, uniprot) gets the same change here, so there is no warning.
     expect(a.warnings).toEqual([]);
   });
 
@@ -852,12 +852,23 @@ describe('gene and change input on recorded responses (T3.1)', () => {
     expect(e.details.upstreamText).toMatch(/Reference allele extracted from .* does not match/);
   });
 
-  it('resolves BRAF V600E on GRCh38 on the mskcc transcript, leaves out alleles that may be on the transcript strand, and says numbering wasn\'t checked (I2, F18, A8)', async () => {
+  it('resolves BRAF V600E on GRCh38 on the mskcc transcript, leaves out transcript-strand alleles, and shows the uniprot numbering (I2, F18, A8)', async () => {
     const a = await annotate({ variant: 'BRAF V600E', genome_build: 'GRCh38' });
     expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000646891', protein_change: 'p.V600E' });
     expect(a.variant).toMatchObject({ chromosome: '7', start: 140753336, ref: null, alt: null });
     expect(a.warnings.join(' ')).toContain('genome-nexus/genome-nexus#898');
-    expect(a.warnings.join(' ')).toContain("Protein numbering wasn't checked against the uniprot transcript (upstream's default), ENST00000288602");
+    // A8's own example: upstream annotates the same ENSP input on the uniprot transcript when asked for uniprot.
+    expect(a.warnings).toContain(
+      'Protein numbering differs between isoforms: p.V600E on ENST00000646891 (mskcc) is p.V640E on ENST00000288602 (uniprot). Use the protein change that matches the transcript your source uses.',
+    );
+  });
+
+  it('keeps the alleles and ClinVar of a plus-strand gene on GRCh38, which upstream reports on the genomic strand (I2, F18, A3)', async () => {
+    const a = await annotate({ variant: 'PIK3CA H1047R', genome_build: 'GRCh38', include: ['clinvar'] });
+    expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000263967', protein_change: 'p.H1047R' });
+    expect(a.variant).toMatchObject({ chromosome: '3', start: 179234297, ref: 'A', alt: 'G' });
+    expect(a.enrichments?.clinvar).toMatchObject({ status: 'found', variation_id: '13652' });
+    expect(a.warnings.join(' ')).not.toContain('genome-nexus/genome-nexus#898');
   });
 
   it('resolves TP53 p.R273H on GRCh38 with the position only (I2, F18)', async () => {
@@ -893,15 +904,23 @@ describe('gene and change input on recorded responses (T3.1)', () => {
     expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000288602', protein_change: 'p.V640E' });
   });
 
-  it('returns NOT_FOUND naming the transcript for a change upstream cannot resolve (I3)', async () => {
+  it('returns NOT_FOUND naming the transcript for a cDNA change upstream cannot resolve (I3)', async () => {
+    const e = await failure(annotate({ variant: 'BRAF c.99999T>A', genome_build: 'GRCh37' }));
+    expect(e.code).toBe('NOT_FOUND');
+    expect(e.message).toContain("could not resolve BRAF c.99999T>A on BRAF's mskcc transcript ENST00000288602 on GRCh37");
+  });
+
+  // Interim: part 2 of T3.1 tries I3's /search fallback for a protein substitution first.
+  it('returns NOT_FOUND naming the transcript for a protein change upstream cannot resolve (I3)', async () => {
     const e = await failure(annotate({ variant: 'BRAF V9999E', genome_build: 'GRCh37' }));
     expect(e.code).toBe('NOT_FOUND');
     expect(e.message).toContain('could not resolve BRAF p.V9999E on BRAF\'s mskcc transcript ENST00000288602 on GRCh37');
   });
 
-  it('says numbering wasn\'t checked when the two isoform sources pick different transcripts (A8)', async () => {
+  it('gives no numbering warning when the two isoform sources pick different transcripts with the same change (A8)', async () => {
     const a = await annotate({ variant: 'KRAS G12D', genome_build: 'GRCh37' });
     expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000311936', protein_change: 'p.G12D' });
-    expect(a.warnings.join(' ')).toContain("Protein numbering wasn't checked against the uniprot transcript (upstream's default), ENST00000256078");
+    // With uniprot, upstream annotates the same ENSP input on ENST00000256078, also p.G12D.
+    expect(a.warnings).toEqual([]);
   });
 });

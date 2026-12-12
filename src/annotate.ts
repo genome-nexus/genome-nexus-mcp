@@ -161,7 +161,7 @@ async function annotate(
     const s = record(record(record(r)['annotation_summary'])['transcriptConsequenceSummary']);
     const change = record(r)['successfully_annotated'] === true ? proteinChangeOf(s) : null;
     if (change === null) return null;
-    if (isGene(input) && resolved !== null) return transcriptNumbering(client, build, input.gene, isoform, resolved.transcriptId, deadline);
+    // For a gene and change too: with the other isoform source, upstream annotates the same input on that source's transcript.
     const ids = { transcriptId: text(s['transcriptId']), proteinChange: change, gene: text(s['hugoGeneSymbol']) };
     return numberingWarning(client, build, target, isoform, ids, deadline);
   });
@@ -201,19 +201,21 @@ async function annotate(
   if (isGene(input) && resolved?.symbol != null && resolved.symbol.toUpperCase() !== input.gene.toUpperCase()) {
     warnings.push(`Genome Nexus resolved the gene symbol ${input.gene} to ${resolved.symbol}.`);
   }
-  // F18, genome-nexus/genome-nexus#898: on GRCh38, transcript-based input can get its alleles on the transcript strand.
-  const strandUnsure = isGene(input) && build === 'GRCh38';
+  // F18, genome-nexus/genome-nexus#898: on GRCh38, transcript-based input on a minus-strand gene gets its alleles on the
+  // transcript strand; upstream then reports strand -1 (BRAF, TP53, KRAS), and 1 with genomic alleles (PIK3CA, EGFR).
+  const strandUnsure = isGene(input) && build === 'GRCh38' && body['strand'] !== 1;
   // Upstream looks ClinVar up by those alleles, so on the transcript strand it finds no record (A3, A4).
   const clinvarUnsure = strandUnsure && includes.includes('clinvar');
   if (strandUnsure) {
     warnings.push(
-      'On GRCh38, upstream may report the alleles of a change given on a transcript on the transcript strand (genome-nexus/genome-nexus#898), so ref and alt are left out' +
+      'On GRCh38, upstream reports the alleles of a change given on a minus-strand transcript on the transcript strand (genome-nexus/genome-nexus#898), so ref and alt are left out' +
         (clinvarUnsure ? ', and ClinVar, which upstream looks up by those alleles, is unavailable' : '') +
         '; the position is given.',
     );
   }
-  const used = clinvarUnsure ? Object.fromEntries(Object.entries(body).filter(([k]) => k !== 'clinvar')) : body;
-  const enriched = includes.length > 0 ? enrichments(used, build, includes, transcriptId, warnings) : null;
+  const mapped = includes.length > 0 ? enrichments(body, build, includes, transcriptId, warnings) : null;
+  const enriched: Enrichments | null = mapped !== null && clinvarUnsure ? { ...mapped, clinvar: { status: 'unavailable' } } : mapped;
+  const sent = sentBlocks(body, includes).filter((i) => !(clinvarUnsure && i === 'clinvar'));
   const numberingNote = await numbering;
   if (numberingNote !== null) warnings.push(numberingNote);
   // Mutation Assessor scores missense changes only, in UniProt numbering.
@@ -274,7 +276,7 @@ async function annotate(
           alphamissense: num(alphaMissense['score']) !== null || text(alphaMissense['pathogenicity']) !== null,
         },
         enriched,
-        sentBlocks(used, includes),
+        sent,
         versionBody,
       ),
     },
@@ -331,31 +333,6 @@ async function numberingWarning(
  * isoform source, so the reference request can't compare numbering. Until the change has a verified
  * HGVS-g (I5), the row says so when the reference source picks another transcript.
  */
-async function transcriptNumbering(
-  client: GenomeNexusClient,
-  build: Build,
-  gene: string,
-  isoform: IsoformSource,
-  transcriptId: string,
-  deadline: Deadline,
-): Promise<string | null> {
-  const reference: IsoformSource = isoform === 'uniprot' ? 'mskcc' : 'uniprot';
-  const named = reference === 'uniprot' ? "the uniprot transcript (upstream's default)" : 'the mskcc transcript';
-  let other: string;
-  try {
-    other = (await geneTranscript(client, build, gene, reference, deadline)).transcriptId;
-  } catch (e) {
-    if (!(e instanceof GnError)) throw e;
-    const why = e.code === 'UPSTREAM_TIMEOUT' ? "that request didn't finish in time" : 'that request failed';
-    return `Protein numbering wasn't checked against ${named}: ${why}.`;
-  }
-  if (other === transcriptId) return null;
-  return (
-    `Protein numbering wasn't checked against ${named}, ${other}: the change was resolved on ${transcriptId} (${isoform}) only, ` +
-    'and the two transcripts can number residues differently.'
-  );
-}
-
 /** E7 for a gene and change (I2): a reference mismatch on the transcript, or a change upstream couldn't resolve on it. */
 function geneError(input: GeneInput, gene: GeneTranscript, build: Build, isoform: IsoformSource, message: string | null): GnError {
   const upstream = message === null ? {} : { upstreamText: message };
