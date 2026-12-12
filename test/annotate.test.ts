@@ -911,7 +911,7 @@ describe('gene and change input on recorded responses (T3.1)', () => {
   });
 
   // Interim: part 2 of T3.1 tries I3's /search fallback for a protein substitution first.
-  it('returns NOT_FOUND naming the transcript for a protein change upstream cannot resolve (I3)', async () => {
+  it('returns NOT_FOUND naming the transcript for a protein change upstream cannot resolve (interim, before I3\'s search)', async () => {
     const e = await failure(annotate({ variant: 'BRAF V9999E', genome_build: 'GRCh37' }));
     expect(e.code).toBe('NOT_FOUND');
     expect(e.message).toContain('could not resolve BRAF p.V9999E on BRAF\'s mskcc transcript ENST00000288602 on GRCh37');

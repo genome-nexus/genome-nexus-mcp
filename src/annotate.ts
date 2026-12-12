@@ -202,13 +202,13 @@ async function annotate(
     warnings.push(`Genome Nexus resolved the gene symbol ${input.gene} to ${resolved.symbol}.`);
   }
   // F18, genome-nexus/genome-nexus#898: on GRCh38, transcript-based input on a minus-strand gene gets its alleles on the
-  // transcript strand; upstream then reports strand -1 (BRAF, TP53, KRAS), and 1 with genomic alleles (PIK3CA, EGFR).
+  // transcript strand; upstream then reports strand -1 (recorded: BRAF, TP53), and 1 with genomic alleles (PIK3CA).
   const strandUnsure = isGene(input) && build === 'GRCh38' && body['strand'] !== 1;
   // Upstream looks ClinVar up by those alleles, so on the transcript strand it finds no record (A3, A4).
   const clinvarUnsure = strandUnsure && includes.includes('clinvar');
   if (strandUnsure) {
     warnings.push(
-      'On GRCh38, upstream reports the alleles of a change given on a minus-strand transcript on the transcript strand (genome-nexus/genome-nexus#898), so ref and alt are left out' +
+      'On GRCh38, upstream may report the alleles of a change given on a transcript on the transcript strand, as it does for minus-strand genes (genome-nexus/genome-nexus#898), so ref and alt are left out' +
         (clinvarUnsure ? ', and ClinVar, which upstream looks up by those alleles, is unavailable' : '') +
         '; the position is given.',
     );

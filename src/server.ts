@@ -30,7 +30,7 @@ export function serverInstructions(config: Config): string {
     `Pass genome_build for genomic coordinates. ${WRONG_BUILD} ${
       off.length === 0
         ? 'On a reference-allele mismatch for genomic coordinates the server checks the other build once and says whether the variant matches there; it never switches builds by itself.'
-        : 'On a reference-allele mismatch the server cannot check the other build, which is turned off here, and it never switches builds by itself.'
+        : 'On a reference-allele mismatch for genomic coordinates the server cannot check the other build, which is turned off here, and it never switches builds by itself.'
     }`,
     ...GUIDANCE,
   ].join('\n\n');
