@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://grch38.genomenexus.org/annotation/13%3Ag.55000000G%3EA?isoformOverrideSource=mskcc&fields=annotation_summary%2Chotspots%2Cptms%2Cmutation_assessor",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"variant\":\"13:g.55000000G>A\",\"originalVariantQuery\":\"13:g.55000000G>A\",\"hgvsg\":\"13:g.55000000G>A\",\"id\":\"13:g.55000000G>A\",\"assembly_name\":\"GRCh38\",\"seq_region_name\":\"13\",\"start\":55000000,\"end\":55000000,\"allele_string\":\"G/A\",\"strand\":1,\"most_severe_consequence\":\"intergenic_variant\",\"intergenic_consequences\":[{\"impact\":\"MODIFIER\",\"variantAllele\":\"A\",\"consequenceTerms\":[\"intergenic_variant\"]}],\"successfully_annotated\":true,\"annotation_summary\":{\"variant\":\"13:g.55000000G>A\",\"genomicLocation\":{\"chromosome\":\"13\",\"start\":55000000,\"end\":55000000,\"referenceAllele\":\"G\",\"variantAllele\":\"A\"},\"strandSign\":\"+\",\"variantType\":\"SNP\",\"assemblyName\":\"GRCh38\",\"transcriptConsequences\":[],\"transcriptConsequenceSummaries\":[],\"intergenicConsequenceSummaries\":[{\"impact\":\"MODIFIER\",\"variantAllele\":\"A\",\"consequenceTerms\":[\"intergenic_variant\"],\"variantClassification\":\"IGR\"}]}}"
+  }
+}

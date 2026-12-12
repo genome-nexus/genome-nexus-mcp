@@ -169,6 +169,7 @@ function enrichmentLines(a: Annotation): string[] {
   if (ptms?.status === 'found') lines.push(`PTMs at the affected residue: ${ptms.ptms.map((p) => `${p.type ?? 'unknown'} at ${p.position ?? '?'}`).join('; ')}.`);
   const ma = a.enrichments?.mutation_assessor;
   if (ma?.status === 'none_found') lines.push('Mutation Assessor: no score.');
+  if (ma?.status === 'unavailable') lines.push('Mutation Assessor: unavailable for this call.');
   if (ma?.status === 'found') lines.push(`Mutation Assessor: ${ma.impact ?? 'impact unknown'} (score ${ma.score ?? 'unknown'}) for ${ma.protein_change ?? 'its protein change'}.`);
   return lines;
 }

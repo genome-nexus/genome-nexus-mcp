@@ -222,12 +222,32 @@ describe('annotateVariant on recorded responses', () => {
   });
 
   it('reports Mutation Assessor as unavailable for BRAF V600E on GRCh38, which upstream scores on GRCh37 (A3, A4, Q6)', async () => {
-    const grch37 = await annotate({ variant: '7:g.140453136A>T', genome_build: 'GRCh37', include: ['mutation_assessor'] });
+    const grch37 = await annotate({ variant: '7:g.140453136A>T', genome_build: 'GRCh37', include: ['ptms', 'mutation_assessor'] });
     expect(grch37.enrichments?.mutation_assessor).toMatchObject({ status: 'found', protein_change: 'p.V600E', score: expect.any(Number) });
-    const grch38 = await annotate({ variant: '7:g.140753336A>T', genome_build: 'GRCh38', include: ['mutation_assessor'] });
+    const grch38 = await annotate({ variant: '7:g.140753336A>T', genome_build: 'GRCh38', include: ['ptms', 'mutation_assessor'] });
     expect(grch38.transcript.protein_change).toBe('p.V600E');
     expect(grch38.enrichments?.mutation_assessor).toEqual({ status: 'unavailable' });
-    expect(grch38.warnings).toContain('Upstream sent no Mutation Assessor data for this call, so it is unavailable here; that does not mean there is no record.');
+    // Upstream sends the ptms block on both builds; only mutation_assessor is missing.
+    expect([...grch37.warnings, ...grch38.warnings].filter((w) => w.startsWith('Upstream sent no'))).toEqual([
+      'Upstream sent no Mutation Assessor data for this call, so it is unavailable here; that does not mean there is no record.',
+    ]);
+  });
+
+  it.each([
+    ['GRCh37', '17:g.7577120C>T'],
+    ['GRCh38', '17:g.7673802C>T'],
+  ] as const)('gets ptms and a Mutation Assessor score for TP53 p.R273H on %s (A3, Q6)', async (build, variant) => {
+    const a = await annotate({ variant, genome_build: build, include: ['ptms', 'mutation_assessor'] });
+    expect(a.transcript.protein_change).toBe('p.R273H');
+    expect(a.warnings.join(' ')).not.toContain('Upstream sent no');
+    expect(a.enrichments?.mutation_assessor).toMatchObject({ status: 'found', protein_change: 'p.R273H', score: expect.any(Number) });
+  });
+
+  it('says none found for hotspots, PTMs and Mutation Assessor on a GRCh38 intergenic variant, whose blocks upstream leaves out (A3, A4, Q6)', async () => {
+    const a = await annotate({ variant: '13:g.55000000G>A', genome_build: 'GRCh38', include: ['hotspots', 'ptms', 'mutation_assessor'] });
+    expect(a.transcript.transcript_id).toBeNull();
+    expect(a.enrichments).toEqual({ hotspots: { status: 'none_found' }, ptms: { status: 'none_found' }, mutation_assessor: { status: 'none_found' } });
+    expect(a.warnings.join(' ')).not.toContain('Upstream sent no');
   });
 
   it('says none found for PTMs and Mutation Assessor on an intergenic variant, whose blocks upstream leaves out (A3, A4)', async () => {
@@ -399,20 +419,14 @@ describe('annotateVariant input and errors', () => {
     };
   };
 
-  it('warns that Mutation Assessor may score the change elsewhere only for a missense change (A3, E3)', async () => {
-    const withClass = (changes: Record<string, string>, variantClassification: string) => (url: string) => {
-      const body = byIsoform(changes)(url);
-      return {
-        ...body,
-        annotation_summary: { transcriptConsequenceSummary: { ...body.annotation_summary.transcriptConsequenceSummary, variantClassification } },
-        mutation_assessor: null,
-      };
-    };
-    const missense = fake(withClass({ uniprot: 'p.T639I', mskcc: 'p.T599I' }, 'Missense_Mutation'));
-    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh38', isoform_source: 'uniprot', include: ['mutation_assessor'] }, {}, missense.fetch);
-    expect(a.warnings.join(' ')).toContain('Mutation Assessor returned no score');
-    const nonsense = fake(withClass({ uniprot: 'p.R643*', mskcc: 'p.R603*' }, 'Nonsense_Mutation'));
+  it('says no Mutation Assessor score, with no warning, for a nonsense change whose numbering differs (A3, A4, Q6)', async () => {
+    const nonsense = fake((url: string) => {
+      const body = byIsoform({ uniprot: 'p.R643*', mskcc: 'p.R603*' })(url);
+      const summary = { ...body.annotation_summary.transcriptConsequenceSummary, variantClassification: 'Nonsense_Mutation' };
+      return { ...body, annotation_summary: { transcriptConsequenceSummary: summary } };
+    });
     const b = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh38', isoform_source: 'uniprot', include: ['mutation_assessor'] }, {}, nonsense.fetch);
+    expect(b.enrichments).toEqual({ mutation_assessor: { status: 'none_found' } });
     expect(b.warnings.join(' ')).toContain('Protein numbering differs');
     expect(b.warnings.join(' ')).not.toContain('Mutation Assessor');
   });

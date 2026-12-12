@@ -176,13 +176,6 @@ async function annotate(
   const enriched = includes.length > 0 ? enrichments(body, build, includes, transcriptId, warnings) : null;
   const numberingNote = await numbering;
   if (numberingNote !== null) warnings.push(numberingNote);
-  // Mutation Assessor scores missense changes only, in UniProt numbering.
-  const missense = text(selected['variantClassification']) === 'Missense_Mutation';
-  if (enriched?.mutation_assessor?.status === 'none_found' && missense && numberingNote?.startsWith(NUMBERING_DIFFERS) === true) {
-    warnings.push(
-      'Mutation Assessor returned no score, but it scores changes in UniProt numbering, and the numbering differs between isoforms here; it may hold a score for this change at another position.',
-    );
-  }
 
   return {
     status: 'annotated',

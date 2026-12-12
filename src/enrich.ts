@@ -109,10 +109,11 @@ export function enrichments(
     ptms?: PtmsEnrichment;
     mutation_assessor?: MutationAssessor;
   } = {};
-  // Recorded on both builds (#48): upstream sends no hotspots or ptms block when there is no transcript
-  // to key a record to, but sends ptms for intronic and splice variants. It sends no mutation_assessor
-  // block for a change Mutation Assessor doesn't score (anything but missense), and none for some missense
-  // changes it does score (BRAF V600E on GRCh38). Otherwise a missing block means unavailable.
+  // Recorded on both builds (#48): upstream sends no hotspots or ptms block for an intergenic variant
+  // (no transcript to key a record to), but sends ptms for the TP53 intronic, splice, nonsense and
+  // missense variants recorded. It sends no mutation_assessor block for the intronic, splice, nonsense
+  // and intergenic variants recorded (Mutation Assessor scores only missense changes), and none for some
+  // missense changes it does score (BRAF V600E on GRCh38). Otherwise a missing block means unavailable.
   const selected = record(record(body['annotation_summary'])['transcriptConsequenceSummary']);
   const missense = text(selected['variantClassification']) === 'Missense_Mutation';
   const sent = (include: Include) =>
