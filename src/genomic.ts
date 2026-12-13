@@ -133,17 +133,15 @@ export async function transcriptVariant(
   deadline: Deadline,
 ): Promise<TranscriptVariant> {
   const location = record(record(body['annotation_summary'])['genomicLocation']);
-  if (!usable(location)) {
-    const note = `Upstream gave no location in the chromosome and position format for ${described}, so no genomic HGVS is built for it.`;
-    return { hgvsg: null, location, body, allelesUnsure: false, clinvarUnsure: false, warnings: [note] };
-  }
-  const snv = snvOf(location);
+  const snv = usable(location) ? snvOf(location) : null;
   if (snv === null) {
     // F18: upstream then reports strand -1 (recorded: BRAF, TP53), and 1 with genomic alleles (PIK3CA), and looks ClinVar up by them (A3, A4).
     const allelesUnsure = build === 'GRCh38';
     const clinvarUnsure = allelesUnsure && body['strand'] !== 1 && includes.includes('clinvar');
     const note =
-      `${described} isn't a single-nucleotide change, so it is annotated as given and no genomic HGVS is built for it; the location is upstream's.` +
+      (usable(location)
+        ? `${described} isn't a single-nucleotide change, so it is annotated as given and no genomic HGVS is built for it; the location is upstream's.`
+        : `Upstream gave no location in the chromosome and position format for ${described}, so no genomic HGVS is built for it.`) +
       (allelesUnsure
         ? ' On GRCh38 upstream may give its alleles on the transcript strand (genome-nexus/genome-nexus#898), so ref and alt are left out' +
           (clinvarUnsure ? ', and ClinVar, which upstream looks up by them, is unavailable.' : '.')
@@ -183,9 +181,16 @@ export async function transcriptError(
   if (/^N[MP]_/.test(id) && id !== bare && message?.includes(`Could not get a Transcript object for '${id}'`) === true) {
     // I8: the same message means an unknown ID, so the ID is tried without its version (F16).
     const without = `${bare}${input.slice(id.length)}`;
-    const retry = record(await client.request(build, { path: path`/annotation/${without}`, query: { ...query, fields: 'annotation_summary' } }, deadline));
-    const retryMessage = text(retry['errorMessage']) ?? '';
-    if (retry['successfully_annotated'] === true || !retryMessage.includes(`Could not get a Transcript object for '${bare}'`)) {
+    // A failed retry leaves upstream's first message to be quoted below, unless the call's time is up (E5b).
+    const retry = await client.request(build, { path: path`/annotation/${without}`, query: { ...query, fields: 'annotation_summary' } }, deadline).then(
+      (r) => record(r),
+      (err: unknown) => {
+        if (deadline.signal.aborted) throw err;
+        return null;
+      },
+    );
+    const retryMessage = text(retry?.['errorMessage']) ?? '';
+    if (retry !== null && (retry['successfully_annotated'] === true || !retryMessage.includes(`Could not get a Transcript object for '${bare}'`))) {
       return new GnError(
         'NOT_FOUND',
         `Genome Nexus on ${build} doesn't have version ${id.slice(bare.length + 1)} of ${bare}, though it has ${bare}. Give ${bare} without a version, or the version ${build} uses.`,

@@ -256,7 +256,7 @@ async function annotate(
   return {
     status: 'annotated',
     variant: {
-      hgvsg: genomic?.hgvsg ?? text(body['hgvsg']),
+      hgvsg: genomic !== null ? genomic.hgvsg : text(body['hgvsg']),
       chromosome: text(location['chromosome']),
       start: num(location['start']),
       end: num(location['end']),

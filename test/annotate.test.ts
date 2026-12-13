@@ -1015,8 +1015,9 @@ describe('gene and change input on recorded responses (T3.1)', () => {
     expect(a.warnings.join(' ')).not.toContain('genome-nexus/genome-nexus#898');
   });
 
-  it('resolves TP53 p.R273H on GRCh38 with genomic alleles (I2, I5, F18)', async () => {
-    const a = await annotate({ variant: 'TP53 p.R273H', genome_build: 'GRCh38' });
+  it('resolves TP53 p.R273H on GRCh38 with genomic alleles and ClinVar (I2, I5, F18, A3)', async () => {
+    const a = await annotate({ variant: 'TP53 p.R273H', genome_build: 'GRCh38', include: ['clinvar'] });
+    expect(a.enrichments?.clinvar?.status).toBe('found');
     expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000269305', protein_change: 'p.R273H' });
     expect(a.variant).toMatchObject({ hgvsg: '17:g.7673802C>T', chromosome: '17', start: 7673802, ref: 'C', alt: 'T' });
   });
@@ -1244,9 +1245,43 @@ describe('transcript HGVS input on recorded responses (T3.2)', () => {
       const { fetch } = verifyFake({}, location);
       const a = await annotate({ variant: 'ENST00000000001:c.183A>T', genome_build: 'GRCh37' }, {}, fetch);
       expect(a.variant.hgvsg).toBeNull();
-      expect(a.warnings).toContain(
+      expect(a.warnings[0]).toBe(
         'Upstream gave no location in the chromosome and position format for ENST00000000001:c.183A>T, so no genomic HGVS is built for it.',
       );
     },
   );
+
+  it('leaves out the alleles of an unusable location on GRCh38, as for a change other than an SNV (I5a)', async () => {
+    const { fetch } = verifyFake({}, { chromosome: 'chrUn_1', start: 100, end: 100, referenceAllele: 'C', variantAllele: 'A' });
+    const a = await annotate({ variant: 'ENST00000000001:c.183A>T', genome_build: 'GRCh38' }, {}, fetch);
+    expect(a.variant).toMatchObject({ hgvsg: null, ref: null, alt: null });
+    expect(a.warnings[0]).toContain('genome-nexus/genome-nexus#898');
+  });
+
+  it("doesn't pass on upstream's HGVS-g for a change the server builds none for (I5a)", async () => {
+    const location = { chromosome: '1', start: 100, end: 101, referenceAllele: 'CG', variantAllele: 'TT' };
+    const inner = verifyFake({}, location);
+    const fetch: FetchLike = async (url, init) => {
+      const res = await inner.fetch(url, init);
+      const body = (await res.json()) as Record<string, unknown>;
+      return new Response(JSON.stringify(new URL(url).pathname === '/version' ? body : { ...body, hgvsg: '1:g.100_101delinsTT' }), { status: 200 });
+    };
+    const a = await annotate({ variant: 'ENST00000000001:c.183_184delinsAA', genome_build: 'GRCh37' }, {}, fetch);
+    expect(a.variant).toMatchObject({ hgvsg: null, ref: 'CG', alt: 'TT' });
+  });
+
+  it("quotes upstream's first message when I8's retry without the version fails (I8, E7)", async () => {
+    const fetch: FetchLike = (url) => {
+      const path = decodeURIComponent(new URL(url).pathname);
+      if (path === '/version') return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
+      if (path.includes('NM_000001.1')) {
+        const body = { successfully_annotated: false, errorMessage: "Could not get a Transcript object for 'NM_000001.1'" };
+        return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+      }
+      return Promise.resolve(new Response('', { status: 500 }));
+    };
+    const e = await failure(annotate({ variant: 'NM_000001.1:c.35G>A', genome_build: 'GRCh37' }, {}, fetch));
+    expect(e.code).toBe('UPSTREAM_ERROR');
+    expect(e.details.upstreamText).toBe("Could not get a Transcript object for 'NM_000001.1'");
+  });
 });
