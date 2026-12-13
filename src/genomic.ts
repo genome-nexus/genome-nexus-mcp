@@ -201,7 +201,7 @@ export async function transcriptError(
   if (message?.includes('Could not uniquely determine nucleotide change') === true) {
     return new GnError(
       'NOT_FOUND',
-      `More than one nucleotide change causes ${input}, so upstream can't annotate it as one variant. Give the gene and change (e.g. KRAS Q61H) for the candidate genomic variants, or one of them as genomic HGVS.`,
+      `More than one nucleotide change may cause ${input}, so upstream can't annotate it as one variant (I4a). Give the gene and change (e.g. KRAS Q61H) for the candidate genomic variants, or one variant as genomic HGVS.`,
       upstream,
     );
   }

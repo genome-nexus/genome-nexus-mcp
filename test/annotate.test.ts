@@ -1152,11 +1152,11 @@ describe('transcript HGVS input on recorded responses (T3.2)', () => {
     expect(e.details.upstreamText).toContain("Could not get a Transcript object for 'NM_999999.1'");
   });
 
-  it('says a protein change on a transcript that several nucleotide changes cause needs the gene and change (E7, I4)', async () => {
+  it('says a protein change on a transcript that several nucleotide changes cause needs the gene and change (I4a)', async () => {
     // q23's variant: upstream answers "Could not uniquely determine nucleotide change".
     const e = await failure(annotate({ variant: 'ENSP00000308495:p.Gln61His', genome_build: 'GRCh37' }));
     expect(e.code).toBe('NOT_FOUND');
-    expect(e.message).toContain('More than one nucleotide change causes ENSP00000308495:p.Gln61His');
+    expect(e.message).toContain('More than one nucleotide change may cause ENSP00000308495:p.Gln61His');
   });
 
   it('quotes upstream, not REF_MISMATCH, for a position upstream reads as "-" whatever the base (E7)', async () => {
