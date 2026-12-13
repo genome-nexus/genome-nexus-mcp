@@ -44,7 +44,7 @@ const GUIDANCE = [
 export const ANNOTATE_VARIANT_DESCRIPTION = [
   'Annotate one human variant: gene, transcript and RefSeq ID, HGVS c. and p., consequence, variant classification, exon, SIFT, PolyPhen and AlphaMissense, with provenance and warnings.',
   RESEARCH_USE,
-  `This version accepts genomic HGVS and chromosome,start,end,ref,alt input, which need genome_build (${WRONG_BUILD}); a gene with a protein or cDNA change (BRAF V600E, KRAS c.35G>A), which is resolved on the isoform source's transcript; and a change on a transcript (ENST00000288602:c.1799T>A, NM_004333:c.1799T>A, ENSP00000288602:p.Val600Glu). Gene and transcript input use the server's default build unless genome_build is given.`,
+  `This version accepts genomic HGVS, chromosome,start,end,ref,alt and dbSNP rsID (rs113488022) input, which need genome_build (${WRONG_BUILD}); a gene with a protein or cDNA change (BRAF V600E, KRAS c.35G>A), which is resolved on the isoform source's transcript; and a change on a transcript (ENST00000288602:c.1799T>A, NM_004333:c.1799T>A, ENSP00000288602:p.Val600Glu). Gene and transcript input use the server's default build unless genome_build is given. An rsID with several alternate alleles returns needs_disambiguation, with one candidate per allele and none annotated; annotate the one you want by its input.`,
   'For coordinate input, a REF_MISMATCH error says whether the reference allele matches on the other build, when that build is turned on; call again with that genome_build only if the variant\'s source supports it.',
   'Extra data comes only when asked for with include: "clinvar" answers "what clinical significance (e.g. pathogenic) has ClinVar recorded for it?" (mostly germline classifications, not somatic oncogenicity), "hotspots" "is it a cancer hotspot?", "population_frequency" "how common is it?", "ptms" "does it hit a modification site?" and "mutation_assessor" "how damaging is the protein change?".',
   'Read warnings[] before interpreting the result.',
@@ -135,9 +135,14 @@ function summarize(a: Annotation): string {
   const transcript = a.transcript.transcript_id === null ? 'no transcript' : `${a.transcript.transcript_id} (${a.provenance.isoform_source})`;
   const build = `${a.provenance.build}${a.provenance.build_defaulted ? ', the configured default' : ''}`;
   const candidates = a.candidates ?? [];
+  // I4's candidates have an HGVS-g; an rsID's alleles (I6) have only their input.
+  const listed = candidates.map((c) => c.hgvsg ?? `${c.input} (${c.protein_change ?? 'no protein change'})`).join(', ');
+  const disambiguation = candidates.every((c) => c.hgvsg !== null)
+    ? `${gene}${change} on ${transcript} is caused by ${candidates.length} genomic variants: ${listed}.`
+    : `${gene}${span ?? 'the site'} has ${candidates.length} alternate alleles, on ${transcript}: ${listed}.`;
   const lines =
     a.status === 'needs_disambiguation'
-      ? [`Needs disambiguation on ${build}: ${gene}${change} on ${transcript} is caused by ${candidates.length} genomic variants: ${candidates.map((c) => c.hgvsg).join(', ')}.`]
+      ? [`Needs disambiguation on ${build}: ${disambiguation}`]
       : [`${where} on ${build}: ${gene}${change}, ${a.transcript.consequence ?? 'consequence unknown'}, on ${transcript}.`];
   lines.push(...enrichmentLines(a));
   for (const warning of a.warnings) lines.push(`Warning: ${warning}`);

@@ -35,6 +35,8 @@ const CALLS: Readonly<Record<string, Record<string, unknown>>> = {
   'gene-protein-ambiguous-grch37': { variant: 'KRAS Q61H', genome_build: 'GRCh37', include: ['clinvar', 'hotspots'] },
   'transcript-refseq-grch37': { variant: 'NM_004333:c.1799T>A', genome_build: 'GRCh37' },
   'transcript-delins-grch38': { variant: 'ENST00000646891:c.1799_1800delinsAA', genome_build: 'GRCh38', include: ['clinvar'] },
+  'rsid-alleles-grch37': { variant: 'rs113488022', genome_build: 'GRCh37' },
+  'rsid-insertion-grch37': { variant: 'rs80357906', genome_build: 'GRCh37' },
 };
 
 describe('behaviour snapshots', () => {

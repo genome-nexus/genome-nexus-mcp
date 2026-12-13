@@ -1,5 +1,5 @@
-// annotate_variant on genomic HGVS and chromosome/start/end/ref/alt input (docs/plan.md T2.3), and on
-// a gene plus a protein or cDNA change, resolved through the selected isoform's transcript (T3.1, I2):
+// annotate_variant on genomic HGVS and chromosome/start/end/ref/alt input (docs/plan.md T2.3), on
+// a gene plus a protein or cDNA change, resolved through the selected isoform's transcript (T3.1, I2), and on rsIDs (T3.3, I6, in rsid.ts):
 // one upstream annotation through /annotation (U1), mapped to the fields of spec A1, with
 // provenance (E1), the reference-mismatch diagnosis (B6), upstream errors mapped to E4 codes (E7),
 // the protein-numbering warning (A8) and enrichments (A2–A4, E2).
@@ -12,6 +12,8 @@ import { num, record, text } from './fields.js';
 import { geneTranscript, threeLetter, type GeneTranscript } from './resolve.js';
 import { REF_MISMATCH, TRANSCRIPT_MISMATCH, otherTranscript, transcriptError, transcriptVariant } from './genomic.js';
 import { fromSearch, substitution } from './search.js';
+import { fromRsid } from './rsid.js';
+import { ALPHAMISSENSE_NOTE, GRCH38_NOTE, upstreamHost, version, versionOf } from './provenance.js';
 
 export interface AnnotateArgs {
   readonly variant: string;
@@ -34,17 +36,21 @@ export interface TranscriptRow {
 }
 
 export interface Candidate {
-  readonly hgvsg: string;
+  /** HGVS-g, for I4's candidates; null for an rsID's alleles (I6), which are not annotated. */
+  readonly hgvsg: string | null;
+  /** What to pass back as `variant` to annotate this candidate. */
+  readonly input: string;
   readonly chromosome: string | null;
   readonly start: number | null;
   readonly end: number | null;
   readonly ref: string | null;
   readonly alt: string | null;
   readonly hgvsc: string | null;
+  readonly protein_change: string | null;
 }
 
 export interface Annotation {
-  /** `needs_disambiguation` (I4): a protein change with several genomic candidates, which are listed. */
+  /** `needs_disambiguation`: a protein change with several genomic candidates (I4), or an rsID with several alternate alleles (I6). */
   readonly status: 'annotated' | 'needs_disambiguation';
   readonly candidates?: readonly Candidate[] | undefined;
   readonly variant: {
@@ -84,10 +90,6 @@ export interface Annotation {
   };
 }
 
-const GRCH38_NOTE =
-  'GRCh38 results come from older Genome Nexus server software and data, with VEP taken live from Ensembl, so they can change without notice.';
-const VERSION_WAIT_MS = 5_000;
-const ALPHAMISSENSE_NOTE = 'AlphaMissense is not available on GRCh38, so its fields are null there, which does not mean "no score".';
 
 
 /** An allele as upstream gives it: bases or `-`, never capped (an allele isn't free text), else null. */
@@ -104,7 +106,7 @@ function annotationPath(input: VariantInput, gene: GeneTranscript | null): Upstr
   if (input.kind === 'gene_protein' && gene?.proteinId != null) return path`/annotation/${`${gene.proteinId}:${threeLetter(input.change)}`}`;
   if (input.kind === 'gene_cdna' && gene !== null) return path`/annotation/${`${gene.transcriptId}:${input.change}`}`;
   if (input.kind === 'transcript_hgvs') return path`/annotation/${input.hgvs}`;
-  throw new GnError('INVALID_INPUT', 'This server version does not annotate rsID input.');
+  throw new Error('rsID input is resolved to coordinates first (I6).');
 }
 
 function describe(input: VariantInput): string {
@@ -112,7 +114,7 @@ function describe(input: VariantInput): string {
   if (input.kind === 'coordinates') return `${input.chromosome},${input.start},${input.end},${input.ref},${input.alt}`;
   if (input.kind === 'gene_protein' || input.kind === 'gene_cdna') return `${input.gene} ${input.change}`;
   if (input.kind === 'transcript_hgvs') return input.hgvs;
-  return 'the variant';
+  return input.rsid;
 }
 
 type GeneInput = Extract<VariantInput, { kind: 'gene_protein' | 'gene_cdna' }>;
@@ -131,15 +133,10 @@ export async function annotateVariant(
       'genome_build is required for genomic HGVS, chromosome/start/end/ref/alt and rsID input: the same coordinates mean different variants on GRCh37 and GRCh38. Give "GRCh37" or "GRCh38".',
     );
   }
-  if (input.kind === 'rsid') {
-    throw new GnError(
-      'INVALID_INPUT',
-      'This server version annotates every input format but rsID, which comes in a later version. Give the variant as genomic HGVS (e.g. 7:g.140453136A>T), a transcript HGVS or a gene and change (e.g. BRAF V600E).',
-    );
-  }
   const build = args.genome_build ?? config.defaultBuild;
   const defaulted = args.genome_build === undefined;
   try {
+    if (input.kind === 'rsid') return await fromRsid(client, config, args, input.rsid, build, defaulted, deadline, (v) => annotate(client, config, args, v, build, defaulted, deadline));
     return await annotate(client, config, args, input, build, defaulted, deadline);
   } catch (err) {
     // B4: every error after the build was chosen says which build, and whether it was defaulted.
@@ -181,15 +178,7 @@ async function annotate(
     return numberingWarning(client, build, target, isoform, ids, deadline);
   });
   numbering.catch(() => undefined); // the main request's own failure is handled below
-  const [raw, versionBody] = await Promise.all([
-    main,
-    // The version must not hold up a finished annotation for long (E5b): it gets 5 s at most.
-    client.version(build, { signal: AbortSignal.any([deadline.signal, AbortSignal.timeout(VERSION_WAIT_MS)]), ms: deadline.ms }).then(
-      (v) => v,
-      () => null,
-    ),
-  ]);
-  const version = text(record(record(record(versionBody)['genomeNexus'])['server'])['version']);
+  const [raw, versionBody] = await Promise.all([main, version(client, build, deadline)]);
   const body = record(raw);
   if (body['successfully_annotated'] !== true) {
     const message = text(body['errorMessage']);
@@ -291,8 +280,8 @@ async function annotate(
     provenance: {
       build,
       build_defaulted: defaulted,
-      upstream_host: new URL(config.baseUrls[build] ?? 'http://unavailable').host,
-      genome_nexus_version: version,
+      upstream_host: upstreamHost(config, build),
+      genome_nexus_version: versionOf(versionBody),
       transcript_id: transcriptId,
       isoform_source: isoform,
       data_notes: build === 'GRCh38' ? [GRCH38_NOTE, ALPHAMISSENSE_NOTE] : [],

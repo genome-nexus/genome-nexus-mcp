@@ -1,0 +1,81 @@
+{
+  "arguments": {
+    "variant": "rs80357906",
+    "genome_build": "GRCh37"
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "17:g.41209082_41209083insG on GRCh37: BRCA1 p.Q1756Pfs*74, frameshift_variant, on ENST00000357654 (mskcc).\nWarning: rs80357906 has one alternate allele on GRCh37, so it is annotated as 17,41209082,41209083,-,G."
+      },
+      {
+        "type": "text",
+        "text": "{\"status\":\"annotated\",\"variant\":{\"hgvsg\":\"17:g.41209082_41209083insG\",\"chromosome\":\"17\",\"start\":41209082,\"end\":41209083,\"ref\":\"-\",\"alt\":\"G\",\"type\":\"INS\"},\"gene\":{\"symbol\":\"BRCA1\",\"entrez_id\":\"672\"},\"transcript\":{\"transcript_id\":\"ENST00000357654\",\"refseq_id\":\"NM_007294.3\",\"hgvsc\":\"ENST00000357654.3:c.5266dup\",\"hgvsp\":\"p.Gln1756ProfsTer74\",\"protein_change\":\"p.Q1756Pfs*74\",\"consequence\":\"frameshift_variant\",\"variant_classification\":\"Frame_Shift_Ins\",\"exon\":\"19/23\"},\"predictions\":{\"sift\":{\"score\":null,\"prediction\":null},\"polyphen\":{\"score\":null,\"prediction\":null},\"alphamissense\":{\"score\":null,\"prediction\":null}},\"oncokb_link\":{\"url\":\"https://www.oncokb.org/gene/BRCA1/Q1756Pfs*74\",\"label\":\"External link: BRCA1 Q1756Pfs*74 on oncokb.org. No OncoKB data is included in this response.\"},\"warnings\":[\"rs80357906 has one alternate allele on GRCh37, so it is annotated as 17,41209082,41209083,-,G.\"],\"provenance\":{\"build\":\"GRCh37\",\"build_defaulted\":false,\"upstream_host\":\"www.genomenexus.org\",\"genome_nexus_version\":\"2.2.3\",\"transcript_id\":\"ENST00000357654\",\"isoform_source\":\"mskcc\",\"data_notes\":[],\"data_sources\":[{\"source\":\"Ensembl VEP\",\"version\":\"cache 116\",\"licence_url\":\"https://www.ebi.ac.uk/about/terms-of-use/\"}]}}"
+      }
+    ],
+    "structuredContent": {
+      "status": "annotated",
+      "variant": {
+        "hgvsg": "17:g.41209082_41209083insG",
+        "chromosome": "17",
+        "start": 41209082,
+        "end": 41209083,
+        "ref": "-",
+        "alt": "G",
+        "type": "INS"
+      },
+      "gene": {
+        "symbol": "BRCA1",
+        "entrez_id": "672"
+      },
+      "transcript": {
+        "transcript_id": "ENST00000357654",
+        "refseq_id": "NM_007294.3",
+        "hgvsc": "ENST00000357654.3:c.5266dup",
+        "hgvsp": "p.Gln1756ProfsTer74",
+        "protein_change": "p.Q1756Pfs*74",
+        "consequence": "frameshift_variant",
+        "variant_classification": "Frame_Shift_Ins",
+        "exon": "19/23"
+      },
+      "predictions": {
+        "sift": {
+          "score": null,
+          "prediction": null
+        },
+        "polyphen": {
+          "score": null,
+          "prediction": null
+        },
+        "alphamissense": {
+          "score": null,
+          "prediction": null
+        }
+      },
+      "oncokb_link": {
+        "url": "https://www.oncokb.org/gene/BRCA1/Q1756Pfs*74",
+        "label": "External link: BRCA1 Q1756Pfs*74 on oncokb.org. No OncoKB data is included in this response."
+      },
+      "warnings": [
+        "rs80357906 has one alternate allele on GRCh37, so it is annotated as 17,41209082,41209083,-,G."
+      ],
+      "provenance": {
+        "build": "GRCh37",
+        "build_defaulted": false,
+        "upstream_host": "www.genomenexus.org",
+        "genome_nexus_version": "2.2.3",
+        "transcript_id": "ENST00000357654",
+        "isoform_source": "mskcc",
+        "data_notes": [],
+        "data_sources": [
+          {
+            "source": "Ensembl VEP",
+            "version": "cache 116",
+            "licence_url": "https://www.ebi.ac.uk/about/terms-of-use/"
+          }
+        ]
+      }
+    }
+  }
+}
