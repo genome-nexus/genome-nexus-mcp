@@ -7,7 +7,7 @@
     "content": [
       {
         "type": "text",
-        "text": "Needs disambiguation on GRCh37: BRAF 7:140453136 has 3 alternate alleles, on ENST00000288602 (mskcc): 7,140453136,140453136,A,C (p.V600G), 7,140453136,140453136,A,G (p.V600A), 7,140453136,140453136,A,T (p.V600E).\nWarning: rs113488022 has 3 alternate alleles on GRCh37 in BRAF: 7,140453136,140453136,A,C (p.V600G), 7,140453136,140453136,A,G (p.V600A), 7,140453136,140453136,A,T (p.V600E). Choose one and annotate it by its input: none is annotated here."
+        "text": "Needs disambiguation on GRCh37: BRAF 7:140453136 has 3 alternate alleles, on ENST00000288602 (mskcc), listed in the warning below and in candidates.\nWarning: rs113488022 has 3 alternate alleles on GRCh37 in BRAF: 7,140453136,140453136,A,C (p.V600G), 7,140453136,140453136,A,G (p.V600A), 7,140453136,140453136,A,T (p.V600E). Choose one and annotate it by its input: none is annotated here."
       },
       {
         "type": "text",

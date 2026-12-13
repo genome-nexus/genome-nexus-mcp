@@ -254,6 +254,7 @@ describe('annotateVariant input and errors', () => {
     const e = await failure(annotate({ variant: 'rs113488022', genome_build: 'GRCh37' }, {}, fetch));
     expect(e.code).toBe('UPSTREAM_ERROR');
     expect(e.message).toContain("gave rs113488022 a location or alleles that aren't a valid variant");
+    expect(e.message).toContain('Give the variant as genomic HGVS or chromosome,start,end,ref,alt instead.');
     expect(urls.map((u) => new URL(u).pathname)).toEqual(['/annotation/dbsnp/rs113488022']);
   });
 
@@ -265,6 +266,7 @@ describe('annotateVariant input and errors', () => {
     const e = await failure(annotate({ variant: 'rs113488022', genome_build: 'GRCh37' }, {}, fetch));
     expect(e.code).toBe('NOT_FOUND');
     expect(e.message).toContain('lists no alternate allele for rs113488022');
+    expect(e.message).toContain('Give the variant as genomic HGVS or chromosome,start,end,ref,alt instead.');
   });
 
   it('quotes any other upstream failure for an rsID as UPSTREAM_ERROR (E7)', async () => {
@@ -1352,6 +1354,7 @@ describe('rsID input on recorded responses (T3.3)', () => {
     expect(a.gene).toEqual({ symbol: 'BRAF', entrez_id: '673' });
     expect(a.transcript).toMatchObject({ transcript_id: transcript, protein_change: null, hgvsc: null });
     expect(a.provenance).toMatchObject({ build, transcript_id: transcript, isoform_source: 'mskcc' });
+    expect(a.provenance.data_notes).toHaveLength(build === 'GRCh38' ? 2 : 0);
     expect(a.warnings[0]).toContain(`rs113488022 has 3 alternate alleles on ${build} in BRAF: 7,${start},${start},A,C (p.V600G)`);
   });
 

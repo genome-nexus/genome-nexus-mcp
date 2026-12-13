@@ -140,7 +140,7 @@ function summarize(a: Annotation): string {
   const listed = candidates.map((c) => c.hgvsg ?? `${c.input} (${changeLabel(c)})`).join(', ');
   const disambiguation = candidates.every((c) => c.hgvsg !== null)
     ? `${gene}${change} on ${transcript} is caused by ${candidates.length} genomic variants: ${listed}.`
-    : `${gene}${span ?? 'the site'} has ${candidates.length} alternate alleles, on ${transcript}: ${listed}.`;
+    : `${gene}${span ?? 'the site'} has ${candidates.length} alternate alleles, on ${transcript}, listed in the warning below and in candidates.`;
   const lines =
     a.status === 'needs_disambiguation'
       ? [`Needs disambiguation on ${build}: ${disambiguation}`]

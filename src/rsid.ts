@@ -11,7 +11,7 @@ import { GnError } from './errors.js';
 import { num, record, text } from './fields.js';
 import { parseVariant, type VariantInput } from './input.js';
 import { THREE } from './resolve.js';
-import { GRCH38_NOTE, upstreamHost, version, versionOf } from './provenance.js';
+import { ALPHAMISSENSE_NOTE, GRCH38_NOTE, upstreamHost, version, versionOf } from './provenance.js';
 
 export interface RsidAllele {
   /** §4's chromosome,start,end,ref,alt form, which the agent can pass back as input. */
@@ -66,13 +66,13 @@ async function rsidSite(client: GenomeNexusClient, build: Build, rsid: string, i
   const raw = body['allele_string'];
   const alleles = typeof raw === 'string' ? raw.split('/') : [];
   const [ref, ...alts] = alleles;
-  if (ref === undefined || alts.length === 0) throw new GnError('NOT_FOUND', `Genome Nexus on ${build} lists no alternate allele for ${rsid}, so there is no variant to annotate.`);
+  if (ref === undefined || alts.length === 0) throw new GnError('NOT_FOUND', `Genome Nexus on ${build} lists no alternate allele for ${rsid}, so there is no variant to annotate. Give the variant as genomic HGVS or chromosome,start,end,ref,alt instead.`);
   const chromosome = text(body['seq_region_name']);
   let start = num(body['start']);
   let end = num(body['end']);
   // VEP's convention puts an insertion's start one after its end; §4 wants the two flanking positions.
   if (ref === '-' && start !== null && end !== null && start === end + 1) [start, end] = [end, start];
-  const unusable = new GnError('UPSTREAM_ERROR', `Genome Nexus (${build}) gave ${rsid} a location or alleles that aren't a valid variant, so it is not annotated.`);
+  const unusable = new GnError('UPSTREAM_ERROR', `Genome Nexus (${build}) gave ${rsid} a location or alleles that aren't a valid variant, so it is not annotated. Give the variant as genomic HGVS or chromosome,start,end,ref,alt instead.`);
   if (typeof raw !== 'string' || !ALLELES.test(raw) || chromosome === null || start === null || end === null) throw unusable;
 
   const summary = record(record(body['annotation_summary'])['transcriptConsequenceSummary']);
@@ -144,7 +144,7 @@ export async function fromRsid(
     genome_nexus_version: versionOf(versionBody),
     transcript_id: site.transcriptId,
     isoform_source: isoform,
-    data_notes: build === 'GRCh38' ? [GRCH38_NOTE] : [],
+    data_notes: build === 'GRCh38' ? [GRCH38_NOTE, ALPHAMISSENSE_NOTE] : [],
     data_sources: dataSources({ sift: false, polyphen: false, alphamissense: false }, null, [], versionBody),
   });
 }
