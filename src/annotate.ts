@@ -46,6 +46,7 @@ export interface Candidate {
   readonly ref: string | null;
   readonly alt: string | null;
   readonly hgvsc: string | null;
+  readonly consequence: string | null;
   readonly protein_change: string | null;
 }
 

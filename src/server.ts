@@ -8,6 +8,7 @@ import type { Build, Config } from './config.js';
 import { GnError } from './errors.js';
 import { SERVER_NAME, SERVER_VERSION } from './meta.js';
 import { annotateVariantAdvertisedInput, annotateVariantInput, annotateVariantOutput } from './schemas.js';
+import { changeLabel } from './rsid.js';
 
 export const RESEARCH_USE = 'For research use only; not a diagnostic device. Do not use its output for clinical decisions.';
 
@@ -136,7 +137,7 @@ function summarize(a: Annotation): string {
   const build = `${a.provenance.build}${a.provenance.build_defaulted ? ', the configured default' : ''}`;
   const candidates = a.candidates ?? [];
   // I4's candidates have an HGVS-g; an rsID's alleles (I6) have only their input.
-  const listed = candidates.map((c) => c.hgvsg ?? `${c.input} (${c.protein_change ?? 'no protein change'})`).join(', ');
+  const listed = candidates.map((c) => c.hgvsg ?? `${c.input} (${changeLabel(c)})`).join(', ');
   const disambiguation = candidates.every((c) => c.hgvsg !== null)
     ? `${gene}${change} on ${transcript} is caused by ${candidates.length} genomic variants: ${listed}.`
     : `${gene}${span ?? 'the site'} has ${candidates.length} alternate alleles, on ${transcript}: ${listed}.`;

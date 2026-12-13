@@ -11,7 +11,7 @@
       },
       {
         "type": "text",
-        "text": "{\"status\":\"needs_disambiguation\",\"candidates\":[{\"hgvsg\":null,\"input\":\"7,140453136,140453136,A,C\",\"chromosome\":\"7\",\"start\":140453136,\"end\":140453136,\"ref\":\"A\",\"alt\":\"C\",\"hgvsc\":\"ENST00000288602.6:c.1799T>G\",\"protein_change\":\"p.V600G\"},{\"hgvsg\":null,\"input\":\"7,140453136,140453136,A,G\",\"chromosome\":\"7\",\"start\":140453136,\"end\":140453136,\"ref\":\"A\",\"alt\":\"G\",\"hgvsc\":\"ENST00000288602.6:c.1799T>C\",\"protein_change\":\"p.V600A\"},{\"hgvsg\":null,\"input\":\"7,140453136,140453136,A,T\",\"chromosome\":\"7\",\"start\":140453136,\"end\":140453136,\"ref\":\"A\",\"alt\":\"T\",\"hgvsc\":\"ENST00000288602.6:c.1799T>A\",\"protein_change\":\"p.V600E\"}],\"variant\":{\"hgvsg\":null,\"chromosome\":\"7\",\"start\":140453136,\"end\":140453136,\"ref\":\"A\",\"alt\":null,\"type\":null},\"gene\":{\"symbol\":\"BRAF\",\"entrez_id\":\"673\"},\"transcript\":{\"transcript_id\":\"ENST00000288602\",\"refseq_id\":\"NM_004333.4\",\"hgvsc\":null,\"hgvsp\":null,\"protein_change\":null,\"consequence\":null,\"variant_classification\":null,\"exon\":null},\"predictions\":{\"sift\":{\"score\":null,\"prediction\":null},\"polyphen\":{\"score\":null,\"prediction\":null},\"alphamissense\":{\"score\":null,\"prediction\":null}},\"warnings\":[\"rs113488022 has 3 alternate alleles on GRCh37 in BRAF: 7,140453136,140453136,A,C (p.V600G), 7,140453136,140453136,A,G (p.V600A), 7,140453136,140453136,A,T (p.V600E). Choose one and annotate it by its input: none is annotated here.\"],\"provenance\":{\"build\":\"GRCh37\",\"build_defaulted\":false,\"upstream_host\":\"www.genomenexus.org\",\"genome_nexus_version\":\"2.2.3\",\"transcript_id\":\"ENST00000288602\",\"isoform_source\":\"mskcc\",\"data_notes\":[],\"data_sources\":[{\"source\":\"Ensembl VEP\",\"version\":\"cache 116\",\"licence_url\":\"https://www.ebi.ac.uk/about/terms-of-use/\"}]}}"
+        "text": "{\"status\":\"needs_disambiguation\",\"candidates\":[{\"hgvsg\":null,\"input\":\"7,140453136,140453136,A,C\",\"chromosome\":\"7\",\"start\":140453136,\"end\":140453136,\"ref\":\"A\",\"alt\":\"C\",\"hgvsc\":\"ENST00000288602.6:c.1799T>G\",\"consequence\":\"missense_variant\",\"protein_change\":\"p.V600G\"},{\"hgvsg\":null,\"input\":\"7,140453136,140453136,A,G\",\"chromosome\":\"7\",\"start\":140453136,\"end\":140453136,\"ref\":\"A\",\"alt\":\"G\",\"hgvsc\":\"ENST00000288602.6:c.1799T>C\",\"consequence\":\"missense_variant\",\"protein_change\":\"p.V600A\"},{\"hgvsg\":null,\"input\":\"7,140453136,140453136,A,T\",\"chromosome\":\"7\",\"start\":140453136,\"end\":140453136,\"ref\":\"A\",\"alt\":\"T\",\"hgvsc\":\"ENST00000288602.6:c.1799T>A\",\"consequence\":\"missense_variant\",\"protein_change\":\"p.V600E\"}],\"variant\":{\"hgvsg\":null,\"chromosome\":\"7\",\"start\":140453136,\"end\":140453136,\"ref\":\"A\",\"alt\":null,\"type\":null},\"gene\":{\"symbol\":\"BRAF\",\"entrez_id\":\"673\"},\"transcript\":{\"transcript_id\":\"ENST00000288602\",\"refseq_id\":\"NM_004333.4\",\"hgvsc\":null,\"hgvsp\":null,\"protein_change\":null,\"consequence\":null,\"variant_classification\":null,\"exon\":null},\"predictions\":{\"sift\":{\"score\":null,\"prediction\":null},\"polyphen\":{\"score\":null,\"prediction\":null},\"alphamissense\":{\"score\":null,\"prediction\":null}},\"warnings\":[\"rs113488022 has 3 alternate alleles on GRCh37 in BRAF: 7,140453136,140453136,A,C (p.V600G), 7,140453136,140453136,A,G (p.V600A), 7,140453136,140453136,A,T (p.V600E). Choose one and annotate it by its input: none is annotated here.\"],\"provenance\":{\"build\":\"GRCh37\",\"build_defaulted\":false,\"upstream_host\":\"www.genomenexus.org\",\"genome_nexus_version\":\"2.2.3\",\"transcript_id\":\"ENST00000288602\",\"isoform_source\":\"mskcc\",\"data_notes\":[],\"data_sources\":[{\"source\":\"Ensembl VEP\",\"version\":\"cache 116\",\"licence_url\":\"https://www.ebi.ac.uk/about/terms-of-use/\"}]}}"
       }
     ],
     "structuredContent": {
@@ -26,6 +26,7 @@
           "ref": "A",
           "alt": "C",
           "hgvsc": "ENST00000288602.6:c.1799T>G",
+          "consequence": "missense_variant",
           "protein_change": "p.V600G"
         },
         {
@@ -37,6 +38,7 @@
           "ref": "A",
           "alt": "G",
           "hgvsc": "ENST00000288602.6:c.1799T>C",
+          "consequence": "missense_variant",
           "protein_change": "p.V600A"
         },
         {
@@ -48,6 +50,7 @@
           "ref": "A",
           "alt": "T",
           "hgvsc": "ENST00000288602.6:c.1799T>A",
+          "consequence": "missense_variant",
           "protein_change": "p.V600E"
         }
       ],

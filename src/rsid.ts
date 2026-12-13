@@ -19,7 +19,16 @@ export interface RsidAllele {
   readonly variant: VariantInput;
   readonly alt: string;
   readonly hgvsc: string | null;
+  readonly consequence: string | null;
   readonly proteinChange: string | null;
+}
+
+type Coordinates = Extract<VariantInput, { kind: 'coordinates' }>;
+
+/** A candidate as a reader sees it: its protein change, else its c. change and consequence (e.g. a splice-site change has no HGVS p.). */
+export function changeLabel(c: { readonly protein_change: string | null; readonly hgvsc: string | null; readonly consequence: string | null }): string {
+  const cdna = c.hgvsc === null ? null : c.hgvsc.slice(c.hgvsc.indexOf(':') + 1);
+  return c.protein_change ?? ([cdna, c.consequence].filter((x) => x !== null).join(', ') || 'no consequence reported');
 }
 
 export interface RsidSite {
@@ -69,16 +78,27 @@ async function rsidSite(client: GenomeNexusClient, build: Build, rsid: string, i
   const summary = record(record(body['annotation_summary'])['transcriptConsequenceSummary']);
   const transcriptId = text(summary['transcriptId']);
   const consequences = (Array.isArray(body['transcript_consequences']) ? body['transcript_consequences'] : []).map(record);
-  const site = { chromosome, start, end, ref };
+  const parsed = alts.map((alt) => coordinatesOf([chromosome, start, end, ref, alt].join(','), { start, end, ref }, alt));
+  const variants = parsed.filter((v): v is Coordinates => v !== null);
+  const first = variants[0];
+  if (first === undefined || variants.length !== alts.length) throw unusable;
+  // The chromosome as §4 normalizes it (e.g. a chr prefix dropped), so the candidates read as they would be given.
+  const site = { chromosome: first.chromosome, start, end, ref };
   return {
     ...site,
-    alleles: alts.map((alt) => {
-      const input = [chromosome, start, end, ref, alt].join(',');
-      const variant = coordinatesOf(input, site, alt);
-      if (variant === null) throw unusable;
+    alleles: variants.map((variant) => {
+      const alt = variant.alt;
       // VEP gives each allele's consequence per transcript, with the allele on the forward strand, as allele_string does.
       const c = consequences.find((t) => transcriptId !== null && text(t['transcript_id']) === transcriptId && t['variant_allele'] === alt);
-      return { input, variant, alt, hgvsc: text(c?.['hgvsc']), proteinChange: shortChange(text(c?.['hgvsp'])) };
+      const terms = Array.isArray(c?.['consequence_terms']) ? c['consequence_terms'].map(text).filter((t) => t !== null) : [];
+      return {
+        input: [site.chromosome, start, end, ref, alt].join(','),
+        variant,
+        alt,
+        hgvsc: text(c?.['hgvsc']),
+        consequence: terms.length > 0 ? terms.join(',') : null,
+        proteinChange: shortChange(text(c?.['hgvsp'])),
+      };
     }),
     gene: text(summary['hugoGeneSymbol']),
     entrezId: text(summary['entrezGeneId']),
@@ -88,7 +108,7 @@ async function rsidSite(client: GenomeNexusClient, build: Build, rsid: string, i
 }
 
 /** The values as §4's chromosome/start/end/ref/alt input, or null when they don't parse as exactly that. */
-function coordinatesOf(input: string, site: { chromosome: string; start: number; end: number; ref: string }, alt: string): VariantInput | null {
+function coordinatesOf(input: string, site: { start: number; end: number; ref: string }, alt: string): Coordinates | null {
   try {
     const v = parseVariant(input);
     return v.kind === 'coordinates' && v.start === site.start && v.end === site.end && v.ref === site.ref && v.alt === alt ? v : null;
@@ -139,7 +159,7 @@ function disambiguation(
 ): Annotation {
   const gene = site.gene === null ? '' : ` in ${site.gene}`;
   const warnings = [
-    `${rsid} has ${site.alleles.length} alternate alleles on ${provenance.build}${gene}: ${site.alleles.map((a) => `${a.input} (${a.proteinChange ?? 'no protein change'})`).join(', ')}. Choose one and annotate it by its input: none is annotated here.`,
+    `${rsid} has ${site.alleles.length} alternate alleles on ${provenance.build}${gene}: ${site.alleles.map((a) => `${a.input} (${changeLabel({ protein_change: a.proteinChange, hgvsc: a.hgvsc, consequence: a.consequence })})`).join(', ')}. Choose one and annotate it by its input: none is annotated here.`,
   ];
   if (includes.length > 0) warnings.push(`Enrichments depend on the allele, so ${includes.join(', ')} are unavailable here; annotate one candidate for them.`);
   if (allTranscripts) warnings.push('Transcript rows depend on the allele, so transcripts "all" is not given; annotate one candidate for it.');
@@ -155,6 +175,7 @@ function disambiguation(
       ref: site.ref,
       alt: a.alt,
       hgvsc: a.hgvsc,
+      consequence: a.consequence,
       protein_change: a.proteinChange,
     })),
     variant: { hgvsg: null, chromosome: site.chromosome, start: site.start, end: site.end, ref: site.ref, alt: null, type: null },

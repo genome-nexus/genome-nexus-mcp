@@ -53,6 +53,7 @@ export function disambiguation(rows: readonly Annotation[], found: readonly stri
       ref: a.variant.ref,
       alt: a.variant.alt,
       hgvsc: a.transcript.hgvsc,
+      consequence: a.transcript.consequence,
       protein_change: a.transcript.protein_change,
     })),
     variant: {

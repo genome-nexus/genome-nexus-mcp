@@ -133,8 +133,15 @@
                     "null"
                   ]
                 },
+                "consequence": {
+                  "description": "On the selected transcript.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "protein_change": {
-                  "description": "On the selected transcript; null when the candidate changes no protein.",
+                  "description": "On the selected transcript; null when upstream gives no HGVS p. for it (e.g. a splice-site or intronic change): see hgvsc and consequence.",
                   "type": [
                     "string",
                     "null"
@@ -150,6 +157,7 @@
                 "ref",
                 "alt",
                 "hgvsc",
+                "consequence",
                 "protein_change"
               ],
               "additionalProperties": false

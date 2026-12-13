@@ -79,7 +79,8 @@ export const annotateVariantOutput = z.object({
         ref: nullableString,
         alt: nullableString,
         hgvsc: nullableString,
-        protein_change: nullableString.describe('On the selected transcript; null when the candidate changes no protein.'),
+        consequence: nullableString.describe('On the selected transcript.'),
+        protein_change: nullableString.describe('On the selected transcript; null when upstream gives no HGVS p. for it (e.g. a splice-site or intronic change): see hgvsc and consequence.'),
       }),
     )
     .optional()
