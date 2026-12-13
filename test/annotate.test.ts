@@ -1157,6 +1157,8 @@ describe('transcript HGVS input on recorded responses (T3.2)', () => {
     const e = await failure(annotate({ variant: 'ENSP00000308495:p.Gln61His', genome_build: 'GRCh37' }));
     expect(e.code).toBe('NOT_FOUND');
     expect(e.message).toContain('More than one nucleotide change may cause ENSP00000308495:p.Gln61His');
+    expect(e.message).toContain('Give the gene symbol with the protein change, or one variant as genomic HGVS.');
+    expect(e.message).not.toContain('I4a');
   });
 
   it('quotes upstream, not REF_MISMATCH, for a position upstream reads as "-" whatever the base (E7)', async () => {
