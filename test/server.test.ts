@@ -408,7 +408,7 @@ describe('get_cancer_hotspots tool (A18)', () => {
     const r = await call({ gene: 'NOTAGENE1' });
     expect(r.isError).toBe(true);
     const text = (r.content as { text: string }[])[0]?.text ?? '';
-    expect(text).toMatch(/^NOT_FOUND: Gene symbol NOTAGENE1 is not known to Genome Nexus on GRCh37\./);
+    expect(text).toMatch(/^NOT_FOUND: Genome Nexus on GRCh37 has no transcript for gene symbol NOTAGENE1: /);
     expect(text).toContain('Build: GRCh37 (the configured default).');
   });
 });
@@ -557,7 +557,7 @@ describe('find_variants tool (A15)', () => {
   it('names the default build in an error (B3, B4)', async () => {
     const r = await call({ query: 'NOTAGENE1 V600E' });
     const text = (r.content as { text: string }[])[0]?.text ?? '';
-    expect(text).toMatch(/^NOT_FOUND: Gene symbol NOTAGENE1 is not known to Genome Nexus on GRCh37\./);
+    expect(text).toMatch(/^NOT_FOUND: Genome Nexus on GRCh37 has no transcript for gene symbol NOTAGENE1: /);
     expect(text).toContain('Build: GRCh37 (the configured default).');
   });
 });

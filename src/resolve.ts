@@ -49,7 +49,11 @@ export async function geneTranscript(
   return { symbol: symbol !== null && UPSTREAM_SYMBOL.test(symbol) ? symbol : null, transcriptId, proteinId };
 }
 
-/** The isoform source's transcript record for a gene symbol; `NOT_FOUND` for an unknown symbol (I7). */
+/**
+ * The isoform source's transcript record for a gene symbol; `NOT_FOUND` for an unknown symbol (I7). Upstream gives the
+ * same 404 for a gene it knows but has no transcript for on that build (LINC00473 on GRCh38, recorded), so the message
+ * names both (#133).
+ */
 export async function canonicalTranscript(
   client: GenomeNexusClient,
   build: Build,
@@ -62,7 +66,7 @@ export async function canonicalTranscript(
   } catch (err) {
     const upstreamText = err instanceof GnError ? err.details.upstreamText : undefined;
     if (err instanceof GnError && err.details.status === 404 && upstreamText !== undefined && unknownSymbol(upstreamText, gene)) {
-      throw new GnError('NOT_FOUND', `Gene symbol ${gene} is not known to Genome Nexus on ${build}. Check the symbol and the build: give the official HGNC symbol.`, { status: 404, upstreamText });
+      throw new GnError('NOT_FOUND', `Genome Nexus on ${build} has no transcript for gene symbol ${gene}: the symbol is unknown there, or the gene has no transcript on that build. Check the symbol (give the official HGNC symbol) and the build.`, { status: 404, upstreamText });
     }
     throw err;
   }

@@ -7,7 +7,7 @@
     "content": [
       {
         "type": "text",
-        "text": "NOT_FOUND: Gene symbol NOTAGENE1 is not known to Genome Nexus on GRCh37. Check the symbol and the build: give the official HGNC symbol.\nBuild: GRCh37 (as given).\nUpstream HTTP status: 404.\nUpstream message, quoted as data: \"{\\\"message\\\":\\\"Ensembl transcript not found: NOTAGENE1\\\"}\""
+        "text": "NOT_FOUND: Genome Nexus on GRCh37 has no transcript for gene symbol NOTAGENE1: the symbol is unknown there, or the gene has no transcript on that build. Check the symbol (give the official HGNC symbol) and the build.\nBuild: GRCh37 (as given).\nUpstream HTTP status: 404.\nUpstream message, quoted as data: \"{\\\"message\\\":\\\"Ensembl transcript not found: NOTAGENE1\\\"}\""
       }
     ],
     "isError": true

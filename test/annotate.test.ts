@@ -1212,7 +1212,15 @@ describe('gene and change input on recorded responses (T3.1)', () => {
   it.each(['GRCh37', 'GRCh38'] as const)('returns NOT_FOUND for an unknown gene on %s (I7)', async (build) => {
     const e = await failure(annotate({ variant: 'NOTAGENE1 V600E', genome_build: build }));
     expect(e.code).toBe('NOT_FOUND');
-    expect(e.message).toBe(`Gene symbol NOTAGENE1 is not known to Genome Nexus on ${build}. Check the symbol and the build: give the official HGNC symbol.`);
+    expect(e.message).toBe(`Genome Nexus on ${build} has no transcript for gene symbol NOTAGENE1: the symbol is unknown there, or the gene has no transcript on that build. Check the symbol (give the official HGNC symbol) and the build.`);
+  });
+
+  it("names both causes for a gene upstream knows but has no transcript for: LINC00473 on GRCh38 (I7, E4, #133)", async () => {
+    // Recorded: GRCh38's canonical-transcript answers LINC00473 with the same 404 as an unknown symbol, though its
+    // canonical-gene knows the gene; GRCh37 has its transcript.
+    const e = await failure(annotate({ variant: 'LINC00473 c.1A>G', genome_build: 'GRCh38' }));
+    expect(e.code).toBe('NOT_FOUND');
+    expect(e.message).toBe('Genome Nexus on GRCh38 has no transcript for gene symbol LINC00473: the symbol is unknown there, or the gene has no transcript on that build. Check the symbol (give the official HGNC symbol) and the build.');
   });
 
   it('returns REF_MISMATCH when the reference amino acid is wrong for the transcript (I2, E7)', async () => {
