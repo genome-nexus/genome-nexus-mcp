@@ -18,6 +18,9 @@
 // $(cat < f), $(cat "path with spaces")), from a process substitution (-F body=@<(cat f)),
 // held in a variable, or in a file it can't find (written earlier in a directory it can't track), and it checks
 // only full 40-character SHAs, not short ones or those in git commit messages (MCP file writes' messages are checked).
+// Every git and gh call is bounded by one 20-second budget per command, and killed with SIGKILL at its timeout
+// (#99, #101, #107); file-system calls (stat,
+// realpath, exists, reading a post file) can't be, so a path on a mount that hangs can still outlast the hook's timeout.
 // Decisions: "deny" blocks, "ask" raises a permission prompt, null leaves the normal permission flow.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
@@ -225,13 +228,23 @@ function checkGitPush(args, ctx, gitDir) {
   if (implicit && ctx.branchMayChange) {
     return deny('this command changes directory or branch before pushing; push with an explicit claude/* refspec');
   }
-  if (!refspecs.length) refspecs.push(ctx.currentBranch(gitDir) || '');
+  const current = () => {
+    const b = branchOf(gitDir, ctx);
+    if (!b) throw new Error('no branch');
+    return b;
+  };
+  try {
+    if (!refspecs.length) refspecs.push(current());
+    if (refspecs.some((s) => /^(HEAD|@)(:|$)/.test(s.split(':').pop()))) current();
+  } catch {
+    return deny('could not read the current branch, or the lookup budget was spent; push with an explicit claude/* refspec');
+  }
   let tagPush = false;
   for (const spec of refspecs) {
     if (spec.startsWith('+')) return deny(`force refspec ${spec} is not allowed`);
     if (spec.startsWith(':')) return deny(`deleting a remote branch (${spec}) is not allowed`);
     let dst = spec.includes(':') ? spec.split(':').pop() : spec;
-    if (dst === 'HEAD' || dst === '@') dst = ctx.currentBranch(gitDir) || dst;
+    if (dst === 'HEAD' || dst === '@') dst = branchOf(gitDir, ctx);
     if (dst.startsWith('refs/tags/')) { tagPush = true; continue; }
     dst = dst.replace(/^refs\/heads\//, '');
     if (PROTECTED_BRANCH.test(dst)) return deny(`pushing to ${dst} is not allowed; open a PR`);
@@ -330,28 +343,65 @@ const FULL_SHA = /(?<![0-9A-Za-z])[0-9a-fA-F]{40}(?![0-9A-Za-z])/g;
 const OTHER_REPO = /(?:(?<![\w.\/-])([\w.-]+\/[\w.-]+)@|github\.com\/([\w.-]+\/[\w.-]+)\/(?:commits?|tree|blob|pull\/\d+\/commits|compare\/(?:[0-9a-fA-F]{40}\.{2,3})?)\/?|repos\/([\w.-]+\/[\w.-]+)\/(?:commits|git\/(?:commits|trees|blobs))\/)$/;
 // owner/repo@ looks like a branch (origin/main@sha, claude/topic@sha), which is no mark of another repository.
 const BRANCH_OWNER = /^(origin|upstream|claude|refs|heads|remotes|feature|fix)$/i;
-// Total time for GitHub lookups in one decision; past it, a SHA counts as unresolved, so the hook stays within its timeout.
-const SHA_LOOKUP_BUDGET_MS = 20000;
-// One budget, origin and cache per command (decide) or MCP call, shared by all its gh api segments (#99).
-export const newShaLookups = () => ({ deadline: Date.now() + SHA_LOOKUP_BUDGET_MS, known: new Map(), origin: undefined });
-export function unresolvedShas(texts, ctx) {
-  const st = ctx.shaLookups ?? newShaLookups();
-  if (st.origin === undefined) {
-    st.origin = '';
-    try { st.origin = ctx.originRepo(); } catch { /* every marked SHA then counts as another repository's */ }
+// Total time for lookups in one decision (SHA checks, own-post checks, and the local git calls for the current branch,
+// the origin and the worktrees); past it, a SHA counts as unresolved and a check that needs a lookup denies, so the
+// hook stays within its timeout (#99, #101, #107).
+const LOOKUP_BUDGET_MS = 20000;
+// One budget, origin, SHA cache, login, branches and worktrees per command (decide) or MCP call, shared by all its
+// segments (#99, #101, #107). The hook runs before any segment does, so each answer holds for the whole command.
+// skipped: SHAs not looked up because the budget was already spent.
+export const newLookups = () => ({ deadline: Date.now() + LOOKUP_BUDGET_MS, known: new Map(), skipped: new Set(), origin: undefined, login: undefined,
+  branches: new Map(), worktrees: new Map() });
+// A call's timeout: its own cap, cut to what is left of the budget.
+export const within = (cap, deadline) => Math.max(1, Math.min(cap, (deadline ?? Infinity) - Date.now()));
+// Who wrote a post, and who we are, within the budget; the login is read once per command (#101).
+function ownPost(endpoint, ctx) {
+  const st = ctx.lookups ?? newLookups();
+  if (Date.now() >= st.deadline) throw new Error('lookup budget spent');
+  const post = ctx.fetchPost(endpoint, st);
+  if (st.login === undefined) {
+    if (Date.now() >= st.deadline) throw new Error('lookup budget spent');
+    st.login = ctx.ownLogin(st);
   }
-  const { known, deadline, origin } = st;
+  return { post, me: st.login };
+}
+// The project's origin repository, read once per command within the budget: '' if there is none, null if it
+// couldn't be read in time (the budget spent, or git timed out).
+function originOf(ctx) {
+  const st = ctx.lookups ?? newLookups();
+  if (st.origin === undefined) {
+    st.origin = null;
+    if (Date.now() < st.deadline) {
+      try { st.origin = ctx.originRepo(st); } catch (err) { st.origin = err.code === 'ETIMEDOUT' || err.signal ? null : ''; }
+    }
+  }
+  return st.origin;
+}
+// The branch checked out in dir, read once per command within the budget; '' if it can't be read.
+function branchOf(dir, ctx) {
+  const st = ctx.lookups ?? newLookups();
+  const key = dir ?? '';
+  if (!st.branches.has(key)) st.branches.set(key, Date.now() < st.deadline ? ctx.currentBranch(dir, st) || '' : '');
+  return st.branches.get(key);
+}
+export function unresolvedShas(texts, ctx) {
+  const st = ctx.lookups ?? newLookups();
+  // With no origin (''), every marked SHA counts as another repository's; with an unknown one (null), none does, so a
+  // SHA marked as this repository's is still checked.
+  const origin = originOf({ ...ctx, lookups: st });
+  const { known, deadline } = st;
   const bad = new Set();
   for (const text of texts) {
     const t = String(text ?? '');
     for (const m of t.matchAll(FULL_SHA)) {
       const mark = t.slice(Math.max(0, m.index - 200), m.index).match(OTHER_REPO);
       const repo = (mark?.[1] ?? mark?.[2] ?? mark?.[3] ?? '').toLowerCase();
-      if (repo && repo !== origin && !(mark[1] && BRANCH_OWNER.test(repo.split('/')[0]))) continue;
+      if (origin !== null && repo && repo !== origin && !(mark[1] && BRANCH_OWNER.test(repo.split('/')[0]))) continue;
       const sha = m[0].toLowerCase();
       if (!known.has(sha)) {
         let ok = false;
-        try { ok = Date.now() < deadline && Boolean(ctx.commitExists(sha, { origin, deadline })); } catch { /* unresolved */ }
+        if (Date.now() >= deadline) st.skipped?.add(sha);
+        else try { ok = Boolean(ctx.commitExists(sha, { origin, deadline })); } catch { /* unresolved */ }
         known.set(sha, ok);
       }
       if (!known.get(sha)) bad.add(sha);
@@ -361,8 +411,14 @@ export function unresolvedShas(texts, ctx) {
 }
 function checkShas(texts, ctx) {
   const bad = unresolvedShas(texts, ctx);
-  return bad.length ? deny(`commit ${bad.join(', ')} not found in this repository, locally or on GitHub: copy SHAs from `
-    + 'git log or git rev-parse output (AGENTS.md), and mark another repository\'s as owner/repo@sha (#75)') : null;
+  if (!bad.length) return null;
+  // A SHA not looked up because the budget was spent may exist: say so, not that it's wrong.
+  const notFound = bad.filter((sha) => !ctx.lookups?.skipped?.has(sha));
+  if (!notFound.length) return deny(`could not check commit ${bad.join(', ')}: the lookup budget was spent (#101)`);
+  // Without the origin, a SHA missing locally can't be asked of GitHub, so it is unchecked, not wrong.
+  if (ctx.lookups?.origin === null) return deny(`could not check commit ${bad.join(', ')}: the origin repository couldn't be read in time (#107)`);
+  return deny(`commit ${notFound.join(', ')} not found in this repository, locally or on GitHub: copy SHAs from `
+    + 'git log or git rev-parse output (AGENTS.md), and mark another repository\'s as owner/repo@sha (#75)');
 }
 // The files a gh api write reads: an absolute path, or relative to where the command may run (the latest cd first).
 // One not found yet is taken to be written by this command, whose text is checked anyway. Only regular files up to
@@ -459,7 +515,7 @@ function checkGhApiAccess(args, ctx) {
     if (m === method && pat.test(endpoint)) {
       let post;
       let me;
-      try { post = ctx.fetchPost(target(endpoint)); me = ctx.ownLogin(); } catch { return deny(`could not read ${target(endpoint)} to check who wrote it`); }
+      try { ({ post, me } = ownPost(target(endpoint), ctx)); } catch { return deny(`could not read ${target(endpoint)} to check who wrote it, or the lookup budget was spent`); }
       if (!me || post.login !== me) return deny('only change posts and PRs written from this account');
       return isAgentText(post.body) ? null : deny('only change posts and PRs an agent wrote (no agent footer found)');
     }
@@ -551,11 +607,18 @@ const namesGitDir = (path) => expandBraces(path.toLowerCase()).some((p) => p.spl
 const realPath = (p) => { try { return realpathSync.native(p); } catch { return resolve(p); } };
 const unique = (xs) => [...new Set(xs)];
 
-function listWorktrees(project) {
+// The project's worktrees, within the budget: null when the budget is spent or git times out, since a worktree the
+// guard doesn't know of could then be removed; [] when git fails otherwise (not a repository).
+function listWorktrees(project, { deadline } = {}) {
   try {
-    return execFileSync('git', ['-C', project, 'worktree', 'list', '--porcelain'], { encoding: 'utf8', timeout: 15000 })
+    return execFileSync('git', ['-C', project, 'worktree', 'list', '--porcelain'], { encoding: 'utf8', timeout: within(15000, deadline), killSignal: 'SIGKILL' })
       .split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice('worktree '.length));
-  } catch { return []; }
+  } catch (err) { return err.code === 'ETIMEDOUT' || err.signal ? null : []; }
+}
+function worktreesOf(project, ctx) {
+  const st = ctx.lookups ?? newLookups();
+  if (!st.worktrees.has(project)) st.worktrees.set(project, Date.now() < st.deadline ? (ctx.listWorktrees ?? listWorktrees)(project, st) : null);
+  return st.worktrees.get(project);
 }
 function rmRoots(ctx) {
   const real = ctx.realpath ?? realPath;
@@ -566,7 +629,11 @@ function rmRoots(ctx) {
     projects: unique([project, real(project)]),
     tmps: unique(tmps.flatMap((t) => [t, real(t)])),
     home: ctx.home ?? homedir(),
-    checkouts: unique([project, ...(ctx.worktrees ?? listWorktrees(project))]),
+    // null: the worktrees couldn't be listed in time, so a removal that needs them denies.
+    checkouts: (() => {
+      const w = ctx.worktrees ?? worktreesOf(project, ctx);
+      return w === null ? null : unique([project, ...w]);
+    })(),
   };
 }
 function insideAllowed(path, roots) {
@@ -600,10 +667,12 @@ function covers(pattern, dir) {
   const d = dir.split(sep);
   return d.length >= p.length && p.every((c, i) => componentMatches(c, d[i]));
 }
+const NO_WORKTREES = 'could not list the project\'s git worktrees, or the lookup budget was spent, so the guard can\'t check this removal (#107)';
 const OUTSIDE = (what) => `recursive removal only inside the project or the session scratchpad, not ${what} (#39)`;
 /** Checks paths removed recursively. */
 function checkRecursiveTargets(operands, ctx) {
   const roots = rmRoots(ctx);
+  if (roots.checkouts === null) return deny(NO_WORKTREES);
   const isCheckout = ctx.isGitCheckout ?? ((p) => existsSync(join(p, '.git')));
   const real = ctx.realpath ?? realPath;
   if (operands.length === 0) return deny('recursive removal needs a literal path, so the guard can check it (#39)');
@@ -673,6 +742,7 @@ function checkFind(args, ctx) {
   for (; i < args.length && !/^[-(!]/.test(args[i]); i++) starts.push(args[i]);
   if (!starts.length) starts.push('.');
   const roots = rmRoots(ctx);
+  if (roots.checkouts === null) return deny(NO_WORKTREES);
   for (const s of starts) {
     for (const p of operandPaths(s, ctx, roots)) {
       if (p !== null && roots.checkouts.includes(p.path)) {
@@ -791,7 +861,7 @@ function wrapperChdir(words) {
 
 // Returns {decision, reason} or null. Deny wins over ask.
 export function decide(command, ctx, depth = 0) {
-  ctx = { ...ctx, command: ctx.command ?? command, shaLookups: ctx.shaLookups ?? newShaLookups() };
+  ctx = { ...ctx, command: ctx.command ?? command, lookups: ctx.lookups ?? newLookups() };
   let result = null;
   const take = (r) => {
     if (r?.decision === 'deny') return true;
@@ -837,6 +907,7 @@ const MCP_PASS = new Set(['create_issue', 'add_issue_comment', 'create_pull_requ
 export const repoFromUrl = (url) =>
   (String(url).trim().match(/(?:github\.com(?::443)?[:/]|^https?:\/\/[^/]+\/git\/)([^/]+\/[^/]+?)(?:\.git)?\/?$/i)?.[1] ?? '').toLowerCase();
 export function decideMcp(toolName, input, ctx) {
+  ctx = { ...ctx, lookups: ctx.lookups ?? newLookups() };
   const m = String(toolName).match(/^mcp__[^]*?github[^]*?__(.+)$/i);
   if (!m) return null;
   const tool = m[1];
@@ -848,8 +919,7 @@ export function decideMcp(toolName, input, ctx) {
   }
   if (['create_or_update_file', 'push_files', 'create_branch'].includes(tool)) {
     const target = `${input?.owner}/${input?.repo}`.toLowerCase();
-    let origin = '';
-    try { origin = ctx.originRepo(); } catch { /* falls through to deny */ }
+    const origin = originOf(ctx);
     if (!origin || target !== origin) return deny(`write only to the ${PUSH_REMOTE} repository${origin ? ` (${origin})` : ''}, not "${target}"`);
     const branch = String(input?.branch ?? '');
     if (PROTECTED_BRANCH.test(branch)) return deny(`pushing to ${branch} is not allowed; open a PR`);
@@ -863,40 +933,40 @@ export function decideMcp(toolName, input, ctx) {
     // labels replaces the whole set, so it could remove ready; the Bash guard denies labels on PATCH too.
     if (input?.labels !== undefined) return deny('set labels with the labels endpoint; only a maintainer adds or removes ready');
     try {
-      const post = ctx.fetchPost(`repos/${input.owner}/${input.repo}/issues/${Number(input.issue_number)}`);
-      const me = ctx.ownLogin();
+      const { post, me } = ownPost(`repos/${input.owner}/${input.repo}/issues/${Number(input.issue_number)}`, ctx);
       if (!me || post.login !== me) return deny('only change posts and PRs written from this account');
       if (!isAgentText(post.body)) return deny('only change posts and PRs an agent wrote (no agent footer found)');
-    } catch { return deny('could not read the issue to check who wrote it'); }
+    } catch { return deny('could not read the issue to check who wrote it, or the lookup budget was spent'); }
     return checkShas([input?.title, input?.body], ctx);
   }
   return deny(`${tool} is not on the guard's allowlist (docs/process.md §5)`);
 }
 
-function defaultContext(cwd) {
+export function defaultContext(cwd) {
   return {
     cwd,
     projectDir: process.env.CLAUDE_PROJECT_DIR || cwd,
-    currentBranch: (dir) => {
+    // Each call is bounded by what is left of the decision's lookup budget (#107).
+    currentBranch: (dir, { deadline } = {}) => {
       try {
-        return execFileSync('git', ['-C', dir || cwd, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8', timeout: 15000 }).trim();
+        return execFileSync('git', ['-C', dir || cwd, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8', timeout: within(15000, deadline), killSignal: 'SIGKILL' }).trim();
       } catch { return ''; }
     },
-    fetchPost: (endpoint) => JSON.parse(execFileSync('gh', ['api', endpoint, '--jq', '{body: (.body // ""), login: .user.login}'],
-      { encoding: 'utf8', timeout: 15000 })),
+    fetchPost: (endpoint, { deadline } = {}) => JSON.parse(execFileSync('gh', ['api', endpoint, '--jq', '{body: (.body // ""), login: .user.login}'],
+      { encoding: 'utf8', timeout: within(15000, deadline), killSignal: 'SIGKILL' })),
     // the project's origin, not the hook's cwd, which may be a nested clone of another repository
-    originRepo: () => repoFromUrl(execFileSync('git', ['-C', process.env.CLAUDE_PROJECT_DIR || cwd, 'remote', 'get-url', PUSH_REMOTE], { encoding: 'utf8', timeout: 15000 })),
-    ownLogin: () => execFileSync('gh', ['api', 'user', '--jq', '.login'], { encoding: 'utf8', timeout: 15000 }).trim(),
+    originRepo: ({ deadline } = {}) => repoFromUrl(execFileSync('git', ['-C', process.env.CLAUDE_PROJECT_DIR || cwd, 'remote', 'get-url', PUSH_REMOTE],
+      { encoding: 'utf8', timeout: within(15000, deadline), killSignal: 'SIGKILL' })),
+    ownLogin: ({ deadline } = {}) => execFileSync('gh', ['api', 'user', '--jq', '.login'], { encoding: 'utf8', timeout: within(15000, deadline), killSignal: 'SIGKILL' }).trim(),
     // Any object in the local clone, or a commit GitHub has (a shallow clone may lack it).
     // Each step is bounded by what is left of the decision's lookup budget.
     commitExists(sha, { origin, deadline }) {
-      const left = (cap) => Math.max(1, Math.min(cap, deadline - Date.now()));
       try {
-        execFileSync('git', ['-C', process.env.CLAUDE_PROJECT_DIR || cwd, 'cat-file', '-e', sha], { stdio: 'ignore', timeout: left(3000) });
+        execFileSync('git', ['-C', process.env.CLAUDE_PROJECT_DIR || cwd, 'cat-file', '-e', sha], { stdio: 'ignore', timeout: within(3000, deadline), killSignal: 'SIGKILL' });
         return true;
       } catch { /* ask GitHub */ }
       return Boolean(origin) && Date.now() < deadline && execFileSync('gh', ['api', `repos/${origin}/commits/${sha}`, '--jq', '.sha'],
-        { encoding: 'utf8', timeout: left(5000), stdio: ['ignore', 'pipe', 'ignore'] }).trim() === sha;
+        { encoding: 'utf8', timeout: within(5000, deadline), killSignal: 'SIGKILL', stdio: ['ignore', 'pipe', 'ignore'] }).trim() === sha;
     },
   };
 }
