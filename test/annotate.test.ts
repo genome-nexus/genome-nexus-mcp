@@ -302,14 +302,14 @@ describe('annotateVariant on recorded responses', () => {
   // #48: changes Mutation Assessor doesn't score, beyond the TP53 ones above: upstream sends ptms and no
   // mutation_assessor block for a 3'UTR change and an in-frame insertion in KRAS. In a live probe GRCh38
   // took about 31 s to answer the 3'UTR change with ptms requested, past the default 30 s per request
-  // (E5), so these calls allow longer.
+  // (E5), so these calls allow each request longer (the call's 60 s budget is this file's).
   it.each([
     ["3'UTR", 'GRCh37', '12:g.25362679A>C', "3'UTR"],
     ["3'UTR", 'GRCh38', '12:g.25209745A>C', "3'UTR"],
     ['in-frame insertion (p.G13dup)', 'GRCh37', '12:g.25398282_25398283insACC', 'In_Frame_Ins'],
     ['in-frame insertion (p.G13dup)', 'GRCh38', '12:g.25245348_25245349insACC', 'In_Frame_Ins'],
   ] as const)('gets a ptms block and no Mutation Assessor score for a KRAS %s change on %s (A3, A4, Q6)', async (_kind, build, variant, classification) => {
-    const slow = { GENOME_NEXUS_TIMEOUT_MS: '120000', GENOME_NEXUS_CALL_TIMEOUT_MS: '300000' };
+    const slow = { GENOME_NEXUS_TIMEOUT_MS: '55000' };
     const a = await annotate({ variant, genome_build: build, include: ['ptms', 'mutation_assessor'] }, slow);
     expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000311936', variant_classification: classification });
     expect(a.warnings.join(' ')).not.toContain('Upstream sent no');
