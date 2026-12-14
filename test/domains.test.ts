@@ -122,7 +122,7 @@ describe('get_protein_domains on recorded responses (A17)', () => {
   it.each(['GRCh37', 'GRCh38'] as const)('returns NOT_FOUND naming the symbol and build for an unknown gene on %s (I7)', async (build) => {
     const e = await failure(domains({ gene: 'NOTAGENE1', genome_build: build }));
     expect(e.code).toBe('NOT_FOUND');
-    expect(e.message).toBe(`Gene symbol NOTAGENE1 is not known to Genome Nexus on ${build}. Check the symbol and the build: give the official HGNC symbol.`);
+    expect(e.message).toBe(`Genome Nexus on ${build} has no transcript for gene symbol NOTAGENE1: the symbol is unknown there, or the gene has no transcript on that build. Check the symbol (give the official HGNC symbol) and the build.`);
   });
 
   it.each(['GRCh37', 'GRCh38'] as const)('returns an empty list with a note for a transcript with no protein on %s (E9)', async (build) => {
