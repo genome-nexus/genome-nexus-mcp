@@ -41,7 +41,7 @@ Closes #  <!-- or "Part of #N" -->
 
 ## Assumptions
 
-<!-- Routine choices made without asking (AGENTS.md: How work flows). -->
+<!-- Routine choices made without asking (AGENTS.md: How work flows). For each, name the criteria it touches, those of the endpoints, errors and timeouts the change brings into play included, and check it departs from no SHALL of theirs; one that does is a question for a maintainer, not an assumption. -->
 
 ## Lessons
 
