@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://www.genomenexus.org/ensembl/canonical-transcript/hgnc/LINC00473?isoformOverrideSource=mskcc",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"transcriptId\":\"ENST00000455853\",\"transcriptIdVersion\":\"1\",\"geneId\":\"ENSG00000223414\",\"hugoSymbols\":[\"LINC00473\"],\"exons\":[{\"exonId\":\"ENSE00001650485\",\"exonStart\":166352944,\"exonEnd\":166354254,\"rank\":2,\"strand\":-1,\"version\":1},{\"exonId\":\"ENSE00001598475\",\"exonStart\":166401017,\"exonEnd\":166401527,\"rank\":1,\"strand\":-1,\"version\":1}]}"
+  }
+}

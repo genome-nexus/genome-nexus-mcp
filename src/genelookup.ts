@@ -67,7 +67,7 @@ export async function lookupGene(client: GenomeNexusClient, config: Config, args
     const selected = await transcriptOf(client, build, gene.symbol, isoform, deadline).catch((err: unknown) => {
       // I7 from canonical-transcript, after canonical-gene found the gene: name what the caller gave.
       if (err instanceof GnError && err.code === 'NOT_FOUND') {
-        throw new GnError('NOT_FOUND', `Genome Nexus on ${build} knows gene ${args.gene}${gene.symbol === args.gene ? '' : ` (${gene.symbol})`} but has no ${isoform} transcript for it.`, err.details);
+        throw new GnError('NOT_FOUND', `Genome Nexus on ${build} knows gene ${args.gene}${gene.symbol === args.gene ? '' : ` (${gene.symbol})`} but has no ${isoform} transcript for it. Check the build.`, err.details);
       }
       throw err;
     });
