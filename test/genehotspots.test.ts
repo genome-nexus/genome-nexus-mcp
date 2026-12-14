@@ -64,6 +64,18 @@ describe('get_cancer_hotspots on recorded responses (A18)', () => {
     expect(r.warnings.join(' ')).toContain('may number residues differently');
   });
 
+  it('notes on GRCh38 even when a hotspot is keyed to the selected transcript, naming it once (A18, E3)', async () => {
+    const r = await hotspots({ gene: 'BRAF', genome_build: 'GRCh38', isoform_source: 'uniprot' });
+    expect(r.provenance.transcript_id).toBe('ENST00000288602');
+    expect(r.hotspots.length).toBeGreaterThan(0);
+    for (const h of r.hotspots) {
+      expect(h.numbering_note).toBe("On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.");
+    }
+    expect(r.warnings).toEqual([
+      "On GRCh38, hotspot residues may be numbered differently from the transcripts they are keyed to (ENST00000288602): the transcript record can't show which version the hotspot data uses (for example, BRAF's ENST00000288602 annotates V600E as V640E there, while its hotspots use V600).",
+    ]);
+  });
+
   it('gives no numbering note on GRCh37 when the hotspots are keyed to the selected transcript (A18)', async () => {
     const r = await hotspots({ gene: 'KRAS', genome_build: 'GRCh37' });
     expect(r.hotspots.length).toBeGreaterThan(0);
@@ -142,6 +154,24 @@ describe('get_cancer_hotspots failures', () => {
     const e = await failure(geneHotspots(new GenomeNexusClient(config, { fetch, retryDelayMs: 0 }), config, { gene: 'BRAF', genome_build: 'GRCh37' }, callDeadline(300)));
     expect(e.code).toBe('UPSTREAM_TIMEOUT');
     expect(e.details).toMatchObject({ build: 'GRCh37' });
+  });
+
+  it("asks for the gene's transcripts by the caller's symbol when upstream's isn't a valid symbol (X1)", async () => {
+    const replay = replayFetch();
+    const asked: string[] = [];
+    const fetch: FetchLike = async (url, init) => {
+      const u = new URL(url);
+      if (u.pathname === '/ensembl/transcript') asked.push(u.searchParams.get('hugoSymbol') ?? '');
+      const r = await replay(url, init);
+      if (!u.pathname.startsWith('/ensembl/canonical-transcript/')) return r;
+      const body = (await r.json()) as Record<string, unknown>;
+      return new Response(JSON.stringify({ ...body, hugoSymbols: ['BRAF/../x'] }), { status: 200 });
+    };
+    const r = await hotspots({ gene: 'BRAF', genome_build: 'GRCh37' }, {}, fetch);
+    expect(asked).toEqual(['BRAF']);
+    // The symbol used is the caller's, so nothing was resolved.
+    expect(r.gene).toBe('BRAF');
+    expect(r.warnings.join(' ')).not.toContain('resolved');
   });
 
   it("fails the call when the gene's transcript list isn't a list", async () => {

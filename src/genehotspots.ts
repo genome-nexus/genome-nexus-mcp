@@ -7,6 +7,7 @@ import type { Build, Config, IsoformSource } from './config.js';
 import { hotspotSources, type DataSource, type HotspotHit } from './enrich.js';
 import { GnError } from './errors.js';
 import { hotspotsOfGene } from './hotspots.js';
+import { GENE_SYMBOL } from './input.js';
 import { GRCH38_NOTE, upstreamHost, version, versionOf } from './provenance.js';
 import { geneTranscript } from './resolve.js';
 
@@ -49,17 +50,19 @@ export async function geneHotspots(client: GenomeNexusClient, config: Config, ar
   const versionBody = version(client, build, deadline);
   try {
     const selected = await geneTranscript(client, build, args.gene, isoform, deadline);
-    const symbol = selected.symbol ?? args.gene;
+    // X1: an upstream symbol goes into a request only when it is a valid symbol.
+    const symbol = selected.symbol !== null && GENE_SYMBOL.test(selected.symbol) ? selected.symbol : args.gene;
     const hits = await hotspotsOfGene(client, build, symbol, deadline, [selected.transcriptId]);
     const hotspots = hits.map((hit): GeneHotspot => ({ ...hit, numbering_note: numberingNote(build, hit, selected.transcriptId, isoform) }));
     const warnings: string[] = [];
-    if (selected.symbol !== null && selected.symbol.toUpperCase() !== args.gene.toUpperCase()) warnings.push(`Genome Nexus resolved the gene symbol ${args.gene} to ${selected.symbol}.`);
+    if (symbol.toUpperCase() !== args.gene.toUpperCase()) warnings.push(`Genome Nexus resolved the gene symbol ${args.gene} to ${symbol}.`);
     const others = [...new Set(hotspots.filter((h) => h.numbering_note !== null).map((h) => h.transcript_id ?? 'an unnamed transcript'))];
     // E3: numbering that may differ affects how the residues are read.
     if (others.length > 0) {
+      const elsewhere = others.some((t) => unversioned(t) !== unversioned(selected.transcriptId));
       warnings.push(
         build === 'GRCh38'
-          ? `On GRCh38, hotspot residues may be numbered differently from the transcripts they are keyed to (${others.join(', ')}) and from the ${isoform} transcript ${selected.transcriptId}: the transcript record can't show which version the hotspot data uses (for example, BRAF's ENST00000288602 annotates V600E as V640E there, while its hotspots use V600).`
+          ? `On GRCh38, hotspot residues may be numbered differently from the transcripts they are keyed to (${others.join(', ')})${elsewhere ? ` and from the ${isoform} transcript ${selected.transcriptId}` : ''}: the transcript record can't show which version the hotspot data uses (for example, BRAF's ENST00000288602 annotates V600E as V640E there, while its hotspots use V600).`
           : `Hotspots keyed to ${others.join(', ')}, not the ${isoform} transcript ${selected.transcriptId}, may number residues differently from it.`,
       );
     }

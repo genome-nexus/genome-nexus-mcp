@@ -336,7 +336,7 @@ export interface Carried {
 /**
  * E2: every source whose data the response carries, with upstream's version for it (null if unknown). An
  * enrichment's source is listed only when upstream sent its block, even if that block holds no record.
- * Hotspot hits carry their own data version, which wins over /version's when they agree.
+ * Hotspot hits carry their own data versions, which win over /version's: every version they carry is listed.
  */
 export function dataSources(carried: Carried, enriched: Enrichments | null, sent: readonly Include[], versionBody: unknown): DataSource[] {
   const hits = enriched?.hotspots?.status === 'found' || enriched?.hotspots?.status === 'possible' ? enriched.hotspots.hits : [];
@@ -372,9 +372,9 @@ function listSources(keys: readonly (keyof typeof SOURCES)[], hits: readonly Hot
   }
   const cache = text(record(record(v['vep'])['cache'])['version']);
   const hitVersion = (three: boolean) => {
-    const versions = new Set(hits.filter((h) => (h.type === '3d') === three).map((h) => h.version));
+    const versions = new Set(hits.filter((h) => (h.type === '3d') === three).flatMap((h) => (h.version === null ? [] : [h.version])));
     // Hits that disagree name every version they carry, rather than /version's one (E2).
-    return versions.size === 0 || versions.has(null) ? undefined : [...versions].sort().join(', ');
+    return versions.size === 0 ? undefined : [...versions].sort().join(', ');
   };
   return keys.map((k) => {
     const s = SOURCES[k];
