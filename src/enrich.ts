@@ -311,6 +311,12 @@ const SOURCES = {
   mutation_assessor: { source: 'Mutation Assessor', id: 'mutation_assessor', licence: 'https://creativecommons.org/licenses/by/4.0/' },
 } as const;
 
+/** E2's licence URL for a source by upstream's id in /version's annotationSourcesInfo, or null for one this server doesn't list. */
+export function licenceOf(upstreamId: string): string | null {
+  if (upstreamId === 'vep') return SOURCES.vep.licence;
+  return Object.values(SOURCES).find((s) => s.id === upstreamId)?.licence ?? null;
+}
+
 /** The data sources named for a field, for E2: a needs_disambiguation row leaves out those it doesn't report. */
 export function sourcesOf(field: Include | 'sift' | 'polyphen' | 'alphamissense'): string[] {
   return field === 'hotspots' ? [SOURCES.hotspots.source, SOURCES.hotspots3d.source] : [SOURCES[field].source];

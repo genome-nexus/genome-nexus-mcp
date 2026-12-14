@@ -4,7 +4,7 @@ An MCP server for the [Genome Nexus](https://www.genomenexus.org) variant-annota
 
 By default it sends every query, including the variants you ask about, to the public Genome Nexus instances (www.genomenexus.org and grch38.genomenexus.org). For sensitive data, point it at a self-hosted Genome Nexus instance instead (the `GENOME_NEXUS_BASE_URL_*` settings in spec §9, linked below).
 
-Under development: this version has one tool, `annotate_variant`, for genomic HGVS and chromosome,start,end,ref,alt input. What the finished server does is in [`docs/spec.md`](docs/spec.md).
+Under development: this version has two tools. `annotate_variant` annotates one variant, given as genomic HGVS, chromosome,start,end,ref,alt, a dbSNP rsID, a gene with a protein or cDNA change, or a change on a transcript. `get_server_info` reports each build's versions and data sources. What the finished server does is in [`docs/spec.md`](docs/spec.md).
 
 ## Run from source
 

@@ -1,0 +1,15 @@
+{
+  "arguments": {
+    "build": "GRCh37"
+  },
+  "env": {},
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "INVALID_INPUT: unknown argument \"build\"; get_server_info takes only genome_build."
+      }
+    ],
+    "isError": true
+  }
+}

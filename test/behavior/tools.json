@@ -1096,6 +1096,211 @@
       "execution": {
         "taskSupport": "forbidden"
       }
+    },
+    {
+      "name": "get_server_info",
+      "title": "Genome Nexus server information",
+      "description": "Report, for each genome build, whether this server has it turned off or can reach Genome Nexus for it, the Genome Nexus server version, the VEP versions, every data source upstream lists with its version, and the data notes. Use it to answer which build has a data source or which version it uses, or to check that a build is up before annotating.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "genome_build": {
+            "description": "The build to report on: \"GRCh37\" (hg19) or \"GRCh38\" (hg38). Both when absent.",
+            "type": "string",
+            "enum": [
+              "GRCh37",
+              "GRCh38"
+            ]
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "builds": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "build": {
+                  "type": "string",
+                  "enum": [
+                    "GRCh37",
+                    "GRCh38"
+                  ]
+                },
+                "build_defaulted": {
+                  "type": "boolean",
+                  "description": "Always false: with no genome_build, every build is reported."
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "reachable",
+                    "unreachable",
+                    "disabled"
+                  ],
+                  "description": "disabled: turned off on this server. unreachable: Genome Nexus for this build did not answer; error says how it failed."
+                },
+                "upstream_host": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "error": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "INVALID_INPUT",
+                            "REF_MISMATCH",
+                            "NOT_FOUND",
+                            "BUILD_UNAVAILABLE",
+                            "UPSTREAM_TIMEOUT",
+                            "UPSTREAM_ERROR",
+                            "UPSTREAM_NON_JSON",
+                            "RATE_LIMITED"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "genome_nexus_version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "vep": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "server_version": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "cache_version": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "server_version",
+                        "cache_version"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The VEP versions upstream reports; null where it reports none."
+                },
+                "data_sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "source": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "licence_url": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "source",
+                      "version",
+                      "licence_url"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Every data source upstream lists for this build, with its version (null when it reports none) and a URL for its licence; where this server knows none, the home page upstream gives, or null."
+                },
+                "data_notes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "build",
+                "build_defaulted",
+                "status",
+                "upstream_host",
+                "error",
+                "genome_nexus_version",
+                "vep",
+                "data_sources",
+                "data_notes"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Read these before interpreting the result."
+          }
+        },
+        "required": [
+          "builds",
+          "warnings"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
     }
   ]
 }

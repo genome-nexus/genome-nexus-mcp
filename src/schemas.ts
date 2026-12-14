@@ -1,6 +1,7 @@
-// Input and output schemas of annotate_variant (spec §5, X1, X2).
+// Input and output schemas of the tools (spec §5, X1, X2).
 import * as z from 'zod';
 import { BUILDS, ISOFORMS } from './config.js';
+import { ERROR_CODES } from './errors.js';
 import { INCLUDES } from './enrich.js';
 
 const BUILD = z
@@ -224,4 +225,47 @@ export const annotateVariantOutput = z.object({
         'Each source of data in this response, with the version upstream reports (null when it reports none) and a URL for its licence; where a source publishes no licence, its terms or home page.',
       ),
   }),
+});
+
+export const getServerInfoInput = z.strictObject(
+  {
+    genome_build: z
+      .enum(BUILDS, { error: 'genome_build must be "GRCh37" or "GRCh38".' })
+      .optional()
+      .describe('The build to report on: "GRCh37" (hg19) or "GRCh38" (hg38). Both when absent.'),
+  },
+  {
+    error: (issue) =>
+      issue.code === 'unrecognized_keys'
+        ? `unknown argument ${issue.keys.map((key) => JSON.stringify(key)).join(', ')}; get_server_info takes only genome_build.`
+        : undefined,
+  },
+);
+
+export const getServerInfoAdvertisedInput = z.looseObject({}).meta(withoutDialect(z.toJSONSchema(getServerInfoInput, { io: 'input', target: 'draft-7' })));
+
+export const getServerInfoOutput = z.object({
+  builds: z.array(
+    z.object({
+      build: z.enum(BUILDS),
+      build_defaulted: z.boolean().describe('Always false: with no genome_build, every build is reported.'),
+      status: z
+        .enum(['reachable', 'unreachable', 'disabled'])
+        .describe('disabled: turned off on this server. unreachable: Genome Nexus for this build did not answer; error says how it failed.'),
+      upstream_host: nullableString,
+      error: z.object({ code: z.enum(ERROR_CODES), message: z.string() }).nullable(),
+      genome_nexus_version: nullableString,
+      vep: z
+        .object({ server_version: nullableString, cache_version: nullableString })
+        .nullable()
+        .describe('The VEP versions upstream reports; null where it reports none.'),
+      data_sources: z
+        .array(z.object({ id: nullableString, source: z.string(), version: nullableString, licence_url: nullableString }))
+        .describe(
+          'Every data source upstream lists for this build, with its version (null when it reports none) and a URL for its licence; where this server knows none, the home page upstream gives, or null.',
+        ),
+      data_notes: z.array(z.string()),
+    }),
+  ),
+  warnings: z.array(z.string()).describe('Read these before interpreting the result.'),
 });

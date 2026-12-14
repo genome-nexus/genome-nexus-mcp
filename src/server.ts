@@ -1,4 +1,4 @@
-// The MCP server: server instructions (E3, E8, B7) and the annotate_variant tool (spec §5),
+// The MCP server: server instructions (E3, E8, B7) and the tools (spec §5),
 // with failures returned as `isError` results carrying an E4 code.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
@@ -7,7 +7,15 @@ import { callDeadline, type Deadline, type GenomeNexusClient } from './client.js
 import type { Build, Config } from './config.js';
 import { GnError } from './errors.js';
 import { SERVER_NAME, SERVER_VERSION } from './meta.js';
-import { annotateVariantAdvertisedInput, annotateVariantInput, annotateVariantOutput } from './schemas.js';
+import {
+  annotateVariantAdvertisedInput,
+  annotateVariantInput,
+  annotateVariantOutput,
+  getServerInfoAdvertisedInput,
+  getServerInfoInput,
+  getServerInfoOutput,
+} from './schemas.js';
+import { serverInfo, type ServerInfo } from './serverinfo.js';
 import { changeLabel } from './rsid.js';
 
 export const RESEARCH_USE = 'For research use only; not a diagnostic device. Do not use its output for clinical decisions.';
@@ -51,6 +59,11 @@ export const ANNOTATE_VARIANT_DESCRIPTION = [
   'Read warnings[] before interpreting the result.',
 ].join(' ');
 
+export const GET_SERVER_INFO_DESCRIPTION = [
+  'Report, for each genome build, whether this server has it turned off or can reach Genome Nexus for it, the Genome Nexus server version, the VEP versions, every data source upstream lists with its version, and the data notes.',
+  'Use it to answer which build has a data source or which version it uses, or to check that a build is up before annotating.',
+].join(' ');
+
 const READ_ONLY = { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: true } as const;
 
 export function createServer(config: Config, client: GenomeNexusClient): McpServer {
@@ -75,6 +88,28 @@ export function createServer(config: Config, client: GenomeNexusClient): McpServ
       try {
         const result = await annotateVariant(client, config, args, deadlineFor(config, extra.signal));
         return success(summarize(result), annotateVariantOutput.parse(result));
+      } catch (err) {
+        return failure(err, chosen);
+      }
+    },
+  );
+  server.registerTool(
+    'get_server_info',
+    {
+      title: 'Genome Nexus server information',
+      description: GET_SERVER_INFO_DESCRIPTION,
+      inputSchema: getServerInfoAdvertisedInput,
+      outputSchema: getServerInfoOutput,
+      annotations: READ_ONLY,
+    },
+    async (raw, extra) => {
+      const parsed = getServerInfoInput.safeParse(raw);
+      if (!parsed.success) return failure(new GnError('INVALID_INPUT', parsed.error.issues.map((i) => i.message).join(' ')));
+      const build = parsed.data.genome_build;
+      const chosen = build === undefined ? null : { build, buildDefaulted: false };
+      try {
+        const result = await serverInfo(client, config, parsed.data, deadlineFor(config, extra.signal));
+        return success(summarizeInfo(result), getServerInfoOutput.parse(result));
       } catch (err) {
         return failure(err, chosen);
       }
@@ -147,6 +182,19 @@ function summarize(a: Annotation): string {
       : [`${where} on ${build}: ${gene}${change}, ${a.transcript.consequence ?? 'consequence unknown'}, on ${transcript}.`];
   lines.push(...enrichmentLines(a));
   for (const warning of a.warnings) lines.push(`Warning: ${warning}`);
+  return lines.join('\n');
+}
+
+function summarizeInfo(info: ServerInfo): string {
+  const lines = info.builds.map((b) => {
+    if (b.status === 'disabled') return `${b.build}: turned off on this server.`;
+    if (b.status === 'unreachable') return `${b.build} (${b.upstream_host ?? 'unknown host'}): not reachable (${b.error?.code ?? 'UPSTREAM_ERROR'}).`;
+    const vep = b.vep === null ? [] : [b.vep.server_version === null ? null : `server ${b.vep.server_version}`, b.vep.cache_version === null ? null : `cache ${b.vep.cache_version}`].filter((v) => v !== null);
+    const sources = b.data_sources.map((s) => (s.version === null ? s.source : `${s.source} ${s.version}`));
+    return `${b.build} (${b.upstream_host ?? 'unknown host'}): reachable; Genome Nexus ${b.genome_nexus_version ?? 'version unknown'}; VEP ${vep.length > 0 ? vep.join(', ') : 'version not reported'}; data sources: ${sources.length > 0 ? sources.join('; ') : 'none listed'}.`;
+  });
+  for (const b of info.builds) for (const note of b.data_notes) lines.push(`Note (${b.build}): ${note}`);
+  for (const warning of info.warnings) lines.push(`Warning: ${warning}`);
   return lines.join('\n');
 }
 
