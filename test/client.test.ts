@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GenomeNexusClient, callDeadline, path, retryAfterSeconds, type Deadline, type FetchLike, type UpstreamPath } from '../src/client.js';
+import { GenomeNexusClient, Limiter, callDeadline, path, retryAfterSeconds, type Deadline, type FetchLike, type UpstreamPath } from '../src/client.js';
 import { loadConfig, type Config } from '../src/config.js';
 import { GnError } from '../src/errors.js';
 
@@ -357,5 +357,66 @@ describe('retryAfterSeconds', () => {
     expect(retryAfterSeconds('soon', now)).toBeUndefined();
     for (const loose of ['Retry 5', '1.5', '-1', '2026-12-10T00:00:30Z']) expect(retryAfterSeconds(loose, now), loose).toBeUndefined();
     expect(retryAfterSeconds(null, now)).toBeUndefined();
+  });
+});
+
+describe('Limiter (A12)', () => {
+  it('lets at most its size hold a slot, and hands a released slot to the next waiter in order', async () => {
+    const limit = new Limiter(2);
+    const signal = new AbortController().signal;
+    const first = await limit.acquire(signal);
+    const second = await limit.acquire(signal);
+    const order: string[] = [];
+    const third = limit.acquire(signal).then((release) => (order.push('third'), release));
+    const fourth = limit.acquire(signal).then((release) => (order.push('fourth'), release));
+    await Promise.resolve();
+    expect(order).toEqual([]);
+    first();
+    first(); // a second release of the same slot does nothing
+    const r3 = await third;
+    await Promise.resolve();
+    expect(order).toEqual(['third']);
+    second();
+    const r4 = await fourth;
+    expect(order).toEqual(['third', 'fourth']);
+    // The handed-over slots are still held: a new caller waits.
+    let late = false;
+    const fifth = limit.acquire(signal).then((release) => ((late = true), release));
+    await Promise.resolve();
+    expect(late).toBe(false);
+    r3();
+    (await fifth)();
+    r4();
+    // Both slots are free again: two acquire at once.
+    await Promise.all([limit.acquire(signal), limit.acquire(signal)]);
+  });
+
+  it('rejects a waiter whose signal aborts, and gives its place to the next', async () => {
+    const limit = new Limiter(1);
+    const free = new AbortController().signal;
+    const held = await limit.acquire(free);
+    const stop = new AbortController();
+    const gaveUp = limit.acquire(stop.signal);
+    const next = limit.acquire(free);
+    stop.abort();
+    await expect(gaveUp).rejects.toThrow('aborted');
+    held();
+    await expect(next).resolves.toBeTypeOf('function');
+    await expect(limit.acquire(AbortSignal.abort())).rejects.toThrow('aborted');
+  });
+
+  it('holds a slot for each request in flight, and a timed-out wait is UPSTREAM_TIMEOUT (A12, A13)', async () => {
+    const limit = new Limiter(1);
+    const { fn, calls } = fakeFetch('hang');
+    const client = new GenomeNexusClient(loadConfig({}), { fetch: fn, retryDelayMs: 0 });
+    const controller = new AbortController();
+    const deadline: Deadline = { signal: controller.signal, ms: 1000, limit };
+    const first = client.request('GRCh37', { path: path`/version` }, deadline).catch((e: unknown) => e);
+    const second = client.request('GRCh37', { path: path`/version` }, deadline).catch((e: unknown) => e);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(calls).toHaveLength(1);
+    controller.abort();
+    for (const e of await Promise.all([first, second])) expect(e).toMatchObject({ code: 'UPSTREAM_TIMEOUT' });
+    expect(calls).toHaveLength(1);
   });
 });

@@ -67,10 +67,56 @@ export interface UpstreamRequest {
 export interface Deadline {
   readonly signal: AbortSignal;
   readonly ms: number;
+  /** A12: caps the upstream requests in flight across a batch call; each request holds a slot until it settles. */
+  readonly limit?: Limiter | undefined;
 }
 
 export function callDeadline(ms: number): Deadline {
   return { signal: AbortSignal.timeout(ms), ms };
+}
+
+/** At most `size` holders at once. Waiters are served in order; a waiter whose signal aborts gives up its place. */
+export class Limiter {
+  private active = 0;
+  private readonly waiting: { grant: () => void }[] = [];
+
+  constructor(readonly size: number) {}
+
+  /** Resolves with a release function once a slot is free; rejects if `signal` aborts first. */
+  acquire(signal: AbortSignal): Promise<() => void> {
+    if (signal.aborted) return Promise.reject(new Error('aborted'));
+    if (this.active < this.size) {
+      this.active++;
+      return Promise.resolve(this.releaser());
+    }
+    return new Promise((resolve, reject) => {
+      const entry = {
+        grant: () => {
+          signal.removeEventListener('abort', stop);
+          resolve(this.releaser());
+        },
+      };
+      const stop = () => {
+        const i = this.waiting.indexOf(entry);
+        if (i >= 0) this.waiting.splice(i, 1);
+        reject(new Error('aborted'));
+      };
+      this.waiting.push(entry);
+      signal.addEventListener('abort', stop, { once: true });
+    });
+  }
+
+  /** A release that hands the slot straight to the next waiter, so no other caller can take it in between. */
+  private releaser(): () => void {
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const next = this.waiting.shift();
+      if (next === undefined) this.active--;
+      else next.grant();
+    };
+  }
 }
 
 export interface ClientOptions {
@@ -140,6 +186,16 @@ export class GenomeNexusClient {
       ...(req.body === undefined ? {} : { body: JSON.stringify(req.body) }),
     };
 
+    // A12: in a batch, wait for a slot; the call's own deadline still applies while waiting.
+    const release = deadline.limit === undefined ? null : await deadline.limit.acquire(deadline.signal).catch(() => Promise.reject(callTimedOut(deadline)));
+    try {
+      return await this.send(build, url, init, req, deadline);
+    } finally {
+      release?.();
+    }
+  }
+
+  private async send(build: Build, url: string, init: RequestInit, req: UpstreamRequest, deadline: Deadline): Promise<unknown> {
     let failure: Failure = { kind: 'network' };
     for (let attempt = 0; attempt < 2; attempt++) {
       if (attempt > 0) await this.pause(deadline.signal);

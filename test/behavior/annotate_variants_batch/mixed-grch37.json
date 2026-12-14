@@ -1,0 +1,433 @@
+{
+  "arguments": {
+    "variants": [
+      "7:g.140453136A>T",
+      "not a variant",
+      "12,25398284,25398284,C,T",
+      "BRAF V600E",
+      "7:g.140453136C>T",
+      "7,55242465,55242479,GGAATTAAGAGAAGC,-"
+    ],
+    "genome_build": "GRCh37",
+    "include": [
+      "population_frequency"
+    ]
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "6 variants on GRCh37 (mskcc isoforms): 4 annotated, 0 needs_disambiguation, 2 error.\n0. 7:g.140453136A>T: BRAF p.V600E, missense_variant, on ENST00000288602.\n1. not a variant: INVALID_INPUT: Give one variant in one of these formats: genomic HGVS (e.g. 7:g.140453136A>T); chromosome, start, end, ref, alt (e.g. 7,140453136,140453136,A,T); dbSNP rsID (e.g. rs113488022); transcript HGVS (e.g. ENST00000288602:c.1799T>A); gene and protein change (e.g. BRAF V600E); gene and cDNA change (e.g. BRAF c.1799T>A). Write a stop codon as * or Ter, not X.\n2. 12,25398284,25398284,C,T: KRAS p.G12D, missense_variant, on ENST00000311936.\n3. BRAF V600E: BRAF p.V600E, missense_variant, on ENST00000288602.\n4. 7:g.140453136C>T: REF_MISMATCH: The reference allele of 7:g.140453136C>T doesn't match GRCh37. Check the variant and the build. The server doesn't switch builds by itself.\n5. 7,55242465,55242479,GGAATTAAGAGAAGC,-: EGFR p.E746_A750del, inframe_deletion, on ENST00000275493."
+      },
+      {
+        "type": "text",
+        "text": "{\"rows\":[{\"index\":0,\"input\":\"7:g.140453136A>T\",\"status\":\"annotated\",\"error\":null,\"annotation\":{\"status\":\"annotated\",\"variant\":{\"hgvsg\":\"7:g.140453136A>T\",\"chromosome\":\"7\",\"start\":140453136,\"end\":140453136,\"ref\":\"A\",\"alt\":\"T\",\"type\":\"SNP\"},\"gene\":{\"symbol\":\"BRAF\",\"entrez_id\":\"673\"},\"transcript\":{\"transcript_id\":\"ENST00000288602\",\"refseq_id\":\"NM_004333.4\",\"hgvsc\":\"ENST00000288602.6:c.1799T>A\",\"hgvsp\":\"p.Val600Glu\",\"protein_change\":\"p.V600E\",\"consequence\":\"missense_variant\",\"variant_classification\":\"Missense_Mutation\",\"exon\":\"15/18\"},\"predictions\":{\"sift\":{\"score\":0,\"prediction\":\"deleterious\"},\"polyphen\":{\"score\":0.963,\"prediction\":\"probably_damaging\"},\"alphamissense\":{\"score\":0.9927,\"prediction\":\"pathogenic\"}},\"oncokb_link\":{\"url\":\"https://www.oncokb.org/gene/BRAF/V600E\",\"label\":\"External link: BRAF V600E on oncokb.org. No OncoKB data is included in this response.\"},\"enrichments\":{\"population_frequency\":{\"status\":\"found\",\"gnomad_exome\":{\"allele_frequency\":0.00000397994,\"allele_count\":1,\"allele_number\":251260},\"gnomad_genome\":null}},\"warnings\":[]},\"transcript_id\":\"ENST00000288602\",\"data_sources\":[{\"source\":\"Ensembl VEP\",\"version\":\"cache 116\",\"licence_url\":\"https://www.ebi.ac.uk/about/terms-of-use/\"},{\"source\":\"SIFT\",\"version\":\"6.2.1\",\"licence_url\":\"https://siftdna.org/\"},{\"source\":\"PolyPhen-2\",\"version\":\"2.2.3, release 405c\",\"licence_url\":\"https://genetics.bwh.harvard.edu/wiki/!pph2/downloads\"},{\"source\":\"AlphaMissense\",\"version\":null,\"licence_url\":\"https://creativecommons.org/licenses/by/4.0/\"},{\"source\":\"gnomAD, through MyVariant.info\",\"version\":null,\"licence_url\":\"https://creativecommons.org/publicdomain/zero/1.0/\"}]},{\"index\":1,\"input\":\"not a variant\",\"status\":\"error\",\"error\":{\"code\":\"INVALID_INPUT\",\"message\":\"Give one variant in one of these formats: genomic HGVS (e.g. 7:g.140453136A>T); chromosome, start, end, ref, alt (e.g. 7,140453136,140453136,A,T); dbSNP rsID (e.g. rs113488022); transcript HGVS (e.g. ENST00000288602:c.1799T>A); gene and protein change (e.g. BRAF V600E); gene and cDNA change (e.g. BRAF c.1799T>A). Write a stop codon as * or Ter, not X.\",\"upstream_text\":null},\"annotation\":null,\"transcript_id\":null,\"data_sources\":[]},{\"index\":2,\"input\":\"12,25398284,25398284,C,T\",\"status\":\"annotated\",\"error\":null,\"annotation\":{\"status\":\"annotated\",\"variant\":{\"hgvsg\":\"12:g.25398284C>T\",\"chromosome\":\"12\",\"start\":25398284,\"end\":25398284,\"ref\":\"C\",\"alt\":\"T\",\"type\":\"SNP\"},\"gene\":{\"symbol\":\"KRAS\",\"entrez_id\":\"3845\"},\"transcript\":{\"transcript_id\":\"ENST00000311936\",\"refseq_id\":\"NM_004985.3\",\"hgvsc\":\"ENST00000311936.3:c.35G>A\",\"hgvsp\":\"p.Gly12Asp\",\"protein_change\":\"p.G12D\",\"consequence\":\"missense_variant\",\"variant_classification\":\"Missense_Mutation\",\"exon\":\"2/5\"},\"predictions\":{\"sift\":{\"score\":0,\"prediction\":\"deleterious\"},\"polyphen\":{\"score\":0.21,\"prediction\":\"benign\"},\"alphamissense\":{\"score\":0.9984,\"prediction\":\"pathogenic\"}},\"oncokb_link\":{\"url\":\"https://www.oncokb.org/gene/KRAS/G12D\",\"label\":\"External link: KRAS G12D on oncokb.org. No OncoKB data is included in this response.\"},\"enrichments\":{\"population_frequency\":{\"status\":\"found\",\"gnomad_exome\":{\"allele_frequency\":0.00000401078,\"allele_count\":1,\"allele_number\":249328},\"gnomad_genome\":null}},\"warnings\":[]},\"transcript_id\":\"ENST00000311936\",\"data_sources\":[{\"source\":\"Ensembl VEP\",\"version\":\"cache 116\",\"licence_url\":\"https://www.ebi.ac.uk/about/terms-of-use/\"},{\"source\":\"SIFT\",\"version\":\"6.2.1\",\"licence_url\":\"https://siftdna.org/\"},{\"source\":\"PolyPhen-2\",\"version\":\"2.2.3, release 405c\",\"licence_url\":\"https://genetics.bwh.harvard.edu/wiki/!pph2/downloads\"},{\"source\":\"AlphaMissense\",\"version\":null,\"licence_url\":\"https://creativecommons.org/licenses/by/4.0/\"},{\"source\":\"gnomAD, through MyVariant.info\",\"version\":null,\"licence_url\":\"https://creativecommons.org/publicdomain/zero/1.0/\"}]},{\"index\":3,\"input\":\"BRAF V600E\",\"status\":\"annotated\",\"error\":null,\"annotation\":{\"status\":\"annotated\",\"variant\":{\"hgvsg\":\"7:g.140453136A>T\",\"chromosome\":\"7\",\"start\":140453136,\"end\":140453136,\"ref\":\"A\",\"alt\":\"T\",\"type\":\"SNP\"},\"gene\":{\"symbol\":\"BRAF\",\"entrez_id\":\"673\"},\"transcript\":{\"transcript_id\":\"ENST00000288602\",\"refseq_id\":\"NM_004333.4\",\"hgvsc\":\"ENST00000288602.6:c.1799T>A\",\"hgvsp\":\"p.Val600Glu\",\"protein_change\":\"p.V600E\",\"consequence\":\"missense_variant\",\"variant_classification\":\"Missense_Mutation\",\"exon\":\"15/18\"},\"predictions\":{\"sift\":{\"score\":0,\"prediction\":\"deleterious\"},\"polyphen\":{\"score\":0.963,\"prediction\":\"probably_damaging\"},\"alphamissense\":{\"score\":0.9927,\"prediction\":\"pathogenic\"}},\"oncokb_link\":{\"url\":\"https://www.oncokb.org/gene/BRAF/V600E\",\"label\":\"External link: BRAF V600E on oncokb.org. No OncoKB data is included in this response.\"},\"enrichments\":{\"population_frequency\":{\"status\":\"found\",\"gnomad_exome\":{\"allele_frequency\":0.00000397994,\"allele_count\":1,\"allele_number\":251260},\"gnomad_genome\":null}},\"warnings\":[]},\"transcript_id\":\"ENST00000288602\",\"data_sources\":[{\"source\":\"Ensembl VEP\",\"version\":\"cache 116\",\"licence_url\":\"https://www.ebi.ac.uk/about/terms-of-use/\"},{\"source\":\"SIFT\",\"version\":\"6.2.1\",\"licence_url\":\"https://siftdna.org/\"},{\"source\":\"PolyPhen-2\",\"version\":\"2.2.3, release 405c\",\"licence_url\":\"https://genetics.bwh.harvard.edu/wiki/!pph2/downloads\"},{\"source\":\"AlphaMissense\",\"version\":null,\"licence_url\":\"https://creativecommons.org/licenses/by/4.0/\"},{\"source\":\"gnomAD, through MyVariant.info\",\"version\":null,\"licence_url\":\"https://creativecommons.org/publicdomain/zero/1.0/\"}]},{\"index\":4,\"input\":\"7:g.140453136C>T\",\"status\":\"error\",\"error\":{\"code\":\"REF_MISMATCH\",\"message\":\"The reference allele of 7:g.140453136C>T doesn't match GRCh37. Check the variant and the build. The server doesn't switch builds by itself.\",\"upstream_text\":\"Unable to parse HGVS notation '7:g.140453136C>T': Reference allele extracted from 7:140453136-140453136 (A) does not match reference allele given by HGVS notation 7:g.140453136C>T (C)\"},\"annotation\":null,\"transcript_id\":null,\"data_sources\":[]},{\"index\":5,\"input\":\"7,55242465,55242479,GGAATTAAGAGAAGC,-\",\"status\":\"annotated\",\"error\":null,\"annotation\":{\"status\":\"annotated\",\"variant\":{\"hgvsg\":\"7:g.55242465_55242479del\",\"chromosome\":\"7\",\"start\":55242465,\"end\":55242479,\"ref\":\"GGAATTAAGAGAAGC\",\"alt\":\"-\",\"type\":\"DEL\"},\"gene\":{\"symbol\":\"EGFR\",\"entrez_id\":\"1956\"},\"transcript\":{\"transcript_id\":\"ENST00000275493\",\"refseq_id\":\"NM_005228.3\",\"hgvsc\":\"ENST00000275493.2:c.2235_2249del\",\"hgvsp\":\"p.Glu746_Ala750del\",\"protein_change\":\"p.E746_A750del\",\"consequence\":\"inframe_deletion\",\"variant_classification\":\"In_Frame_Del\",\"exon\":\"19/28\"},\"predictions\":{\"sift\":{\"score\":null,\"prediction\":null},\"polyphen\":{\"score\":null,\"prediction\":null},\"alphamissense\":{\"score\":null,\"prediction\":null}},\"oncokb_link\":{\"url\":\"https://www.oncokb.org/gene/EGFR/E746_A750del\",\"label\":\"External link: EGFR E746_A750del on oncokb.org. No OncoKB data is included in this response.\"},\"enrichments\":{\"population_frequency\":{\"status\":\"none_found\"}},\"warnings\":[]},\"transcript_id\":\"ENST00000275493\",\"data_sources\":[{\"source\":\"Ensembl VEP\",\"version\":\"cache 116\",\"licence_url\":\"https://www.ebi.ac.uk/about/terms-of-use/\"},{\"source\":\"gnomAD, through MyVariant.info\",\"version\":null,\"licence_url\":\"https://creativecommons.org/publicdomain/zero/1.0/\"}]}],\"warnings\":[],\"provenance\":{\"build\":\"GRCh37\",\"build_defaulted\":false,\"upstream_host\":\"www.genomenexus.org\",\"genome_nexus_version\":\"2.2.3\",\"isoform_source\":\"mskcc\",\"data_notes\":[],\"data_sources\":[{\"source\":\"Ensembl VEP\",\"version\":\"cache 116\",\"licence_url\":\"https://www.ebi.ac.uk/about/terms-of-use/\"},{\"source\":\"SIFT\",\"version\":\"6.2.1\",\"licence_url\":\"https://siftdna.org/\"},{\"source\":\"PolyPhen-2\",\"version\":\"2.2.3, release 405c\",\"licence_url\":\"https://genetics.bwh.harvard.edu/wiki/!pph2/downloads\"},{\"source\":\"AlphaMissense\",\"version\":null,\"licence_url\":\"https://creativecommons.org/licenses/by/4.0/\"},{\"source\":\"gnomAD, through MyVariant.info\",\"version\":null,\"licence_url\":\"https://creativecommons.org/publicdomain/zero/1.0/\"}]}}"
+      }
+    ],
+    "structuredContent": {
+      "rows": [
+        {
+          "index": 0,
+          "input": "7:g.140453136A>T",
+          "status": "annotated",
+          "error": null,
+          "annotation": {
+            "status": "annotated",
+            "variant": {
+              "hgvsg": "7:g.140453136A>T",
+              "chromosome": "7",
+              "start": 140453136,
+              "end": 140453136,
+              "ref": "A",
+              "alt": "T",
+              "type": "SNP"
+            },
+            "gene": {
+              "symbol": "BRAF",
+              "entrez_id": "673"
+            },
+            "transcript": {
+              "transcript_id": "ENST00000288602",
+              "refseq_id": "NM_004333.4",
+              "hgvsc": "ENST00000288602.6:c.1799T>A",
+              "hgvsp": "p.Val600Glu",
+              "protein_change": "p.V600E",
+              "consequence": "missense_variant",
+              "variant_classification": "Missense_Mutation",
+              "exon": "15/18"
+            },
+            "predictions": {
+              "sift": {
+                "score": 0,
+                "prediction": "deleterious"
+              },
+              "polyphen": {
+                "score": 0.963,
+                "prediction": "probably_damaging"
+              },
+              "alphamissense": {
+                "score": 0.9927,
+                "prediction": "pathogenic"
+              }
+            },
+            "oncokb_link": {
+              "url": "https://www.oncokb.org/gene/BRAF/V600E",
+              "label": "External link: BRAF V600E on oncokb.org. No OncoKB data is included in this response."
+            },
+            "enrichments": {
+              "population_frequency": {
+                "status": "found",
+                "gnomad_exome": {
+                  "allele_frequency": 0.00000397994,
+                  "allele_count": 1,
+                  "allele_number": 251260
+                },
+                "gnomad_genome": null
+              }
+            },
+            "warnings": []
+          },
+          "transcript_id": "ENST00000288602",
+          "data_sources": [
+            {
+              "source": "Ensembl VEP",
+              "version": "cache 116",
+              "licence_url": "https://www.ebi.ac.uk/about/terms-of-use/"
+            },
+            {
+              "source": "SIFT",
+              "version": "6.2.1",
+              "licence_url": "https://siftdna.org/"
+            },
+            {
+              "source": "PolyPhen-2",
+              "version": "2.2.3, release 405c",
+              "licence_url": "https://genetics.bwh.harvard.edu/wiki/!pph2/downloads"
+            },
+            {
+              "source": "AlphaMissense",
+              "version": null,
+              "licence_url": "https://creativecommons.org/licenses/by/4.0/"
+            },
+            {
+              "source": "gnomAD, through MyVariant.info",
+              "version": null,
+              "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "input": "not a variant",
+          "status": "error",
+          "error": {
+            "code": "INVALID_INPUT",
+            "message": "Give one variant in one of these formats: genomic HGVS (e.g. 7:g.140453136A>T); chromosome, start, end, ref, alt (e.g. 7,140453136,140453136,A,T); dbSNP rsID (e.g. rs113488022); transcript HGVS (e.g. ENST00000288602:c.1799T>A); gene and protein change (e.g. BRAF V600E); gene and cDNA change (e.g. BRAF c.1799T>A). Write a stop codon as * or Ter, not X.",
+            "upstream_text": null
+          },
+          "annotation": null,
+          "transcript_id": null,
+          "data_sources": []
+        },
+        {
+          "index": 2,
+          "input": "12,25398284,25398284,C,T",
+          "status": "annotated",
+          "error": null,
+          "annotation": {
+            "status": "annotated",
+            "variant": {
+              "hgvsg": "12:g.25398284C>T",
+              "chromosome": "12",
+              "start": 25398284,
+              "end": 25398284,
+              "ref": "C",
+              "alt": "T",
+              "type": "SNP"
+            },
+            "gene": {
+              "symbol": "KRAS",
+              "entrez_id": "3845"
+            },
+            "transcript": {
+              "transcript_id": "ENST00000311936",
+              "refseq_id": "NM_004985.3",
+              "hgvsc": "ENST00000311936.3:c.35G>A",
+              "hgvsp": "p.Gly12Asp",
+              "protein_change": "p.G12D",
+              "consequence": "missense_variant",
+              "variant_classification": "Missense_Mutation",
+              "exon": "2/5"
+            },
+            "predictions": {
+              "sift": {
+                "score": 0,
+                "prediction": "deleterious"
+              },
+              "polyphen": {
+                "score": 0.21,
+                "prediction": "benign"
+              },
+              "alphamissense": {
+                "score": 0.9984,
+                "prediction": "pathogenic"
+              }
+            },
+            "oncokb_link": {
+              "url": "https://www.oncokb.org/gene/KRAS/G12D",
+              "label": "External link: KRAS G12D on oncokb.org. No OncoKB data is included in this response."
+            },
+            "enrichments": {
+              "population_frequency": {
+                "status": "found",
+                "gnomad_exome": {
+                  "allele_frequency": 0.00000401078,
+                  "allele_count": 1,
+                  "allele_number": 249328
+                },
+                "gnomad_genome": null
+              }
+            },
+            "warnings": []
+          },
+          "transcript_id": "ENST00000311936",
+          "data_sources": [
+            {
+              "source": "Ensembl VEP",
+              "version": "cache 116",
+              "licence_url": "https://www.ebi.ac.uk/about/terms-of-use/"
+            },
+            {
+              "source": "SIFT",
+              "version": "6.2.1",
+              "licence_url": "https://siftdna.org/"
+            },
+            {
+              "source": "PolyPhen-2",
+              "version": "2.2.3, release 405c",
+              "licence_url": "https://genetics.bwh.harvard.edu/wiki/!pph2/downloads"
+            },
+            {
+              "source": "AlphaMissense",
+              "version": null,
+              "licence_url": "https://creativecommons.org/licenses/by/4.0/"
+            },
+            {
+              "source": "gnomAD, through MyVariant.info",
+              "version": null,
+              "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+            }
+          ]
+        },
+        {
+          "index": 3,
+          "input": "BRAF V600E",
+          "status": "annotated",
+          "error": null,
+          "annotation": {
+            "status": "annotated",
+            "variant": {
+              "hgvsg": "7:g.140453136A>T",
+              "chromosome": "7",
+              "start": 140453136,
+              "end": 140453136,
+              "ref": "A",
+              "alt": "T",
+              "type": "SNP"
+            },
+            "gene": {
+              "symbol": "BRAF",
+              "entrez_id": "673"
+            },
+            "transcript": {
+              "transcript_id": "ENST00000288602",
+              "refseq_id": "NM_004333.4",
+              "hgvsc": "ENST00000288602.6:c.1799T>A",
+              "hgvsp": "p.Val600Glu",
+              "protein_change": "p.V600E",
+              "consequence": "missense_variant",
+              "variant_classification": "Missense_Mutation",
+              "exon": "15/18"
+            },
+            "predictions": {
+              "sift": {
+                "score": 0,
+                "prediction": "deleterious"
+              },
+              "polyphen": {
+                "score": 0.963,
+                "prediction": "probably_damaging"
+              },
+              "alphamissense": {
+                "score": 0.9927,
+                "prediction": "pathogenic"
+              }
+            },
+            "oncokb_link": {
+              "url": "https://www.oncokb.org/gene/BRAF/V600E",
+              "label": "External link: BRAF V600E on oncokb.org. No OncoKB data is included in this response."
+            },
+            "enrichments": {
+              "population_frequency": {
+                "status": "found",
+                "gnomad_exome": {
+                  "allele_frequency": 0.00000397994,
+                  "allele_count": 1,
+                  "allele_number": 251260
+                },
+                "gnomad_genome": null
+              }
+            },
+            "warnings": []
+          },
+          "transcript_id": "ENST00000288602",
+          "data_sources": [
+            {
+              "source": "Ensembl VEP",
+              "version": "cache 116",
+              "licence_url": "https://www.ebi.ac.uk/about/terms-of-use/"
+            },
+            {
+              "source": "SIFT",
+              "version": "6.2.1",
+              "licence_url": "https://siftdna.org/"
+            },
+            {
+              "source": "PolyPhen-2",
+              "version": "2.2.3, release 405c",
+              "licence_url": "https://genetics.bwh.harvard.edu/wiki/!pph2/downloads"
+            },
+            {
+              "source": "AlphaMissense",
+              "version": null,
+              "licence_url": "https://creativecommons.org/licenses/by/4.0/"
+            },
+            {
+              "source": "gnomAD, through MyVariant.info",
+              "version": null,
+              "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+            }
+          ]
+        },
+        {
+          "index": 4,
+          "input": "7:g.140453136C>T",
+          "status": "error",
+          "error": {
+            "code": "REF_MISMATCH",
+            "message": "The reference allele of 7:g.140453136C>T doesn't match GRCh37. Check the variant and the build. The server doesn't switch builds by itself.",
+            "upstream_text": "Unable to parse HGVS notation '7:g.140453136C>T': Reference allele extracted from 7:140453136-140453136 (A) does not match reference allele given by HGVS notation 7:g.140453136C>T (C)"
+          },
+          "annotation": null,
+          "transcript_id": null,
+          "data_sources": []
+        },
+        {
+          "index": 5,
+          "input": "7,55242465,55242479,GGAATTAAGAGAAGC,-",
+          "status": "annotated",
+          "error": null,
+          "annotation": {
+            "status": "annotated",
+            "variant": {
+              "hgvsg": "7:g.55242465_55242479del",
+              "chromosome": "7",
+              "start": 55242465,
+              "end": 55242479,
+              "ref": "GGAATTAAGAGAAGC",
+              "alt": "-",
+              "type": "DEL"
+            },
+            "gene": {
+              "symbol": "EGFR",
+              "entrez_id": "1956"
+            },
+            "transcript": {
+              "transcript_id": "ENST00000275493",
+              "refseq_id": "NM_005228.3",
+              "hgvsc": "ENST00000275493.2:c.2235_2249del",
+              "hgvsp": "p.Glu746_Ala750del",
+              "protein_change": "p.E746_A750del",
+              "consequence": "inframe_deletion",
+              "variant_classification": "In_Frame_Del",
+              "exon": "19/28"
+            },
+            "predictions": {
+              "sift": {
+                "score": null,
+                "prediction": null
+              },
+              "polyphen": {
+                "score": null,
+                "prediction": null
+              },
+              "alphamissense": {
+                "score": null,
+                "prediction": null
+              }
+            },
+            "oncokb_link": {
+              "url": "https://www.oncokb.org/gene/EGFR/E746_A750del",
+              "label": "External link: EGFR E746_A750del on oncokb.org. No OncoKB data is included in this response."
+            },
+            "enrichments": {
+              "population_frequency": {
+                "status": "none_found"
+              }
+            },
+            "warnings": []
+          },
+          "transcript_id": "ENST00000275493",
+          "data_sources": [
+            {
+              "source": "Ensembl VEP",
+              "version": "cache 116",
+              "licence_url": "https://www.ebi.ac.uk/about/terms-of-use/"
+            },
+            {
+              "source": "gnomAD, through MyVariant.info",
+              "version": null,
+              "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+            }
+          ]
+        }
+      ],
+      "warnings": [],
+      "provenance": {
+        "build": "GRCh37",
+        "build_defaulted": false,
+        "upstream_host": "www.genomenexus.org",
+        "genome_nexus_version": "2.2.3",
+        "isoform_source": "mskcc",
+        "data_notes": [],
+        "data_sources": [
+          {
+            "source": "Ensembl VEP",
+            "version": "cache 116",
+            "licence_url": "https://www.ebi.ac.uk/about/terms-of-use/"
+          },
+          {
+            "source": "SIFT",
+            "version": "6.2.1",
+            "licence_url": "https://siftdna.org/"
+          },
+          {
+            "source": "PolyPhen-2",
+            "version": "2.2.3, release 405c",
+            "licence_url": "https://genetics.bwh.harvard.edu/wiki/!pph2/downloads"
+          },
+          {
+            "source": "AlphaMissense",
+            "version": null,
+            "licence_url": "https://creativecommons.org/licenses/by/4.0/"
+          },
+          {
+            "source": "gnomAD, through MyVariant.info",
+            "version": null,
+            "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -15,6 +15,7 @@ import { annotateVariantInput, annotateVariantOutput, getCancerHotspotsInput, ge
 import { ANNOTATE_VARIANT_DESCRIPTION, FIND_VARIANTS_DESCRIPTION, GET_CANCER_HOTSPOTS_DESCRIPTION, GET_PROTEIN_DOMAINS_DESCRIPTION, GET_SERVER_INFO_DESCRIPTION, LOOKUP_GENE_DESCRIPTION, createServer, failure, serverInstructions } from '../src/server.js';
 import { getProteinDomainsInput, getProteinDomainsOutput } from '../src/domainschemas.js';
 import { findVariantsInput, findVariantsOutput } from '../src/variantschemas.js';
+import { ANNOTATE_VARIANTS_BATCH_DESCRIPTION, annotateVariantsBatchInput, annotateVariantsBatchOutput } from '../src/batchschemas.js';
 import { replayFetch } from './support/replay.js';
 
 async function connect(env: Record<string, string> = {}, fetch: FetchLike = replayFetch()) {
@@ -59,7 +60,7 @@ describe('server', () => {
     expect(client.getInstructions()).toBe(instructions);
     expect(instructions).toMatch(/^genome-nexus-mcp annotates human variants with the Genome Nexus API, on GRCh37 \(www\.genomenexus\.org\) and GRCh38 \(grch38\.genomenexus\.org\)\.\n/);
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(['annotate_variant', 'find_variants', 'get_cancer_hotspots', 'lookup_gene', 'get_protein_domains', 'get_server_info']);
+    expect(tools.map((t) => t.name)).toEqual(['annotate_variant', 'annotate_variants_batch', 'find_variants', 'get_cancer_hotspots', 'lookup_gene', 'get_protein_domains', 'get_server_info']);
     const tool = tools[0];
     expect(tool?.description).toBe(ANNOTATE_VARIANT_DESCRIPTION);
     for (const text of [instructions, ANNOTATE_VARIANT_DESCRIPTION]) {
@@ -526,5 +527,55 @@ describe('find_variants tool (A15)', () => {
     const text = (r.content as { text: string }[])[0]?.text ?? '';
     expect(text).toMatch(/^NOT_FOUND: Gene symbol NOTAGENE1 is not known to Genome Nexus on GRCh37\./);
     expect(text).toContain('Build: GRCh37 (the configured default).');
+  });
+});
+
+describe('annotate_variants_batch tool (A10–A14)', () => {
+  const call = async (args: Record<string, unknown>, env: Record<string, string> = {}, fetch?: FetchLike) =>
+    (await (await connect(env, fetch)).callTool({ name: 'annotate_variants_batch', arguments: args })) as CallToolResult;
+
+  it('is read-only, sends whole files to the annotation pipeline, and advertises the schema it validates with (A14)', async () => {
+    const { tools } = await (await connect({}, noUpstream)).listTools();
+    const tool = tools.find((t) => t.name === 'annotate_variants_batch');
+    expect(tool?.description).toBe(ANNOTATE_VARIANTS_BATCH_DESCRIPTION);
+    expect(tool?.description).toContain('Whole files (MAF, VCF) belong in the Genome Nexus annotation pipeline');
+    // B7: it takes coordinates; and research use, as annotate_variant states it (E8).
+    expect(tool?.description).toContain('a wrong build can annotate silently when the reference base happens to match');
+    expect(tool?.description).toContain('For research use only; not a diagnostic device.');
+    expect(tool?.annotations).toMatchObject({ readOnlyHint: true, idempotentHint: true, destructiveHint: false });
+    const withoutDialect = (schema: object) => Object.fromEntries(Object.entries(schema).filter(([key]) => key !== '$schema'));
+    expect(withoutDialect(tool?.inputSchema ?? {})).toEqual(withoutDialect(z.toJSONSchema(annotateVariantsBatchInput, { io: 'input', target: 'draft-7' })));
+    expect(tool?.inputSchema.required).toEqual(['variants']);
+  });
+
+  it('returns structured content that fits its output schema, a summary and the same JSON', async () => {
+    const r = await call({ variants: ['7:g.140753336A>T', 'BRAF V600E'], genome_build: 'GRCh38' });
+    expect(r.isError).toBeUndefined();
+    expect(annotateVariantsBatchOutput.parse(r.structuredContent)).toEqual(r.structuredContent);
+    const [summary, copy] = r.content as { text: string }[];
+    expect(summary?.text.split('\n')[0]).toBe('2 variants on GRCh38 (mskcc isoforms): 2 annotated, 0 needs_disambiguation, 0 error.');
+    expect(JSON.parse(copy?.text ?? '')).toEqual(r.structuredContent);
+  });
+
+  it('summarizes an error row with its code', async () => {
+    const r = await call({ variants: ['not a variant'], genome_build: 'GRCh37' }, {}, (url) =>
+      new URL(url).pathname === '/version' ? Promise.resolve(new Response('{}', { status: 200 })) : Promise.reject(new Error('called upstream')),
+    );
+    expect((r.content as { text: string }[])[0]?.text.split('\n')[1]).toMatch(/^0\. not a variant: INVALID_INPUT: /);
+  });
+
+  it('returns INVALID_INPUT for a list that is missing, empty, too long or not of strings, a bad build, or an unknown argument, without calling upstream (A10, X1)', async () => {
+    for (const args of [{}, { variants: [] }, { variants: '7:g.140453136A>T' }, { variants: [7] }, { variants: ['a', 'b', 'c'] }, { variants: ['BRAF V600E'], genome_build: 'hg19' }, { variants: ['BRAF V600E'], variant: 'x' }]) {
+      const r = await call(args, { GENOME_NEXUS_BATCH_MAX: '2' }, noUpstream);
+      expect([args, r.isError]).toEqual([args, true]);
+      expect((r.content as { text: string }[])[0]?.text).toMatch(/^INVALID_INPUT: /);
+    }
+  });
+
+  it('names a turned-off build in an error (B4, B9)', async () => {
+    const r = await call({ variants: ['BRAF V600E'], genome_build: 'GRCh38' }, { GENOME_NEXUS_BASE_URL_GRCH38: 'disabled' }, noUpstream);
+    const text = (r.content as { text: string }[])[0]?.text ?? '';
+    expect(text).toMatch(/^BUILD_UNAVAILABLE: GRCh38 is turned off on this server\./);
+    expect(text).toContain('Build: GRCh38 (as given).');
   });
 });
