@@ -39,11 +39,14 @@ describe('loadHttpConfig', () => {
     ]);
   });
 
-  it('accepts the bare names on ports 80 and 443, where clients leave the port out', () => {
+  it('accepts the bare names on ports 80 and 443, where clients leave the port out, and the loopback address it is bound to', () => {
     expect(loadHttpConfig({ GENOME_NEXUS_TRANSPORT: 'http', GENOME_NEXUS_HTTP_PORT: '80' })?.allowedHosts).toEqual([
       'localhost:80', '127.0.0.1:80', '[::1]:80', 'localhost', '127.0.0.1', '[::1]',
     ]);
-    expect(loadHttpConfig({ GENOME_NEXUS_TRANSPORT: 'http', GENOME_NEXUS_HTTP_HOST: '::ffff:127.0.0.1' })?.allowedHosts).toHaveLength(3);
+    expect(loadHttpConfig({ GENOME_NEXUS_TRANSPORT: 'http', GENOME_NEXUS_HTTP_HOST: '::ffff:127.0.0.1' })?.allowedHosts).toContain('[::ffff:127.0.0.1]:3000');
+    expect(loadHttpConfig({ GENOME_NEXUS_TRANSPORT: 'http', GENOME_NEXUS_HTTP_HOST: '127.0.0.2' })?.allowedHosts).toEqual([
+      'localhost:3000', '127.0.0.1:3000', '[::1]:3000', '127.0.0.2:3000',
+    ]);
   });
 
   it('keeps allowed origins as browsers send them', () => {

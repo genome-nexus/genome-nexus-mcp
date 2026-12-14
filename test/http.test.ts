@@ -180,15 +180,14 @@ describe('JSON logs (H5)', () => {
     ]);
   });
 
-  it('logs each call of a batch, even with a reused id, and a refused call with its HTTP status', async () => {
+  it('logs each call of a batch, a reused id with its tool unknown, and a refused call with its HTTP status', async () => {
     const { base, lines, logged } = await serve({}, {}, noUpstream);
     const callOf = (variant: string) => ({ jsonrpc: '2.0', id: 'a', method: 'tools/call', params: { name: 'annotate_variant', arguments: { variant } } });
-    await post(`${base}/mcp`, JSON.stringify([callOf('7:g.140453136A>T'), callOf('7:g.140453136A>C')]));
+    // A reused id: answers can come back in any order, so the tool is logged as unknown.
+    await post(`${base}/mcp`, JSON.stringify([callOf('7:g.140453136A>T'), { ...callOf('x'), params: { name: 'nope', arguments: {} } }]));
     await vi.waitFor(() => expect(lines).toHaveLength(2));
-    expect(logged()).toMatchObject([
-      { tool: 'annotate_variant', status: 'INVALID_INPUT' },
-      { tool: 'annotate_variant', status: 'INVALID_INPUT' },
-    ]);
+    expect(logged().map((l) => l['tool'])).toEqual(['unknown', 'unknown']);
+    expect(logged().map((l) => l['status']).sort()).toEqual(['INVALID_INPUT', 'error']);
     const refused = await post(`${base}/mcp`, JSON.stringify(callOf('x')), { accept: 'text/plain' });
     expect(refused.status).toBe(406);
     await vi.waitFor(() => expect(lines).toHaveLength(3));

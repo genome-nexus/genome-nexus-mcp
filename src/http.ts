@@ -115,18 +115,22 @@ export function httpHandler(config: Config, client: GenomeNexusClient, http: Htt
       const registered = Object.keys((server as unknown as { _registeredTools?: Record<string, unknown> })._registeredTools ?? {});
       // Tool names by request id, in order: a batch may reuse an id.
       const calls = new Map<string | number, string[]>();
+      const reused = new Set<string | number>();
       for (const m of Array.isArray(body) ? body : [body]) {
         const msg = m as { method?: unknown; id?: unknown; params?: { name?: unknown } };
         if (msg?.method !== 'tools/call' || (typeof msg.id !== 'string' && typeof msg.id !== 'number')) continue;
         const name = msg.params?.name;
+        if (calls.has(msg.id)) reused.add(msg.id);
         calls.set(msg.id, [...(calls.get(msg.id) ?? []), typeof name === 'string' && registered.includes(name) ? name : 'unknown']);
       }
       const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true }) // no sessionIdGenerator: stateless;
       const send = transport.send.bind(transport);
       transport.send = async (message, options) => {
         const id = 'id' in message ? message.id : undefined;
-        const tool = id === undefined ? undefined : calls.get(id)?.shift();
-        if (tool !== undefined) lines.push({ tool, ...outcome(message) });
+        const queue = id === undefined ? undefined : calls.get(id);
+        const tool = queue?.shift();
+        // With a reused id, responses can come back in any order, so the tool isn't known.
+        if (tool !== undefined) lines.push({ tool: reused.has(id as string | number) ? 'unknown' : tool, ...outcome(message) });
         return send(message, options);
       };
       cleanUp = () => {
@@ -165,7 +169,7 @@ export async function serveHttp(
   // H3: a host name such as localhost.localdomain can resolve to loopback, so check the address
   // actually listened on, and turn on the Host check if it is loopback.
   const { address, port } = server.address() as AddressInfo;
-  if (http.allowedHosts === null && isLocalhost(address)) handler = httpHandler(config, client, { ...http, allowedHosts: localHosts(port) }, write);
+  if (http.allowedHosts === null && isLocalhost(address)) handler = httpHandler(config, client, { ...http, allowedHosts: localHosts(port, address) }, write);
   write(jsonLine({ tool: null, build: null, latency_ms: null, status: `listening on ${http.host}:${port}` }));
   return server;
 }
