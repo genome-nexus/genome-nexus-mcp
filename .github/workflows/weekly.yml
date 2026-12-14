@@ -1,0 +1,67 @@
+name: weekly live check
+
+# docs/process.md §5: calls the tools against the live API with no model and no Anthropic key, and
+# opens an issue on drift (scripts/live-check.mjs says what counts). Scheduled runs use main.
+on:
+  schedule:
+    - cron: '17 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-live-check
+  cancel-in-progress: false
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Live check (I7 routes, fixtures re-recorded, snapshots, unit tests)
+        id: check
+        continue-on-error: true
+        run: node scripts/live-check.mjs --out live/report.md
+      - name: Keep the report and the full snapshot diff
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-check
+          path: live/
+          if-no-files-found: ignore
+      - name: Open or update the drift issue
+        if: steps.check.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          title='Weekly live check: upstream drift'
+          if [ -s live/report.md ]; then cp live/report.md body.md; else
+            printf 'The weekly live check failed before writing its report.\n\nRun: %s\n' "$RUN_URL" > body.md
+          fi
+          printf '\n---\n_Opened by the weekly live check (.github/workflows/weekly.yml)._\n' >> body.md
+          number=$(gh api "repos/$REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq "map(select(.pull_request == null and .title == \"$title\"))[0].number // empty")
+          if [ -n "$number" ]; then
+            gh api "repos/$REPO/issues/$number/comments" -F body=@body.md --jq .html_url
+          else
+            gh api "repos/$REPO/issues" -f title="$title" -F body=@body.md --jq .html_url
+          fi
+      - name: Fail the run on drift
+        if: steps.check.outcome == 'failure'
+        run: exit 1
