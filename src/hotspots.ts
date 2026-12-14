@@ -122,12 +122,12 @@ export type GeneHotspots = readonly HotspotHit[] | { readonly failed: string };
  * an answer of another shape: upstream gives each transcript with no hotspots an empty list, so a missing list is
  * "unavailable", not "none found".
  */
-export async function hotspotsOfGene(client: GenomeNexusClient, build: Build, gene: string, deadline: Deadline): Promise<HotspotHit[]> {
+export async function hotspotsOfGene(client: GenomeNexusClient, build: Build, gene: string, deadline: Deadline, alsoQuery: readonly string[] = []): Promise<HotspotHit[]> {
   const unexpected = (what: string) =>
     new GnError('UPSTREAM_ERROR', `Genome Nexus for ${build} answered ${what} in an unexpected form, so ${gene}'s hotspots are unavailable. Try again later.`, {});
   const listed = await client.request(build, { path: path`/ensembl/transcript`, query: { hugoSymbol: gene } }, deadline);
   if (!Array.isArray(listed)) throw unexpected("the request for the gene's transcripts");
-  const ids = [...new Set(listed.map((t) => text(record(t)['transcriptId'])).filter((id): id is string => id !== null))];
+  const ids = [...new Set([...listed.map((t) => text(record(t)['transcriptId'])).filter((id): id is string => id !== null), ...alsoQuery])];
   if (ids.length === 0) return [];
   const body = await client.request(build, { method: 'POST', path: path`/cancer_hotspots/transcript`, body: ids }, deadline);
   const lists = Array.isArray(body) ? body.map((entry) => record(entry)['hotspots']) : null;

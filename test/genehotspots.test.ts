@@ -32,6 +32,8 @@ describe('get_cancer_hotspots on recorded responses (A18)', () => {
     expect(r.note).toBeNull();
     expect(r.provenance).toMatchObject({ build: 'GRCh37', build_defaulted: false, upstream_host: 'www.genomenexus.org', transcript_id: 'ENST00000288602', isoform_source: 'mskcc', data_notes: [] });
     expect(r.provenance.data_sources.map((s) => s.source)).toEqual(['Cancer Hotspots', '3D Hotspots']);
+    // BRAF's single-residue hits carry v2 and v3, so both are named, not /version's one (E2).
+    expect(r.provenance.data_sources[0]?.version).toBe('v2, v3');
     // Every hotspot keyed to the selected transcript has no note; any other has one.
     for (const h of r.hotspots) expect(h.numbering_note === null).toBe(h.transcript_id === 'ENST00000288602');
   });
@@ -39,8 +41,15 @@ describe('get_cancer_hotspots on recorded responses (A18)', () => {
   it('notes on every hotspot on GRCh38 that its numbering may differ, and warns (A18, B8, E3, F17)', async () => {
     const r = await hotspots({ gene: 'BRAF', genome_build: 'GRCh38' });
     expect(r.hotspots.some((h) => h.residue === 'V600')).toBe(true);
-    for (const h of r.hotspots) expect(h.numbering_note).toContain('On GRCh38');
-    expect(r.warnings.join(' ')).toContain('annotates V600E as V640E there');
+    // Both transcripts are named: the hotspot's and the selected one (E3).
+    for (const h of r.hotspots) {
+      expect(h.numbering_note).toBe(
+        `On GRCh38 the transcript record can't show which version of ${h.transcript_id ?? ''} this hotspot's numbering uses, so it may differ. It is keyed to ${h.transcript_id ?? ''}, not the mskcc transcript ENST00000646891.`,
+      );
+    }
+    expect(r.warnings).toEqual([
+      "On GRCh38, hotspot residues may be numbered differently from the transcripts they are keyed to (ENST00000288602) and from the mskcc transcript ENST00000646891: the transcript record can't show which version the hotspot data uses (for example, BRAF's ENST00000288602 annotates V600E as V640E there, while its hotspots use V600).",
+    ]);
     expect(r.provenance.data_notes.join(' ')).toContain('GRCh38 results come from older Genome Nexus server software');
   });
 
@@ -104,6 +113,35 @@ describe('get_cancer_hotspots failures', () => {
     expect(e.code).toBe('UPSTREAM_ERROR');
     expect(e.message).toBe("Genome Nexus for GRCh37 answered the hotspot request in an unexpected form, so BRAF's hotspots are unavailable. Try again later.");
     expect(e.details).toMatchObject({ build: 'GRCh37', buildDefaulted: false });
+  });
+
+  it("still queries the selected transcript when the gene's transcript list is empty (A18)", async () => {
+    const replay = replayFetch();
+    const bodies: unknown[] = [];
+    const fetch: FetchLike = (url, init) => {
+      const p = new URL(url).pathname;
+      if (p === '/ensembl/transcript') return Promise.resolve(new Response('[]', { status: 200 }));
+      if (p === '/cancer_hotspots/transcript') {
+        bodies.push(JSON.parse(String(init.body)));
+        return Promise.resolve(new Response('[{"transcriptId":"ENST00000288602","hotspots":[]}]', { status: 200 }));
+      }
+      return replay(url, init);
+    };
+    const r = await hotspots({ gene: 'BRAF', genome_build: 'GRCh37' }, {}, fetch);
+    expect(bodies).toEqual([['ENST00000288602']]);
+    expect(r.hotspots).toEqual([]);
+  });
+
+  it("fails the call with UPSTREAM_TIMEOUT when the hotspot request hasn't finished by the call's deadline (E5b)", async () => {
+    const replay = replayFetch();
+    const fetch: FetchLike = (url, init) =>
+      new URL(url).pathname === '/cancer_hotspots/transcript'
+        ? new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true }))
+        : replay(url, init);
+    const config = loadConfig({});
+    const e = await failure(geneHotspots(new GenomeNexusClient(config, { fetch, retryDelayMs: 0 }), config, { gene: 'BRAF', genome_build: 'GRCh37' }, callDeadline(300)));
+    expect(e.code).toBe('UPSTREAM_TIMEOUT');
+    expect(e.details).toMatchObject({ build: 'GRCh37' });
   });
 
   it("fails the call when the gene's transcript list isn't a list", async () => {

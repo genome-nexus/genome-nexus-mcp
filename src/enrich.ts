@@ -364,7 +364,8 @@ function listSources(keys: readonly (keyof typeof SOURCES)[], hits: readonly Hot
   const cache = text(record(record(v['vep'])['cache'])['version']);
   const hitVersion = (three: boolean) => {
     const versions = new Set(hits.filter((h) => (h.type === '3d') === three).map((h) => h.version));
-    return versions.size === 1 ? [...versions][0] : undefined;
+    // Hits that disagree name every version they carry, rather than /version's one (E2).
+    return versions.size === 0 || versions.has(null) ? undefined : [...versions].sort().join(', ');
   };
   return keys.map((k) => {
     const s = SOURCES[k];
