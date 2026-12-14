@@ -1,0 +1,15 @@
+{
+  "arguments": {
+    "gene": "999999999",
+    "genome_build": "GRCh37"
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "NOT_FOUND: Entrez gene ID 999999999 is not known to Genome Nexus on GRCh37.\nBuild: GRCh37 (as given).\nUpstream HTTP status: 404."
+      }
+    ],
+    "isError": true
+  }
+}

@@ -54,6 +54,13 @@ const HOTSPOT_CALLS: Readonly<Record<string, Record<string, unknown>>> = {
   'unknown-gene-grch37': { gene: 'NOTAGENE1', genome_build: 'GRCh37' },
 };
 
+/** Fixed lookup_gene calls. */
+const GENE_CALLS: Readonly<Record<string, Record<string, unknown>>> = {
+  'braf-grch38': { gene: 'BRAF', genome_build: 'GRCh38' },
+  'entrez-grch37': { gene: '7157', genome_build: 'GRCh37' },
+  'unknown-entrez-grch37': { gene: '999999999', genome_build: 'GRCh37' },
+};
+
 describe('behaviour snapshots', () => {
   it('server instructions and tools', async () => {
     const client = await connect();
@@ -84,6 +91,12 @@ describe('behaviour snapshots', () => {
     await expect(json({ arguments: args, result })).toMatchFileSnapshot(snapshot(`get_cancer_hotspots/${name}`));
   });
 
+  it.each(Object.entries(GENE_CALLS))('lookup_gene: %s', async (name, args) => {
+    const client = await connect();
+    const result = await client.callTool({ name: 'lookup_gene', arguments: args });
+    await expect(json({ arguments: args, result })).toMatchFileSnapshot(snapshot(`lookup_gene/${name}`));
+  });
+
   it('has no snapshot file that no test writes', () => {
     const dir = fileURLToPath(new URL('./behavior', import.meta.url));
     const files = readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -96,6 +109,7 @@ describe('behaviour snapshots', () => {
       ...Object.keys(CALLS).map((name) => join('annotate_variant', `${name}.json`)),
       ...Object.keys(INFO_CALLS).map((name) => join('get_server_info', `${name}.json`)),
       ...Object.keys(HOTSPOT_CALLS).map((name) => join('get_cancer_hotspots', `${name}.json`)),
+      ...Object.keys(GENE_CALLS).map((name) => join('lookup_gene', `${name}.json`)),
     ];
     expect(files).toEqual(expected.sort());
   });

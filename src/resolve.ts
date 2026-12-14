@@ -50,7 +50,7 @@ export async function geneTranscript(
 }
 
 /** I7: only a JSON `message` ending `not found: {symbol}` says the symbol is unknown. */
-function unknownSymbol(upstreamText: string, gene: string): boolean {
+export function unknownSymbol(upstreamText: string, gene: string): boolean {
   try {
     const message = text(record(JSON.parse(upstreamText))['message']);
     return message !== null && message.toLowerCase().endsWith(`not found: ${gene.toLowerCase()}`);
