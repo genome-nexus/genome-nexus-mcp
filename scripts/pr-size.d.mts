@@ -15,4 +15,4 @@ export function parseNumstat(text: string): NumstatEntry[];
 export function tally(entries: NumstatEntry[]): Tally;
 export function format(t: Tally, refs: { base: string; head: string; mergeBase: string }): string;
 export function parseArgs(argv: string[]): { base?: string; head?: string; help?: boolean; error?: string };
-export function prSize(refs: { base: string; head: string }, cwd?: string): string;
+export function prSize(refs: { base: string; head: string }, cwd?: string, env?: NodeJS.ProcessEnv): string;

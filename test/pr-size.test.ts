@@ -153,9 +153,10 @@ describe('parseArgs', () => {
 describe('prSize on a git repository', () => {
   const repo = mkdtempSync(join(tmpdir(), 'pr-size-'));
   afterAll(() => rmSync(repo, { recursive: true, force: true }));
-  // Isolated from the user's git config (signing, identity); this never touches the project's repo.
+  // Isolated from the user's git config (signing, identity) and from any GIT_DIR or GIT_WORK_TREE
+  // in the environment (a git hook sets them), so every git call, prSize's too, stays in this repo.
   const env = {
-    ...process.env,
+    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))),
     GIT_CONFIG_GLOBAL: '/dev/null',
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_AUTHOR_NAME: 'test',
@@ -171,6 +172,8 @@ describe('prSize on a git repository', () => {
   const lines = (n: number, tag = 'line') => Array.from({ length: n }, (_, i) => `${tag} ${i}\n`).join('');
 
   git('init', '-q', '-b', 'main');
+  // So the rename test shows that prSize asks for rename detection (-M) itself.
+  git('config', 'diff.renames', 'false');
   write('src/moved.ts', lines(30));
   write('test/behavior/tools.json', lines(5));
   git('add', '.');
@@ -178,7 +181,7 @@ describe('prSize on a git repository', () => {
   git('branch', 'base');
 
   it('reports an empty diff as zero', () => {
-    expect(prSize({ base: 'base', head: 'HEAD' }, repo)).toContain('  counted:  0  (+0 -0, 0 files)');
+    expect(prSize({ base: 'base', head: 'HEAD' }, repo, env)).toContain('  counted:  0  (+0 -0, 0 files)');
   });
 
   it('counts a rename by its changed lines, leaves out snapshots and names binary files', () => {
@@ -189,7 +192,7 @@ describe('prSize on a git repository', () => {
     write('test/a.test.ts', lines(4));
     git('add', '.');
     git('commit', '-q', '-m', 'change');
-    const text = prSize({ base: 'base', head: 'HEAD' }, repo);
+    const text = prSize({ base: 'base', head: 'HEAD' }, repo, env);
     expect(text).toContain('  counted:  6  (+5 -1, 3 files)');
     expect(text).toMatch(/ {4}src\/ +2 {2}\(1 file\)/);
     expect(text).toMatch(/ {4}tests +4 {2}\(1 file\)/);
@@ -198,6 +201,6 @@ describe('prSize on a git repository', () => {
   });
 
   it('fails on an unknown ref', () => {
-    expect(() => prSize({ base: 'no-such-ref', head: 'HEAD' }, repo)).toThrow(/git merge-base no-such-ref HEAD failed/);
+    expect(() => prSize({ base: 'no-such-ref', head: 'HEAD' }, repo, env)).toThrow(/git merge-base no-such-ref HEAD failed/);
   });
 });

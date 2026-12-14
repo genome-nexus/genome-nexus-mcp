@@ -3,7 +3,7 @@
 // data, generated code and lockfiles left out. Prints the total, the per-area breakdown PR
 // descriptions use (src/, tests, docs, other) and the lines left out, per kind.
 //
-//   npm run pr:size [-- --base <ref>] [--head <ref>]    (defaults: origin/main and HEAD)
+//   npm run pr:size [-- [--base <ref>] [--head <ref>]]    (defaults: origin/main and HEAD)
 //
 // Only committed changes count: the working tree and the index are not read.
 import { spawnSync } from 'node:child_process';
@@ -131,21 +131,21 @@ export function parseArgs(argv) {
   return options;
 }
 
-function git(args, cwd) {
-  const run = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+function git(args, cwd, env) {
+  const run = spawnSync('git', args, { cwd, env, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   if (run.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${(run.stderr || run.error?.message || '').trim()}`);
   return run.stdout;
 }
 
-/** The report for base...head in the repository at cwd. */
-export function prSize({ base, head }, cwd = process.cwd()) {
-  const mergeBase = git(['merge-base', base, head], cwd).trim().slice(0, 7);
+/** The report for base...head in the repository at cwd, with git run in env. */
+export function prSize({ base, head }, cwd = process.cwd(), env = process.env) {
+  const mergeBase = git(['merge-base', base, head], cwd, env).trim().slice(0, 7);
   // -M: count a renamed file's changed lines, not its whole content, whatever diff.renames says.
-  const numstat = git(['diff', '--numstat', '-z', '-M', '--no-color', `${base}...${head}`, '--'], cwd);
+  const numstat = git(['diff', '--numstat', '-z', '-M', '--no-color', `${base}...${head}`, '--'], cwd, env);
   return format(tally(parseNumstat(numstat)), { base, head, mergeBase });
 }
 
-const USAGE = 'Usage: npm run pr:size [-- --base <ref>] [--head <ref>]  (defaults: origin/main and HEAD)';
+const USAGE = 'Usage: npm run pr:size [-- [--base <ref>] [--head <ref>]]  (defaults: origin/main and HEAD)';
 
 function main() {
   const options = parseArgs(process.argv.slice(2));
