@@ -612,6 +612,8 @@ test('local git calls share the command budget and are read once per command (#1
   assert.equal(d(own, { ...spent, commitExists: () => true }), 'deny');
   const slow = Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' });
   assert.equal(d(own, { ...ctx, originRepo: () => { throw slow; }, commitExists: () => false }), 'deny');
+  const why = decide(own, { ...ctx, originRepo: () => { throw slow; }, commitExists: () => false });
+  assert.match(why.reason, /origin repository couldn't be read in time/);
   // With no origin remote, a marked SHA still counts as another repository's, as before.
   assert.equal(d(own, { ...ctx, originRepo: () => { throw new Error('no remote'); }, commitExists: () => false }), 'pass');
 });
@@ -622,7 +624,7 @@ test('every subprocess the guard runs takes its timeout from the lookup budget (
   assert.ok(calls.length >= 6, `found ${calls.length} calls`);
   for (const call of calls) {
     const head = call.slice(0, 300);
-    assert.match(head, /timeout: within\(\d+, deadline\)/, `execFileSync(${head.split('\n')[0]}`);
+    assert.match(head, /timeout: within\(\d+, deadline\), killSignal: 'SIGKILL'/, `execFileSync(${head.split('\n')[0]}`);
   }
   assert.doesNotMatch(src, /\b(execSync|spawnSync|execFile|spawn|exec)\(/);
 });
@@ -645,6 +647,11 @@ test('the real local git calls stop at the budget (#107)', () => {
     start = Date.now();
     assert.equal(decide('rm -rf build', { ...real, lookups: { ...newLookups(), ...soon() } })?.decision, 'deny');
     assert.ok(Date.now() - start < 3000, `rm check took ${Date.now() - start} ms`);
+    // A git that ignores SIGTERM is still stopped at the budget.
+    writeFileSync(join(dir, 'git'), "#!/bin/sh\ntrap '' TERM\nsleep 5\necho claude/x\n", { mode: 0o755 });
+    start = Date.now();
+    assert.equal(real.currentBranch('.', soon()), '');
+    assert.ok(Date.now() - start < 3000, `currentBranch ignoring SIGTERM took ${Date.now() - start} ms`);
   } finally {
     process.env.PATH = path;
     rmSync(dir, { recursive: true, force: true });

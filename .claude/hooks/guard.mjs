@@ -18,7 +18,8 @@
 // $(cat < f), $(cat "path with spaces")), from a process substitution (-F body=@<(cat f)),
 // held in a variable, or in a file it can't find (written earlier in a directory it can't track), and it checks
 // only full 40-character SHAs, not short ones or those in git commit messages (MCP file writes' messages are checked).
-// Every git and gh call is bounded by one 20-second budget per command (#99, #101, #107); file-system calls (stat,
+// Every git and gh call is bounded by one 20-second budget per command, and killed with SIGKILL at its timeout
+// (#99, #101, #107); file-system calls (stat,
 // realpath, exists, reading a post file) can't be, so a path on a mount that hangs can still outlast the hook's timeout.
 // Decisions: "deny" blocks, "ask" raises a permission prompt, null leaves the normal permission flow.
 import { execFileSync } from 'node:child_process';
@@ -414,6 +415,8 @@ function checkShas(texts, ctx) {
   // A SHA not looked up because the budget was spent may exist: say so, not that it's wrong.
   const notFound = bad.filter((sha) => !ctx.lookups?.skipped?.has(sha));
   if (!notFound.length) return deny(`could not check commit ${bad.join(', ')}: the lookup budget was spent (#101)`);
+  // Without the origin, a SHA missing locally can't be asked of GitHub, so it is unchecked, not wrong.
+  if (ctx.lookups?.origin === null) return deny(`could not check commit ${bad.join(', ')}: the origin repository couldn't be read in time (#107)`);
   return deny(`commit ${notFound.join(', ')} not found in this repository, locally or on GitHub: copy SHAs from `
     + 'git log or git rev-parse output (AGENTS.md), and mark another repository\'s as owner/repo@sha (#75)');
 }
@@ -608,7 +611,7 @@ const unique = (xs) => [...new Set(xs)];
 // guard doesn't know of could then be removed; [] when git fails otherwise (not a repository).
 function listWorktrees(project, { deadline } = {}) {
   try {
-    return execFileSync('git', ['-C', project, 'worktree', 'list', '--porcelain'], { encoding: 'utf8', timeout: within(15000, deadline) })
+    return execFileSync('git', ['-C', project, 'worktree', 'list', '--porcelain'], { encoding: 'utf8', timeout: within(15000, deadline), killSignal: 'SIGKILL' })
       .split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice('worktree '.length));
   } catch (err) { return err.code === 'ETIMEDOUT' || err.signal ? null : []; }
 }
@@ -946,24 +949,24 @@ export function defaultContext(cwd) {
     // Each call is bounded by what is left of the decision's lookup budget (#107).
     currentBranch: (dir, { deadline } = {}) => {
       try {
-        return execFileSync('git', ['-C', dir || cwd, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8', timeout: within(15000, deadline) }).trim();
+        return execFileSync('git', ['-C', dir || cwd, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8', timeout: within(15000, deadline), killSignal: 'SIGKILL' }).trim();
       } catch { return ''; }
     },
     fetchPost: (endpoint, { deadline } = {}) => JSON.parse(execFileSync('gh', ['api', endpoint, '--jq', '{body: (.body // ""), login: .user.login}'],
-      { encoding: 'utf8', timeout: within(15000, deadline) })),
+      { encoding: 'utf8', timeout: within(15000, deadline), killSignal: 'SIGKILL' })),
     // the project's origin, not the hook's cwd, which may be a nested clone of another repository
     originRepo: ({ deadline } = {}) => repoFromUrl(execFileSync('git', ['-C', process.env.CLAUDE_PROJECT_DIR || cwd, 'remote', 'get-url', PUSH_REMOTE],
-      { encoding: 'utf8', timeout: within(15000, deadline) })),
-    ownLogin: ({ deadline } = {}) => execFileSync('gh', ['api', 'user', '--jq', '.login'], { encoding: 'utf8', timeout: within(15000, deadline) }).trim(),
+      { encoding: 'utf8', timeout: within(15000, deadline), killSignal: 'SIGKILL' })),
+    ownLogin: ({ deadline } = {}) => execFileSync('gh', ['api', 'user', '--jq', '.login'], { encoding: 'utf8', timeout: within(15000, deadline), killSignal: 'SIGKILL' }).trim(),
     // Any object in the local clone, or a commit GitHub has (a shallow clone may lack it).
     // Each step is bounded by what is left of the decision's lookup budget.
     commitExists(sha, { origin, deadline }) {
       try {
-        execFileSync('git', ['-C', process.env.CLAUDE_PROJECT_DIR || cwd, 'cat-file', '-e', sha], { stdio: 'ignore', timeout: within(3000, deadline) });
+        execFileSync('git', ['-C', process.env.CLAUDE_PROJECT_DIR || cwd, 'cat-file', '-e', sha], { stdio: 'ignore', timeout: within(3000, deadline), killSignal: 'SIGKILL' });
         return true;
       } catch { /* ask GitHub */ }
       return Boolean(origin) && Date.now() < deadline && execFileSync('gh', ['api', `repos/${origin}/commits/${sha}`, '--jq', '.sha'],
-        { encoding: 'utf8', timeout: within(5000, deadline), stdio: ['ignore', 'pipe', 'ignore'] }).trim() === sha;
+        { encoding: 'utf8', timeout: within(5000, deadline), killSignal: 'SIGKILL', stdio: ['ignore', 'pipe', 'ignore'] }).trim() === sha;
     },
   };
 }
