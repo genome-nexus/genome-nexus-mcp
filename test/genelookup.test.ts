@@ -159,6 +159,18 @@ describe('lookup_gene failures', () => {
     expect(e.message).toBe('Genome Nexus for GRCh37 gave no usable gene symbol for BRAF. Try again later.');
   });
 
+  it("reports no Ensembl gene ID when canonical-gene's geneId isn't one, such as GRCh38's \"NaN\" for LINC00473 (A16)", async () => {
+    // Faked: GRCh38's canonical-gene gives "NaN" for LINC00473 (recorded), but its transcript lookup fails there. Of 20
+    // lncRNA genes probed live on GRCh38 (LINC00473, NEAT1, HOTAIR, PVT1, MEG3 and others), only LINC00473 gave "NaN",
+    // so the transcript lookups here answer from BRAF's recordings.
+    const fetch = faking((u) =>
+      u.pathname.startsWith('/ensembl/canonical-gene/') ? new Response(JSON.stringify({ geneId: 'NaN', hugoSymbol: 'BRAF', entrezGeneId: '673' }), { status: 200 }) : null,
+    );
+    const r = await lookup({ gene: 'BRAF', genome_build: 'GRCh37' }, {}, fetch);
+    expect(r.gene).toEqual({ symbol: 'BRAF', entrez_gene_id: '673', ensembl_gene_id: null });
+    expect(r.transcript.transcript_id).toBe('ENST00000288602');
+  });
+
   it('sends on a clone-based name as upstream records them, such as AC000111.3 (X1)', async () => {
     const asked: string[] = [];
     const fetch = faking((u) => {
