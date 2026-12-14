@@ -558,6 +558,19 @@ describe('annotateVariant input and errors', () => {
     expect(urls.some((u) => u.includes('/annotation/'))).toBe(false);
   });
 
+  it.each([
+    ['transcript', { transcriptId: 'ENST1/../x', proteinId: 'ENSP1' }],
+    ['protein', { transcriptId: 'ENST1', proteinId: 'ENSP1&x=1' }],
+  ])("fails with UPSTREAM_ERROR, sending no annotation request, when upstream's %s ID isn't an Ensembl one (X1)", async (_, ids) => {
+    // Faked: recorded IDs are all ENST or ENSP and 11 digits; one with '/' or '&' can't be made to come back on demand.
+    for (const variant of ['G V600E', 'G c.1799T>A']) {
+      const { fetch, urls } = fake(() => ({ ...ids, hugoSymbols: ['G'] }));
+      const e = await failure(annotate({ variant, genome_build: 'GRCh37' }, {}, fetch));
+      expect([variant, e.code, e.message]).toEqual([variant, 'UPSTREAM_ERROR', 'Genome Nexus (GRCh37) gave no usable mskcc transcript for gene G. Try again later.']);
+      expect(urls.some((u) => u.includes('/annotation/'))).toBe(false);
+    }
+  });
+
   it("puts the asked-for symbol, not upstream's, in the search keyword when upstream's isn't a gene symbol (I3, X1)", async () => {
     // Faked: recorded symbols hold letters, digits, '.' and '-' (AC000111.3); one with '&' or a space can't be made to come back on demand.
     const { fetch, urls } = fake((url) => {

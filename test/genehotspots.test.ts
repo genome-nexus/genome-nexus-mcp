@@ -106,6 +106,20 @@ describe('get_cancer_hotspots on recorded responses (A18)', () => {
 });
 
 describe('get_cancer_hotspots failures', () => {
+  it("fails with UPSTREAM_ERROR, asking for no hotspots, when upstream's transcript ID isn't an Ensembl one (X1)", async () => {
+    // Faked: recorded IDs are all ENST and 11 digits; one with '/' can't be made to come back on demand.
+    const asked: string[] = [];
+    const fetch: FetchLike = (url) => {
+      const u = new URL(url);
+      asked.push(u.pathname);
+      if (u.pathname.startsWith('/ensembl/canonical-transcript/')) return Promise.resolve(new Response(JSON.stringify({ transcriptId: 'ENST1/../x', proteinId: null, hugoSymbols: ['BRAF'] }), { status: 200 }));
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    };
+    const e = await failure(hotspots({ gene: 'BRAF', genome_build: 'GRCh37' }, {}, fetch));
+    expect([e.code, e.message]).toEqual(['UPSTREAM_ERROR', 'Genome Nexus (GRCh37) gave no usable mskcc transcript for gene BRAF. Try again later.']);
+    expect(asked.some((p) => p.startsWith('/cancer_hotspots') || p.startsWith('/ensembl/transcript'))).toBe(false);
+  });
+
   it('fails the call, naming the build, when the hotspot request fails (E5, B4)', async () => {
     const replay = replayFetch();
     const fetch: FetchLike = (url, init) => (new URL(url).pathname === '/cancer_hotspots/transcript' ? Promise.resolve(new Response('', { status: 503 })) : replay(url, init));

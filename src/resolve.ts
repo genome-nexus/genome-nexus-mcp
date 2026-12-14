@@ -4,7 +4,7 @@
 import { path, type Deadline, type GenomeNexusClient } from './client.js';
 import type { Build, IsoformSource } from './config.js';
 import { GnError } from './errors.js';
-import { UPSTREAM_SYMBOL } from './input.js';
+import { UPSTREAM_PROTEIN_ID, UPSTREAM_SYMBOL, UPSTREAM_TRANSCRIPT_ID } from './input.js';
 import { record, text } from './fields.js';
 
 export interface GeneTranscript {
@@ -37,10 +37,16 @@ export async function geneTranscript(
   const body = await canonicalTranscript(client, build, gene, isoform, deadline);
   const transcriptId = text(body['transcriptId']);
   if (transcriptId === null) throw new GnError('UPSTREAM_ERROR', `Genome Nexus (${build}) gave no ${isoform} transcript for gene ${gene}.`);
+  const proteinId = text(body['proteinId']);
+  // X1: the transcript and protein IDs go into later requests' paths (I2), so a record with one that isn't an
+  // Ensembl ID fails the call, as lookup_gene does for an unusable symbol.
+  if (!UPSTREAM_TRANSCRIPT_ID.test(transcriptId) || (proteinId !== null && !UPSTREAM_PROTEIN_ID.test(proteinId))) {
+    throw new GnError('UPSTREAM_ERROR', `Genome Nexus (${build}) gave no usable ${isoform} transcript for gene ${gene}. Try again later.`);
+  }
   const symbols = body['hugoSymbols'];
   const symbol = Array.isArray(symbols) ? text(symbols[0]) : null;
   // X1: upstream's symbol goes into later requests (I3's search keyword), so only a valid one is kept.
-  return { symbol: symbol !== null && UPSTREAM_SYMBOL.test(symbol) ? symbol : null, transcriptId, proteinId: text(body['proteinId']) };
+  return { symbol: symbol !== null && UPSTREAM_SYMBOL.test(symbol) ? symbol : null, transcriptId, proteinId };
 }
 
 /** The isoform source's transcript record for a gene symbol; `NOT_FOUND` for an unknown symbol (I7). */

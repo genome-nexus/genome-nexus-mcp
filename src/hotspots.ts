@@ -7,7 +7,7 @@ import type { Build } from './config.js';
 import { GRCH38_HOTSPOTS_MISSED, hotspots, type Enrichments, type HotspotHit, type HotspotsEnrichment } from './enrich.js';
 import { GnError } from './errors.js';
 import { num, record, text } from './fields.js';
-import { UPSTREAM_SYMBOL } from './input.js';
+import { UPSTREAM_SYMBOL, UPSTREAM_TRANSCRIPT_ID } from './input.js';
 
 type Kind = 'missense' | 'splice' | 'inframe';
 
@@ -138,7 +138,7 @@ export async function hotspotsOfGene(client: GenomeNexusClient, build: Build, ge
 }
 
 /** X1: an Ensembl transcript ID from upstream, sent in a request body only when it looks like one. */
-const ensemblTranscript = (id: string | null): string | null => (id !== null && /^ENST[0-9]{11}(\.[0-9]+)?$/.test(id) ? id : null);
+const ensemblTranscript = (id: string | null): string | null => (id !== null && UPSTREAM_TRANSCRIPT_ID.test(id) ? id : null);
 
 /**
  * A5's gene hotspots. A failed request, or one not finished by the call's deadline, gives why instead of
