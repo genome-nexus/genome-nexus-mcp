@@ -180,6 +180,34 @@ describe('JSON logs (H5)', () => {
     ]);
   });
 
+  it('logs each call of a batch, even with a reused id, and a refused call with its HTTP status', async () => {
+    const { base, lines, logged } = await serve({}, {}, noUpstream);
+    const callOf = (variant: string) => ({ jsonrpc: '2.0', id: 'a', method: 'tools/call', params: { name: 'annotate_variant', arguments: { variant } } });
+    await post(`${base}/mcp`, JSON.stringify([callOf('7:g.140453136A>T'), callOf('7:g.140453136A>C')]));
+    await vi.waitFor(() => expect(lines).toHaveLength(2));
+    expect(logged()).toMatchObject([
+      { tool: 'annotate_variant', status: 'INVALID_INPUT' },
+      { tool: 'annotate_variant', status: 'INVALID_INPUT' },
+    ]);
+    const refused = await post(`${base}/mcp`, JSON.stringify(callOf('x')), { accept: 'text/plain' });
+    expect(refused.status).toBe(406);
+    await vi.waitFor(() => expect(lines).toHaveLength(3));
+    expect(logged()[2]).toEqual({ tool: 'annotate_variant', build: null, latency_ms: expect.any(Number), status: 'http 406' });
+  });
+
+  it('logs a call whose client went away before the answer as no response', async () => {
+    const hang: FetchLike = (_url, init) => new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))));
+    const { base, lines, logged } = await serve({}, { GENOME_NEXUS_CALL_TIMEOUT_MS: '2000' }, hang);
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'annotate_variant', arguments: { variant: 'BRAF V600E' } } });
+    const req = request(`${base}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' } });
+    req.on('error', () => {});
+    req.end(body);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    req.destroy();
+    await vi.waitFor(() => expect(lines).toHaveLength(1));
+    expect(logged()[0]).toMatchObject({ tool: 'annotate_variant', build: null, status: 'no response' });
+  });
+
   it("reads the build and status from a result's provenance or from E4's error text", () => {
     const result = (r: Record<string, unknown>) => ({ jsonrpc: '2.0' as const, id: 1, result: r });
     expect(outcome(result({ structuredContent: { provenance: { build: 'GRCh38' } }, content: [] }))).toEqual({ build: 'GRCh38', status: 'ok' });
@@ -187,6 +215,8 @@ describe('JSON logs (H5)', () => {
     expect(outcome(result({ isError: true, content: [{ type: 'text', text }] }))).toEqual({ build: 'GRCh37', status: 'REF_MISMATCH' });
     expect(outcome(result({ structuredContent: { provenance: { build: 'hg19' } } }))).toEqual({ build: null, status: 'ok' });
     expect(outcome({ jsonrpc: '2.0', id: 1, error: { code: -32602, message: 'Tool x not found' } })).toEqual({ build: null, status: 'rpc error -32602' });
+    // Only E4's codes are read from the text.
+    expect(outcome(result({ isError: true, content: [{ type: 'text', text: 'BRAF_VALINE: x' }] }))).toEqual({ build: null, status: 'error' });
   });
 
   it('serveHttp says where it listens, and logs an unexpected error by its type only, as JSON', async () => {
@@ -194,13 +224,37 @@ describe('JSON logs (H5)', () => {
     const lines: string[] = [];
     const server = await serveHttp(config, new GenomeNexusClient(config, { fetch: noUpstream }), { host: '127.0.0.1', port: 0, allowedOrigins: [], allowedHosts: null }, (l) => lines.push(l));
     servers.push(server);
-    expect(JSON.parse(lines[0] ?? '')).toEqual({ tool: null, build: null, latency_ms: null, status: 'listening on 127.0.0.1:0' });
+    const { port } = server.address() as AddressInfo;
+    expect(JSON.parse(lines[0] ?? '')).toEqual({ tool: null, build: null, latency_ms: null, status: `listening on 127.0.0.1:${port}` });
     failure(new TypeError('secret 7:g.140453136A>T'));
     expect(JSON.parse(lines[1] ?? '')).toEqual({ tool: null, build: null, latency_ms: null, status: 'unexpected TypeError' });
   });
 });
 
+describe('serveHttp', () => {
+  it('turns on the Host check when the address it listens on is loopback, whatever name it was given (H3)', async () => {
+    const config = loadConfig({});
+    const server = await serveHttp(config, new GenomeNexusClient(config, { fetch: noUpstream }), { host: 'localhost', port: 0, allowedOrigins: [], allowedHosts: null }, () => {});
+    servers.push(server);
+    const { address, port } = server.address() as AddressInfo;
+    const url = `http://${address.includes(':') ? `[${address}]` : address}:${port}/mcp`;
+    expect((await post(url, initialize, { host: 'evil.example' })).status).toBe(403);
+    expect((await post(url, initialize, { host: `localhost:${port}` })).status).toBe(200);
+  });
+});
+
 describe('start over HTTP', () => {
+  it('reports a port it cannot listen on as a JSON line and exits 1', async () => {
+    const busy = createHttpServer();
+    servers.push(busy);
+    await new Promise<void>((resolve) => busy.listen(0, '127.0.0.1', resolve));
+    const { port } = busy.address() as AddressInfo;
+    const out: string[] = [];
+    const env = { GENOME_NEXUS_TRANSPORT: 'http', GENOME_NEXUS_HTTP_PORT: String(port) };
+    expect(await start(env, () => expect.fail('no transport'), () => expect.fail('nothing on stderr'), { out: (l) => out.push(l) })).toBe(1);
+    expect(JSON.parse(out[0] ?? '')).toEqual({ tool: null, build: null, latency_ms: null, status: expect.stringMatching(/^genome-nexus-mcp: not started\. listen EADDRINUSE/) });
+  });
+
   it('serves over HTTP when GENOME_NEXUS_TRANSPORT=http, with no stdio transport', async () => {
     const serve = vi.fn(async () => createHttpServer());
     const code = await start({ GENOME_NEXUS_TRANSPORT: 'http', GENOME_NEXUS_HTTP_PORT: '8123' }, () => expect.fail('no stdio transport'), () => expect.fail('nothing on stderr'), { serve });

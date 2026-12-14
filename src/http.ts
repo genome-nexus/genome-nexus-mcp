@@ -2,11 +2,13 @@
 // logs on stdout (H5). Stateless: each POST gets its own MCP server, so `?build=` applies to that
 // request only, and the upstream client (with its /version cache) is shared.
 import { createServer as createHttpServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
 import type { GenomeNexusClient } from './client.js';
 import { BUILDS, ConfigError, oneOf, type Build, type Config } from './config.js';
-import { normalizeOrigin, type HttpConfig } from './httpconfig.js';
+import { ERROR_CODES } from './errors.js';
+import { isLocalhost, localHosts, normalizeOrigin, type HttpConfig } from './httpconfig.js';
 import { jsonLine, logUnexpectedAsJson, stdoutLine, type LogLine } from './log.js';
 import { createServer } from './server.js';
 
@@ -68,7 +70,9 @@ export function outcome(message: JSONRPCMessage): { build: Build | null; status:
   const fromText = /^Build: (GRCh37|GRCh38) /m.exec(text)?.[1];
   const build = isBuild(provenance) ? provenance : isBuild(fromText) ? fromText : null;
   if (result.isError !== true) return { build, status: 'ok' };
-  return { build, status: /^([A-Z_]+):/.exec(text)?.[1] ?? 'error' };
+  // Only an E4 code, so the status can't carry other text from the result.
+  const code = /^([A-Z_]+):/.exec(text)?.[1];
+  return { build, status: ERROR_CODES.find((c) => c === code) ?? 'error' };
 }
 
 export function httpHandler(config: Config, client: GenomeNexusClient, http: HttpConfig, write: Write): Handler {
@@ -109,26 +113,26 @@ export function httpHandler(config: Config, client: GenomeNexusClient, http: Htt
       const server = createServer({ ...config, defaultBuild: build }, client);
       // Tool names are logged only when the server has the tool, so a made-up name can't carry data (X5).
       const registered = Object.keys((server as unknown as { _registeredTools?: Record<string, unknown> })._registeredTools ?? {});
-      const calls = new Map<string | number, string>();
+      // Tool names by request id, in order: a batch may reuse an id.
+      const calls = new Map<string | number, string[]>();
       for (const m of Array.isArray(body) ? body : [body]) {
         const msg = m as { method?: unknown; id?: unknown; params?: { name?: unknown } };
         if (msg?.method !== 'tools/call' || (typeof msg.id !== 'string' && typeof msg.id !== 'number')) continue;
         const name = msg.params?.name;
-        calls.set(msg.id, typeof name === 'string' && registered.includes(name) ? name : 'unknown');
+        calls.set(msg.id, [...(calls.get(msg.id) ?? []), typeof name === 'string' && registered.includes(name) ? name : 'unknown']);
       }
       const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true }) // no sessionIdGenerator: stateless;
       const send = transport.send.bind(transport);
       transport.send = async (message, options) => {
         const id = 'id' in message ? message.id : undefined;
-        const tool = id === undefined ? undefined : calls.get(id);
-        if (id !== undefined && tool !== undefined) {
-          calls.delete(id);
-          lines.push({ tool, ...outcome(message) });
-        }
+        const tool = id === undefined ? undefined : calls.get(id)?.shift();
+        if (tool !== undefined) lines.push({ tool, ...outcome(message) });
         return send(message, options);
       };
       cleanUp = () => {
-        for (const tool of calls.values()) lines.push({ tool, build: null, status: 'no response' });
+        // A call the transport refused (406, 415 and so on) keeps its HTTP status.
+        const status = res.statusCode >= 400 ? `http ${res.statusCode}` : 'no response';
+        for (const tool of [...calls.values()].flat()) lines.push({ tool, build: null, status });
         void transport.close();
         void server.close();
       };
@@ -149,12 +153,19 @@ export async function serveHttp(
   write: Write = stdoutLine,
 ): Promise<Server> {
   logUnexpectedAsJson(write);
-  const handler = httpHandler(config, client, http, write);
+  let handler = httpHandler(config, client, http, write);
   const server = createHttpServer((req, res) => void handler(req, res));
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
-    server.listen(http.port, http.host, () => resolve());
+    server.listen(http.port, http.host, () => {
+      server.off('error', reject);
+      resolve();
+    });
   });
-  write(jsonLine({ tool: null, build: null, latency_ms: null, status: `listening on ${http.host}:${http.port}` }));
+  // H3: a host name such as localhost.localdomain can resolve to loopback, so check the address
+  // actually listened on, and turn on the Host check if it is loopback.
+  const { address, port } = server.address() as AddressInfo;
+  if (http.allowedHosts === null && isLocalhost(address)) handler = httpHandler(config, client, { ...http, allowedHosts: localHosts(port) }, write);
+  write(jsonLine({ tool: null, build: null, latency_ms: null, status: `listening on ${http.host}:${port}` }));
   return server;
 }

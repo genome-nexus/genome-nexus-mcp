@@ -35,7 +35,16 @@ export async function start(
     return 1;
   }
   const client = new GenomeNexusClient(config);
-  if (http !== null) await serve(config, client, http, out);
-  else await createServer(config, client).connect(transport());
+  if (http === null) {
+    await createServer(config, client).connect(transport());
+    return 0;
+  }
+  try {
+    await serve(config, client, http, out);
+  } catch (err) {
+    // A port in use or not allowed (EADDRINUSE, EACCES): Node's message names the address only.
+    out(jsonLine({ tool: null, build: null, latency_ms: null, status: `${SERVER_NAME}: not started. ${err instanceof Error ? err.message : String(err)}` }));
+    return 1;
+  }
   return 0;
 }

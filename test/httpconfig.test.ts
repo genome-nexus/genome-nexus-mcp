@@ -39,6 +39,13 @@ describe('loadHttpConfig', () => {
     ]);
   });
 
+  it('accepts the bare names on ports 80 and 443, where clients leave the port out', () => {
+    expect(loadHttpConfig({ GENOME_NEXUS_TRANSPORT: 'http', GENOME_NEXUS_HTTP_PORT: '80' })?.allowedHosts).toEqual([
+      'localhost:80', '127.0.0.1:80', '[::1]:80', 'localhost', '127.0.0.1', '[::1]',
+    ]);
+    expect(loadHttpConfig({ GENOME_NEXUS_TRANSPORT: 'http', GENOME_NEXUS_HTTP_HOST: '::ffff:127.0.0.1' })?.allowedHosts).toHaveLength(3);
+  });
+
   it('keeps allowed origins as browsers send them', () => {
     const http = loadHttpConfig({ GENOME_NEXUS_TRANSPORT: 'http', GENOME_NEXUS_HTTP_ALLOWED_ORIGINS: 'https://Example.org/, http://localhost:5173' });
     expect(http?.allowedOrigins).toEqual(['https://example.org', 'http://localhost:5173']);
@@ -59,8 +66,8 @@ describe('loadHttpConfig', () => {
 
 describe('helpers', () => {
   it('tells localhost addresses from others', () => {
-    for (const host of ['localhost', '127.0.0.1', '127.1.2.3', '::1']) expect(isLocalhost(host), host).toBe(true);
-    for (const host of ['0.0.0.0', '::', '10.0.0.1', 'example.org', '127.example.org']) expect(isLocalhost(host), host).toBe(false);
+    for (const host of ['localhost', 'a.localhost', '127.0.0.1', '127.1.2.3', '::1', '0:0:0:0:0:0:0:1', '::ffff:127.0.0.1']) expect(isLocalhost(host), host).toBe(true);
+    for (const host of ['0.0.0.0', '::', '10.0.0.1', '::ffff:10.0.0.1', 'example.org', '127.example.org']) expect(isLocalhost(host), host).toBe(false);
   });
 
   it("normalizes an origin, or rejects anything that isn't one", () => {

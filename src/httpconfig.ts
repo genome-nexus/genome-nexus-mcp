@@ -1,6 +1,6 @@
 // Settings for the streamable HTTP transport (spec §9, H1 and H3). It is off unless
 // GENOME_NEXUS_TRANSPORT=http. Invalid values stop the server, as for the other settings (C1).
-import { isIP } from 'node:net';
+import { BlockList, isIP } from 'node:net';
 import { ConfigError, integer, oneOf, read, type Env } from './config.js';
 
 export interface HttpConfig {
@@ -15,10 +15,26 @@ export interface HttpConfig {
 
 export const TRANSPORTS = ['stdio', 'http'] as const;
 
-/** True for an address that only this machine can reach. */
+const LOOPBACK = new BlockList();
+LOOPBACK.addSubnet('127.0.0.0', 8, 'ipv4');
+LOOPBACK.addSubnet('::1', 128, 'ipv6');
+LOOPBACK.addSubnet('::ffff:127.0.0.0', 104, 'ipv6');
+
+/**
+ * True for `localhost` or a loopback address, in any of its spellings. Another host name can also
+ * resolve to loopback; `serveHttp` checks the address it actually listens on as well.
+ */
 export function isLocalhost(host: string): boolean {
   const h = host.toLowerCase();
-  return h === 'localhost' || h === '::1' || (isIP(h) === 4 && h.startsWith('127.'));
+  if (h === 'localhost' || h.endsWith('.localhost')) return true;
+  const family = isIP(h);
+  return family !== 0 && LOOPBACK.check(h, family === 4 ? 'ipv4' : 'ipv6');
+}
+
+/** The `Host` values a client of this machine sends: its own names, with the port, and without it on 80 and 443. */
+export function localHosts(port: number): string[] {
+  const names = ['localhost', '127.0.0.1', '[::1]'];
+  return [...names.map((h) => `${h}:${port}`), ...(port === 80 || port === 443 ? names : [])];
 }
 
 function bindHost(env: Env): string {
@@ -58,7 +74,7 @@ function hosts(env: Env, host: string, port: number): string[] | null {
   const given = list(env, name);
   if (given === undefined) {
     // DNS-rebinding protection: on localhost, accept only the names this machine uses for itself.
-    return isLocalhost(host) ? ['localhost', '127.0.0.1', '[::1]'].map((h) => `${h}:${port}`) : null;
+    return isLocalhost(host) ? localHosts(port) : null;
   }
   return given.map((value) => {
     if (!/^([a-z0-9.-]+|\[[0-9a-f:.]+\])(:\d{1,5})?$/i.test(value)) {
