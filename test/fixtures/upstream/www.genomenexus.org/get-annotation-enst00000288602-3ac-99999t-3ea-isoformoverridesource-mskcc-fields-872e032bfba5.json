@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://www.genomenexus.org/annotation/ENST00000288602%3Ac.99999T%3EA?isoformOverrideSource=mskcc&fields=annotation_summary",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"variant\":\"ENST00000288602:c.99999T>A\",\"errorMessage\":\"Unable to parse HGVS notation 'ENST00000288602:c.99999T>A':  : Unable to map the cDNA coordinates 99999-99999 to genomic coordinates for Transcript ENST00000288602: Could not get a Transcript object for 'ENST00000288602'\",\"originalVariantQuery\":\"ENST00000288602:c.99999T>A\",\"successfully_annotated\":false}"
+  }
+}

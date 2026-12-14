@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://www.genomenexus.org/annotation/ENSP00000288602%3Ap.Val9999Glu?isoformOverrideSource=mskcc&fields=annotation_summary",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"variant\":\"ENSP00000288602:p.Val9999Glu\",\"errorMessage\":\"Unable to parse HGVS notation 'ENSP00000288602:p.Val9999Glu': Can't locate object method \\\"strand\\\" via package \\\"Bio::EnsEMBL::Mapper::Gap\\\" at /nfs/public/ro/ensweb/live/grch37-rest/www_116/ensembl-variation/modules/Bio/EnsEMBL/Variation/DBSQL/VariationFeatureAdaptor.pm line 2369.: Could not get a Transcript object for 'ENSP00000288602'\",\"originalVariantQuery\":\"ENSP00000288602:p.Val9999Glu\",\"successfully_annotated\":false}"
+  }
+}

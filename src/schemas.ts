@@ -6,7 +6,7 @@ import { INCLUDES } from './enrich.js';
 const BUILD = z
   .enum(BUILDS, { error: 'genome_build must be "GRCh37" or "GRCh38".' })
   .describe(
-    'Genome build of the coordinates: "GRCh37" (hg19) or "GRCh38" (hg38). Required for genomic HGVS and chromosome,start,end,ref,alt input. Confirm it with the user when the variant\'s source does not state it.',
+    'Genome build: "GRCh37" (hg19) or "GRCh38" (hg38). Required for genomic HGVS and chromosome,start,end,ref,alt input; confirm it with the user when the variant\'s source does not state it. For a gene and change it defaults to the server\'s default build.',
   );
 
 const ISOFORM = z
@@ -20,7 +20,7 @@ export const annotateVariantInput = z.strictObject(
     variant: z
       .string({ error: 'variant must be a string, e.g. "7:g.140453136A>T".' })
       .describe(
-        'One variant, as genomic HGVS (7:g.140453136A>T; a chr prefix is allowed) or chromosome,start,end,ref,alt (7,140453136,140453136,A,T or 7:140453136 A>T; - for an empty allele).',
+        'One variant, as genomic HGVS (7:g.140453136A>T; a chr prefix is allowed), chromosome,start,end,ref,alt (7,140453136,140453136,A,T or 7:140453136 A>T; - for an empty allele), or a gene and a protein or cDNA change (BRAF V600E, TP53 p.R273H, KRAS c.35G>A).',
       ),
     genome_build: BUILD.optional(),
     isoform_source: ISOFORM.optional(),
@@ -65,7 +65,23 @@ const prediction = z.object({ score: z.number().nullable(), prediction: nullable
 const frequency = z.object({ allele_frequency: z.number().nullable(), allele_count: z.number().nullable(), allele_number: z.number().nullable() });
 
 export const annotateVariantOutput = z.object({
-  status: z.literal('annotated'),
+  status: z
+    .enum(['annotated', 'needs_disambiguation'])
+    .describe('needs_disambiguation: the protein change is caused by several genomic variants, listed in candidates; the other fields are those they all share. Not an error.'),
+  candidates: z
+    .array(
+      z.object({
+        hgvsg: z.string(),
+        chromosome: nullableString,
+        start: z.number().int().nullable(),
+        end: z.number().int().nullable(),
+        ref: nullableString,
+        alt: nullableString,
+        hgvsc: nullableString,
+      }),
+    )
+    .optional()
+    .describe('With needs_disambiguation, each genomic variant that causes the change; annotate one by its hgvsg.'),
   variant: z.object({
     hgvsg: nullableString.describe('Genomic HGVS, when upstream reports it.'),
     chromosome: nullableString,
@@ -172,6 +188,7 @@ export const annotateVariantOutput = z.object({
             protein_change: nullableString.describe('The protein change Mutation Assessor scored, in its UniProt numbering.'),
           }),
           z.object({ status: z.literal('none_found') }),
+          unavailable,
         ])
         .optional(),
     })

@@ -29,8 +29,8 @@ export function serverInstructions(config: Config): string {
     RESEARCH_USE,
     `Pass genome_build for genomic coordinates. ${WRONG_BUILD} ${
       off.length === 0
-        ? 'On a reference-allele mismatch the server checks the other build once and says whether the variant matches there; it never switches builds by itself.'
-        : 'On a reference-allele mismatch the server cannot check the other build, which is turned off here, and it never switches builds by itself.'
+        ? 'On a reference-allele mismatch for genomic coordinates the server checks the other build once and says whether the variant matches there; it never switches builds by itself.'
+        : 'On a reference-allele mismatch for genomic coordinates the server cannot check the other build, which is turned off here, and it never switches builds by itself.'
     }`,
     ...GUIDANCE,
   ].join('\n\n');
@@ -44,8 +44,8 @@ const GUIDANCE = [
 export const ANNOTATE_VARIANT_DESCRIPTION = [
   'Annotate one human variant: gene, transcript and RefSeq ID, HGVS c. and p., consequence, variant classification, exon, SIFT, PolyPhen and AlphaMissense, with provenance and warnings.',
   RESEARCH_USE,
-  `This version accepts genomic HGVS and chromosome,start,end,ref,alt input, and needs genome_build for them. ${WRONG_BUILD}`,
-  'A REF_MISMATCH error says whether the reference allele matches on the other build, when that build is turned on; call again with that genome_build only if the variant\'s source supports it.',
+  `This version accepts genomic HGVS and chromosome,start,end,ref,alt input, which need genome_build (${WRONG_BUILD}), and a gene with a protein or cDNA change (BRAF V600E, KRAS c.35G>A), which is resolved on the isoform source's transcript and uses the server's default build unless genome_build is given.`,
+  'For coordinate input, a REF_MISMATCH error says whether the reference allele matches on the other build, when that build is turned on; call again with that genome_build only if the variant\'s source supports it.',
   'Extra data comes only when asked for with include: "clinvar" answers "what clinical significance (e.g. pathogenic) has ClinVar recorded for it?" (mostly germline classifications, not somatic oncogenicity), "hotspots" "is it a cancer hotspot?", "population_frequency" "how common is it?", "ptms" "does it hit a modification site?" and "mutation_assessor" "how damaging is the protein change?".',
   'Read warnings[] before interpreting the result.',
 ].join(' ');
@@ -133,7 +133,11 @@ function summarize(a: Annotation): string {
   const gene = a.gene.symbol === null ? '' : `${a.gene.symbol} `;
   const transcript = a.transcript.transcript_id === null ? 'no transcript' : `${a.transcript.transcript_id} (${a.provenance.isoform_source})`;
   const build = `${a.provenance.build}${a.provenance.build_defaulted ? ', the configured default' : ''}`;
-  const lines = [`${where} on ${build}: ${gene}${change}, ${a.transcript.consequence ?? 'consequence unknown'}, on ${transcript}.`];
+  const candidates = a.candidates ?? [];
+  const lines =
+    a.status === 'needs_disambiguation'
+      ? [`Needs disambiguation on ${build}: ${gene}${change} on ${transcript} is caused by ${candidates.length} genomic variants: ${candidates.map((c) => c.hgvsg).join(', ')}.`]
+      : [`${where} on ${build}: ${gene}${change}, ${a.transcript.consequence ?? 'consequence unknown'}, on ${transcript}.`];
   lines.push(...enrichmentLines(a));
   for (const warning of a.warnings) lines.push(`Warning: ${warning}`);
   return lines.join('\n');
@@ -169,6 +173,7 @@ function enrichmentLines(a: Annotation): string[] {
   if (ptms?.status === 'found') lines.push(`PTMs at the affected residue: ${ptms.ptms.map((p) => `${p.type ?? 'unknown'} at ${p.position ?? '?'}`).join('; ')}.`);
   const ma = a.enrichments?.mutation_assessor;
   if (ma?.status === 'none_found') lines.push('Mutation Assessor: no score.');
+  if (ma?.status === 'unavailable') lines.push('Mutation Assessor: unavailable for this call.');
   if (ma?.status === 'found') lines.push(`Mutation Assessor: ${ma.impact ?? 'impact unknown'} (score ${ma.score ?? 'unknown'}) for ${ma.protein_change ?? 'its protein change'}.`);
   return lines;
 }
