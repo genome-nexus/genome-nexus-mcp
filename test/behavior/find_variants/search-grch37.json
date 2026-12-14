@@ -1,0 +1,68 @@
+{
+  "arguments": {
+    "query": "KRAS Q61H",
+    "genome_build": "GRCh37"
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "KRAS Q61H on GRCh37 (mskcc transcript ENST00000311936): 2 genomic variants: 12:g.25380275T>A; 12:g.25380275T>G.\nWarning: Upstream couldn't resolve KRAS p.Q61H on ENST00000311936 directly, so Genome Nexus search was used."
+      },
+      {
+        "type": "text",
+        "text": "{\"query\":\"KRAS Q61H\",\"gene\":\"KRAS\",\"candidates\":[{\"hgvsg\":\"12:g.25380275T>A\",\"chromosome\":\"12\",\"start\":25380275,\"end\":25380275,\"ref\":\"T\",\"alt\":\"A\",\"transcript_id\":\"ENST00000311936\"},{\"hgvsg\":\"12:g.25380275T>G\",\"chromosome\":\"12\",\"start\":25380275,\"end\":25380275,\"ref\":\"T\",\"alt\":\"G\",\"transcript_id\":\"ENST00000311936\"}],\"found_by\":\"search\",\"note\":null,\"warnings\":[\"Upstream couldn't resolve KRAS p.Q61H on ENST00000311936 directly, so Genome Nexus search was used.\"],\"provenance\":{\"build\":\"GRCh37\",\"build_defaulted\":false,\"upstream_host\":\"www.genomenexus.org\",\"genome_nexus_version\":\"2.2.3\",\"transcript_id\":\"ENST00000311936\",\"isoform_source\":\"mskcc\",\"data_notes\":[],\"data_sources\":[{\"source\":\"Ensembl VEP\",\"version\":\"cache 116\",\"licence_url\":\"https://www.ebi.ac.uk/about/terms-of-use/\"},{\"source\":\"Ensembl\",\"version\":null,\"licence_url\":\"https://www.ensembl.org/info/about/legal/disclaimer.html\"}]}}"
+      }
+    ],
+    "structuredContent": {
+      "query": "KRAS Q61H",
+      "gene": "KRAS",
+      "candidates": [
+        {
+          "hgvsg": "12:g.25380275T>A",
+          "chromosome": "12",
+          "start": 25380275,
+          "end": 25380275,
+          "ref": "T",
+          "alt": "A",
+          "transcript_id": "ENST00000311936"
+        },
+        {
+          "hgvsg": "12:g.25380275T>G",
+          "chromosome": "12",
+          "start": 25380275,
+          "end": 25380275,
+          "ref": "T",
+          "alt": "G",
+          "transcript_id": "ENST00000311936"
+        }
+      ],
+      "found_by": "search",
+      "note": null,
+      "warnings": [
+        "Upstream couldn't resolve KRAS p.Q61H on ENST00000311936 directly, so Genome Nexus search was used."
+      ],
+      "provenance": {
+        "build": "GRCh37",
+        "build_defaulted": false,
+        "upstream_host": "www.genomenexus.org",
+        "genome_nexus_version": "2.2.3",
+        "transcript_id": "ENST00000311936",
+        "isoform_source": "mskcc",
+        "data_notes": [],
+        "data_sources": [
+          {
+            "source": "Ensembl VEP",
+            "version": "cache 116",
+            "licence_url": "https://www.ebi.ac.uk/about/terms-of-use/"
+          },
+          {
+            "source": "Ensembl",
+            "version": null,
+            "licence_url": "https://www.ensembl.org/info/about/legal/disclaimer.html"
+          }
+        ]
+      }
+    }
+  }
+}

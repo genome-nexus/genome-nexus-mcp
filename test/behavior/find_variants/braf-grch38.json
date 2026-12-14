@@ -1,0 +1,61 @@
+{
+  "arguments": {
+    "query": "BRAF V600E",
+    "genome_build": "GRCh38"
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "BRAF V600E on GRCh38 (mskcc transcript ENST00000646891): 1 genomic variant: 7:g.140753336A>T.\nWarning: Upstream gave the alleles of BRAF p.V600E on the transcript strand (genome-nexus/genome-nexus#898): 7:g.140753336T>A doesn't match GRCh38's reference, so both alleles were complemented, and 7:g.140753336A>T is reported."
+      },
+      {
+        "type": "text",
+        "text": "{\"query\":\"BRAF V600E\",\"gene\":\"BRAF\",\"candidates\":[{\"hgvsg\":\"7:g.140753336A>T\",\"chromosome\":\"7\",\"start\":140753336,\"end\":140753336,\"ref\":\"A\",\"alt\":\"T\",\"transcript_id\":\"ENST00000646891\"}],\"found_by\":\"transcript\",\"note\":null,\"warnings\":[\"Upstream gave the alleles of BRAF p.V600E on the transcript strand (genome-nexus/genome-nexus#898): 7:g.140753336T>A doesn't match GRCh38's reference, so both alleles were complemented, and 7:g.140753336A>T is reported.\"],\"provenance\":{\"build\":\"GRCh38\",\"build_defaulted\":false,\"upstream_host\":\"grch38.genomenexus.org\",\"genome_nexus_version\":\"1.4.1\",\"transcript_id\":\"ENST00000646891\",\"isoform_source\":\"mskcc\",\"data_notes\":[\"GRCh38 results come from older Genome Nexus server software and data, with VEP taken live from Ensembl, so they can change without notice.\"],\"data_sources\":[{\"source\":\"Ensembl VEP\",\"version\":null,\"licence_url\":\"https://www.ebi.ac.uk/about/terms-of-use/\"},{\"source\":\"Ensembl\",\"version\":null,\"licence_url\":\"https://www.ensembl.org/info/about/legal/disclaimer.html\"}]}}"
+      }
+    ],
+    "structuredContent": {
+      "query": "BRAF V600E",
+      "gene": "BRAF",
+      "candidates": [
+        {
+          "hgvsg": "7:g.140753336A>T",
+          "chromosome": "7",
+          "start": 140753336,
+          "end": 140753336,
+          "ref": "A",
+          "alt": "T",
+          "transcript_id": "ENST00000646891"
+        }
+      ],
+      "found_by": "transcript",
+      "note": null,
+      "warnings": [
+        "Upstream gave the alleles of BRAF p.V600E on the transcript strand (genome-nexus/genome-nexus#898): 7:g.140753336T>A doesn't match GRCh38's reference, so both alleles were complemented, and 7:g.140753336A>T is reported."
+      ],
+      "provenance": {
+        "build": "GRCh38",
+        "build_defaulted": false,
+        "upstream_host": "grch38.genomenexus.org",
+        "genome_nexus_version": "1.4.1",
+        "transcript_id": "ENST00000646891",
+        "isoform_source": "mskcc",
+        "data_notes": [
+          "GRCh38 results come from older Genome Nexus server software and data, with VEP taken live from Ensembl, so they can change without notice."
+        ],
+        "data_sources": [
+          {
+            "source": "Ensembl VEP",
+            "version": null,
+            "licence_url": "https://www.ebi.ac.uk/about/terms-of-use/"
+          },
+          {
+            "source": "Ensembl",
+            "version": null,
+            "licence_url": "https://www.ensembl.org/info/about/legal/disclaimer.html"
+          }
+        ]
+      }
+    }
+  }
+}

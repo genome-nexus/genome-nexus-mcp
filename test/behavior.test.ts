@@ -55,6 +55,13 @@ const HOTSPOT_CALLS: Readonly<Record<string, Record<string, unknown>>> = {
   'unknown-gene-grch37': { gene: 'NOTAGENE1', genome_build: 'GRCh37' },
 };
 
+/** Fixed find_variants calls. */
+const FIND_CALLS: Readonly<Record<string, Record<string, unknown>>> = {
+  'braf-grch38': { query: 'BRAF V600E', genome_build: 'GRCh38' },
+  'search-grch37': { query: 'KRAS Q61H', genome_build: 'GRCh37' },
+  'none-grch37': { query: 'BRAF V9999E', genome_build: 'GRCh37' },
+};
+
 /** Fixed get_protein_domains calls. */
 const DOMAIN_CALLS: Readonly<Record<string, Record<string, unknown>>> = {
   'braf-grch37': { gene: 'BRAF', genome_build: 'GRCh37' },
@@ -107,6 +114,12 @@ describe('behaviour snapshots', () => {
     await expect(json({ arguments: args, result })).toMatchFileSnapshot(snapshot(`lookup_gene/${name}`));
   });
 
+  it.each(Object.entries(FIND_CALLS))('find_variants: %s', async (name, args) => {
+    const client = await connect();
+    const result = await client.callTool({ name: 'find_variants', arguments: args });
+    await expect(json({ arguments: args, result })).toMatchFileSnapshot(snapshot(`find_variants/${name}`));
+  });
+
   it.each(Object.entries(DOMAIN_CALLS))('get_protein_domains: %s', async (name, args) => {
     const client = await connect();
     const result = await client.callTool({ name: 'get_protein_domains', arguments: args });
@@ -127,6 +140,7 @@ describe('behaviour snapshots', () => {
       ...Object.keys(HOTSPOT_CALLS).map((name) => join('get_cancer_hotspots', `${name}.json`)),
       ...Object.keys(GENE_CALLS).map((name) => join('lookup_gene', `${name}.json`)),
       ...Object.keys(DOMAIN_CALLS).map((name) => join('get_protein_domains', `${name}.json`)),
+      ...Object.keys(FIND_CALLS).map((name) => join('find_variants', `${name}.json`)),
     ];
     expect(files).toEqual(expected.sort());
   });

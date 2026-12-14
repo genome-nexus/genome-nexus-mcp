@@ -2,7 +2,7 @@
 
 Responses from the live Genome Nexus API, recorded through the real client (`test/support/replay.ts`) and replayed by the tests that use `replayFetch`, so tests never reach the network. Each file holds the request (method, URL, body) and the response (status, content type, `Retry-After`, body).
 
-Every fixture comes from a test file that the `fixtures:record` script in `package.json` runs (`test/upstream.test.ts`, `test/annotate.test.ts`, `test/genehotspots.test.ts`, `test/genelookup.test.ts`, `test/domains.test.ts`); a new one goes in that list. Re-record them all against the live API, deleting the old ones first so none goes stale, with:
+Every fixture comes from a test file that the `fixtures:record` script in `package.json` runs (`test/upstream.test.ts`, `test/annotate.test.ts`, `test/genehotspots.test.ts`, `test/genelookup.test.ts`, `test/domains.test.ts`, `test/findvariants.test.ts`); a new one goes in that list. Re-record them all against the live API, deleting the old ones first so none goes stale, with:
 
 ```bash
 npm run fixtures:record

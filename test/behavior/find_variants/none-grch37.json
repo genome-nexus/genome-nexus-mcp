@@ -1,0 +1,50 @@
+{
+  "arguments": {
+    "query": "BRAF V9999E",
+    "genome_build": "GRCh37"
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "BRAF V9999E on GRCh37: No genomic variant was found that causes p.V9999E on BRAF's mskcc transcript ENST00000288602 on GRCh37: the transcript couldn't resolve it, and search gave none. Check the change.\nWarning: Upstream couldn't resolve BRAF p.V9999E on ENST00000288602 directly, so Genome Nexus search was used.\nWarning: Genome Nexus's answer for ENSP00000288602:p.Val9999Glu was: \"Unable to parse HGVS notation 'ENSP00000288602:p.Val9999Glu': Can't locate object method \"strand\" via package \"Bio::EnsEMBL::Mapper::Gap\" at /nfs/public/ro/ensweb/live/grch37-rest/www_116/ensembl-variation/modules/Bio/EnsEMBL/Variation/DBSQL/VariationFeatureAdaptor.pm line 2369.: Could not get a Transcript object for 'ENSP00000288602'\""
+      },
+      {
+        "type": "text",
+        "text": "{\"query\":\"BRAF V9999E\",\"gene\":\"BRAF\",\"candidates\":[],\"found_by\":null,\"note\":\"No genomic variant was found that causes p.V9999E on BRAF's mskcc transcript ENST00000288602 on GRCh37: the transcript couldn't resolve it, and search gave none. Check the change.\",\"warnings\":[\"Upstream couldn't resolve BRAF p.V9999E on ENST00000288602 directly, so Genome Nexus search was used.\",\"Genome Nexus's answer for ENSP00000288602:p.Val9999Glu was: \\\"Unable to parse HGVS notation 'ENSP00000288602:p.Val9999Glu': Can't locate object method \\\"strand\\\" via package \\\"Bio::EnsEMBL::Mapper::Gap\\\" at /nfs/public/ro/ensweb/live/grch37-rest/www_116/ensembl-variation/modules/Bio/EnsEMBL/Variation/DBSQL/VariationFeatureAdaptor.pm line 2369.: Could not get a Transcript object for 'ENSP00000288602'\\\"\"],\"provenance\":{\"build\":\"GRCh37\",\"build_defaulted\":false,\"upstream_host\":\"www.genomenexus.org\",\"genome_nexus_version\":\"2.2.3\",\"transcript_id\":\"ENST00000288602\",\"isoform_source\":\"mskcc\",\"data_notes\":[],\"data_sources\":[{\"source\":\"Ensembl VEP\",\"version\":\"cache 116\",\"licence_url\":\"https://www.ebi.ac.uk/about/terms-of-use/\"},{\"source\":\"Ensembl\",\"version\":null,\"licence_url\":\"https://www.ensembl.org/info/about/legal/disclaimer.html\"}]}}"
+      }
+    ],
+    "structuredContent": {
+      "query": "BRAF V9999E",
+      "gene": "BRAF",
+      "candidates": [],
+      "found_by": null,
+      "note": "No genomic variant was found that causes p.V9999E on BRAF's mskcc transcript ENST00000288602 on GRCh37: the transcript couldn't resolve it, and search gave none. Check the change.",
+      "warnings": [
+        "Upstream couldn't resolve BRAF p.V9999E on ENST00000288602 directly, so Genome Nexus search was used.",
+        "Genome Nexus's answer for ENSP00000288602:p.Val9999Glu was: \"Unable to parse HGVS notation 'ENSP00000288602:p.Val9999Glu': Can't locate object method \"strand\" via package \"Bio::EnsEMBL::Mapper::Gap\" at /nfs/public/ro/ensweb/live/grch37-rest/www_116/ensembl-variation/modules/Bio/EnsEMBL/Variation/DBSQL/VariationFeatureAdaptor.pm line 2369.: Could not get a Transcript object for 'ENSP00000288602'\""
+      ],
+      "provenance": {
+        "build": "GRCh37",
+        "build_defaulted": false,
+        "upstream_host": "www.genomenexus.org",
+        "genome_nexus_version": "2.2.3",
+        "transcript_id": "ENST00000288602",
+        "isoform_source": "mskcc",
+        "data_notes": [],
+        "data_sources": [
+          {
+            "source": "Ensembl VEP",
+            "version": "cache 116",
+            "licence_url": "https://www.ebi.ac.uk/about/terms-of-use/"
+          },
+          {
+            "source": "Ensembl",
+            "version": null,
+            "licence_url": "https://www.ensembl.org/info/about/legal/disclaimer.html"
+          }
+        ]
+      }
+    }
+  }
+}

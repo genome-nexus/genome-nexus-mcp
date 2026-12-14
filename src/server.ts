@@ -27,6 +27,8 @@ import { geneHotspots, type GeneHotspotsResult } from './genehotspots.js';
 import { lookupGene, type LookupGeneResult } from './genelookup.js';
 import { proteinDomains, type ProteinDomainsResult } from './domains.js';
 import { getProteinDomainsAdvertisedInput, getProteinDomainsInput, getProteinDomainsOutput } from './domainschemas.js';
+import { findVariants, type FindVariantsResult } from './findvariants.js';
+import { findVariantsAdvertisedInput, findVariantsInput, findVariantsOutput } from './variantschemas.js';
 import { changeLabel } from './rsid.js';
 
 export const RESEARCH_USE = 'For research use only; not a diagnostic device. Do not use its output for clinical decisions.';
@@ -87,6 +89,12 @@ export const LOOKUP_GENE_DESCRIPTION = [
   'Uses the server\'s default build unless genome_build is given.',
 ].join(' ');
 
+export const FIND_VARIANTS_DESCRIPTION = [
+  'Find the genomic variants that cause a gene\'s protein or cDNA change (BRAF V600E, KRAS c.35G>A) on the isoform source\'s transcript: each one\'s genomic HGVS, verified by annotating it, with its alleles and the transcript used. No annotation is returned; annotate a variant with annotate_variant.',
+  'A protein change that several single-nucleotide changes cause (KRAS Q61H) gives every one; when any single-nucleotide change causes it, deletions, insertions and other longer changes are not listed. An empty list, with a note, means none was found.',
+  'Uses the server\'s default build unless genome_build is given.',
+].join(' ');
+
 export const GET_PROTEIN_DOMAINS_DESCRIPTION = [
   "List the Pfam domains of a gene's isoform-source transcript, or of a named Ensembl transcript: each domain's accession, name and start and end residues.",
   "Residues are in that transcript's own protein numbering, which can differ between transcripts (on GRCh38, ENST00000288602's kinase domain starts 40 residues later than the mskcc transcript's).",
@@ -119,6 +127,27 @@ export function createServer(config: Config, client: GenomeNexusClient): McpServ
         return success(summarize(result), annotateVariantOutput.parse(result));
       } catch (err) {
         return failure(err, chosen);
+      }
+    },
+  );
+  server.registerTool(
+    'find_variants',
+    {
+      title: 'Find the variants that cause a change',
+      description: FIND_VARIANTS_DESCRIPTION,
+      inputSchema: findVariantsAdvertisedInput,
+      outputSchema: findVariantsOutput,
+      annotations: READ_ONLY,
+    },
+    async (raw, extra) => {
+      const parsed = findVariantsInput.safeParse(raw);
+      if (!parsed.success) return failure(new GnError('INVALID_INPUT', parsed.error.issues.map((i) => i.message).join(' ')));
+      const build = parsed.data.genome_build ?? config.defaultBuild;
+      try {
+        const result = await findVariants(client, config, parsed.data, deadlineFor(config, extra.signal));
+        return success(summarizeVariants(result), findVariantsOutput.parse(result));
+      } catch (err) {
+        return failure(err, { build, buildDefaulted: parsed.data.genome_build === undefined });
       }
     },
   );
@@ -297,6 +326,20 @@ function summarizeGene(r: LookupGeneResult): string {
   const lines = [
     `${r.gene.symbol} on ${build}${ids.length > 0 ? ` (${ids.join(', ')})` : ''}: ${r.provenance.isoform_source} transcript ${t.transcript_id}` +
       `${t.protein_id === null ? '' : `, protein ${t.protein_id}`}${t.protein_length === null ? '' : ` (${t.protein_length} aa)`}${t.refseq_mrna_id === null ? '' : `, RefSeq ${t.refseq_mrna_id}`}.`,
+  ];
+  for (const warning of r.warnings) lines.push(`Warning: ${warning}`);
+  return lines.join('\n');
+}
+
+function summarizeVariants(r: FindVariantsResult): string {
+  const build = `${r.provenance.build}${r.provenance.build_defaulted ? ', the configured default' : ''}`;
+  const on = `${r.provenance.isoform_source} transcript ${r.provenance.transcript_id}`;
+  const lines = [
+    r.candidates.length === 0
+      ? `${r.query} on ${build}: ${r.note ?? 'no genomic variant found.'}`
+      : `${r.query} on ${build} (${on}): ${r.candidates.length === 1 ? '1 genomic variant' : `${r.candidates.length} genomic variants`}: ${r.candidates
+          .map((c) => c.hgvsg ?? `${c.chromosome ?? '?'}:${c.start ?? '?'}-${c.end ?? '?'} (no genomic HGVS; ref ${c.ref ?? 'not reported'}, alt ${c.alt ?? 'not reported'})`)
+          .join('; ')}.`,
   ];
   for (const warning of r.warnings) lines.push(`Warning: ${warning}`);
   return lines.join('\n');
