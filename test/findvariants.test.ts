@@ -147,6 +147,22 @@ describe('find_variants on recorded responses (A15)', () => {
 });
 
 describe('find_variants on answers no recording shows', () => {
+  it("fails with UPSTREAM_ERROR, sending no annotation request, when upstream's transcript or protein ID isn't an Ensembl one (X1)", async () => {
+    // Faked: recorded IDs are all ENST or ENSP and 11 digits; one with '/' or '&' can't be made to come back on demand.
+    for (const ids of [{ transcriptId: 'ENST1/../x', proteinId: 'ENSP1' }, { transcriptId: 'ENST1', proteinId: 'ENSP1&x=1' }]) {
+      const urls: string[] = [];
+      const fetch: FetchLike = (url) => {
+        urls.push(url);
+        const u = new URL(url);
+        if (u.pathname.startsWith('/ensembl/canonical-transcript/')) return Promise.resolve(json({ ...ids, hugoSymbols: ['G'] }));
+        return Promise.resolve(json({}));
+      };
+      const e = await failure(find({ query: 'G Q61H', genome_build: 'GRCh37' }, {}, fetch));
+      expect([ids, e.code, e.message]).toEqual([ids, 'UPSTREAM_ERROR', 'Genome Nexus (GRCh37) gave no usable mskcc transcript for gene G. Try again later.']);
+      expect(urls.some((u) => new URL(u).pathname.startsWith('/annotation/'))).toBe(false);
+    }
+  });
+
   it('leaves out a search candidate upstream annotates as another change or on another transcript, with a warning (I3)', async () => {
     const fetch = searchFake(['1:g.100C>A', '1:g.100C>G', '1:g.100C>T'], { '1:g.100C>A': {}, '1:g.100C>G': { hgvspShort: 'p.Q61D' }, '1:g.100C>T': { transcriptId: 'ENST9' } });
     const r = await find({ query: 'G Q61H', genome_build: 'GRCh37' }, {}, fetch);
