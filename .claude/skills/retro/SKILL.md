@@ -65,7 +65,7 @@ Compare what the milestone shipped with its acceptance criteria. For each mismat
   | CI fix rounds per PR | |
   | Repeated mistakes (a lesson seen before) | |
   | Eval pass rate | |
-  | Reverts and fix-forward PRs | |
+  | Reverts and fix-forward PRs | r reverts, f fix-forwards |
   | PRs closed without merging | |
   | Reviewer recall (escaped bugs flagged on the PR that introduced them) | x of y |
   | `AGENTS.md` + `CLAUDE.md` lines | |
