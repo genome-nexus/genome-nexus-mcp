@@ -50,7 +50,7 @@ export async function geneHotspots(client: GenomeNexusClient, config: Config, ar
   try {
     const selected = await geneTranscript(client, build, args.gene, isoform, deadline);
     const symbol = selected.symbol ?? args.gene;
-    const hits = await hotspotsOfGene(client, build, symbol, deadline);
+    const hits = await hotspotsOfGene(client, build, symbol, deadline, [selected.transcriptId]);
     const hotspots = hits.map((hit): GeneHotspot => ({ ...hit, numbering_note: numberingNote(build, hit, selected.transcriptId, isoform) }));
     const warnings: string[] = [];
     if (selected.symbol !== null && selected.symbol.toUpperCase() !== args.gene.toUpperCase()) warnings.push(`Genome Nexus resolved the gene symbol ${args.gene} to ${selected.symbol}.`);
@@ -59,7 +59,7 @@ export async function geneHotspots(client: GenomeNexusClient, config: Config, ar
     if (others.length > 0) {
       warnings.push(
         build === 'GRCh38'
-          ? `On GRCh38, hotspot residues may be numbered differently from the transcripts they are keyed to (${others.join(', ')}): the transcript record can't show which version the hotspot data uses (BRAF's ENST00000288602 annotates V600E as V640E there, while its hotspots use V600).`
+          ? `On GRCh38, hotspot residues may be numbered differently from the transcripts they are keyed to (${others.join(', ')}) and from the ${isoform} transcript ${selected.transcriptId}: the transcript record can't show which version the hotspot data uses (for example, BRAF's ENST00000288602 annotates V600E as V640E there, while its hotspots use V600).`
           : `Hotspots keyed to ${others.join(', ')}, not the ${isoform} transcript ${selected.transcriptId}, may number residues differently from it.`,
       );
     }
@@ -89,7 +89,11 @@ export async function geneHotspots(client: GenomeNexusClient, config: Config, ar
 
 /** A18: a hotspot's numbering may differ when it is keyed to another transcript than the selected one, or on GRCh38. */
 function numberingNote(build: Build, hit: HotspotHit, selected: string, isoform: IsoformSource): string | null {
-  if (build === 'GRCh38') return `On GRCh38 the transcript record can't show which version of ${hit.transcript_id ?? 'its transcript'} this hotspot's numbering uses, so it may differ.`;
-  if (unversioned(hit.transcript_id) === unversioned(selected)) return null;
+  const same = unversioned(hit.transcript_id) === unversioned(selected);
+  if (build === 'GRCh38') {
+    const keyed = same ? '' : ` It is keyed to ${hit.transcript_id ?? 'an unnamed transcript'}, not the ${isoform} transcript ${selected}.`;
+    return `On GRCh38 the transcript record can't show which version of ${hit.transcript_id ?? 'its transcript'} this hotspot's numbering uses, so it may differ.${keyed}`;
+  }
+  if (same) return null;
   return `Keyed to ${hit.transcript_id ?? 'an unnamed transcript'}, not the ${isoform} transcript ${selected}; residue numbering may differ.`;
 }

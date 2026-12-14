@@ -7,11 +7,11 @@
     "content": [
       {
         "type": "text",
-        "text": "BRAF on GRCh38: 30 cancer hotspots (mskcc transcript ENST00000646891): V600 (single residue, 897 tumours, on ENST00000288602, numbering may differ); G469 (single residue, 61 tumours, on ENST00000288602, numbering may differ); K601 (single residue, 38 tumours, on ENST00000288602, numbering may differ); D594 (single residue, 51 tumours, on ENST00000288602, numbering may differ); N581 (single residue, 21 tumours, on ENST00000288602, numbering may differ); G466 (single residue, 34 tumours, on ENST00000288602, numbering may differ); L597 (single residue, 10 tumours, on ENST00000288602, numbering may differ); L485 (single residue, 6 tumours, on ENST00000288602, numbering may differ); G596 (single residue, 8 tumours, on ENST00000288602, numbering may differ); X327 (splice site, 3 tumours, on ENST00000288602, numbering may differ); 592-604 (in-frame indel, 8 tumours, on ENST00000288602, numbering may differ); 486-494 (in-frame indel, 7 tumours, on ENST00000288602, numbering may differ); G464 (3d, 2 tumours, on ENST00000288602, numbering may differ); G466 (3d, 17 tumours, on ENST00000288602, numbering may differ); S467 (3d, 2 tumours, on ENST00000288602, numbering may differ); G469 (3d, 21 tumours, on ENST00000288602, numbering may differ); V471 (3d, 1 tumours, on ENST00000288602, numbering may differ); F595 (3d, 1 tumours, on ENST00000288602, numbering may differ); G596 (3d, 5 tumours, on ENST00000288602, numbering may differ); L597 (3d, 4 tumours, on ENST00000288602, numbering may differ); V600 (3d, 545 tumours, on ENST00000288602, numbering may differ); D594 (3d, 12 tumours, on ENST00000288602, numbering may differ); K601 (3d, 15 tumours, on ENST00000288602, numbering may differ); N581 (3d, 11 tumours, on ENST00000288602, numbering may differ); L485 (3d, 2 tumours, on ENST00000288602, numbering may differ); L514 (3d, 1 tumours, on ENST00000288602, numbering may differ); H574 (3d, 2 tumours, on ENST00000288602, numbering may differ); W604 (3d, 1 tumours, on ENST00000288602, numbering may differ); L505 (3d, 2 tumours, on ENST00000288602, numbering may differ); Q609 (3d, 2 tumours, on ENST00000288602, numbering may differ).\nWarning: On GRCh38, hotspot residues may be numbered differently from the transcripts they are keyed to (ENST00000288602): the transcript record can't show which version the hotspot data uses (BRAF's ENST00000288602 annotates V600E as V640E there, while its hotspots use V600)."
+        "text": "BRAF on GRCh38: 30 cancer hotspots (mskcc transcript ENST00000646891): V600 (single residue, 897 tumours, on ENST00000288602, numbering may differ); G469 (single residue, 61 tumours, on ENST00000288602, numbering may differ); K601 (single residue, 38 tumours, on ENST00000288602, numbering may differ); D594 (single residue, 51 tumours, on ENST00000288602, numbering may differ); N581 (single residue, 21 tumours, on ENST00000288602, numbering may differ); G466 (single residue, 34 tumours, on ENST00000288602, numbering may differ); L597 (single residue, 10 tumours, on ENST00000288602, numbering may differ); L485 (single residue, 6 tumours, on ENST00000288602, numbering may differ); G596 (single residue, 8 tumours, on ENST00000288602, numbering may differ); X327 (splice site, 3 tumours, on ENST00000288602, numbering may differ); 592-604 (in-frame indel, 8 tumours, on ENST00000288602, numbering may differ); 486-494 (in-frame indel, 7 tumours, on ENST00000288602, numbering may differ); G464 (3d, 2 tumours, on ENST00000288602, numbering may differ); G466 (3d, 17 tumours, on ENST00000288602, numbering may differ); S467 (3d, 2 tumours, on ENST00000288602, numbering may differ); G469 (3d, 21 tumours, on ENST00000288602, numbering may differ); V471 (3d, 1 tumours, on ENST00000288602, numbering may differ); F595 (3d, 1 tumours, on ENST00000288602, numbering may differ); G596 (3d, 5 tumours, on ENST00000288602, numbering may differ); L597 (3d, 4 tumours, on ENST00000288602, numbering may differ); V600 (3d, 545 tumours, on ENST00000288602, numbering may differ); D594 (3d, 12 tumours, on ENST00000288602, numbering may differ); K601 (3d, 15 tumours, on ENST00000288602, numbering may differ); N581 (3d, 11 tumours, on ENST00000288602, numbering may differ); L485 (3d, 2 tumours, on ENST00000288602, numbering may differ); L514 (3d, 1 tumours, on ENST00000288602, numbering may differ); H574 (3d, 2 tumours, on ENST00000288602, numbering may differ); W604 (3d, 1 tumours, on ENST00000288602, numbering may differ); L505 (3d, 2 tumours, on ENST00000288602, numbering may differ); Q609 (3d, 2 tumours, on ENST00000288602, numbering may differ).\nWarning: On GRCh38, hotspot residues may be numbered differently from the transcripts they are keyed to (ENST00000288602) and from the mskcc transcript ENST00000646891: the transcript record can't show which version the hotspot data uses (for example, BRAF's ENST00000288602 annotates V600E as V640E there, while its hotspots use V600)."
       },
       {
         "type": "text",
-        "text": "{\"gene\":\"BRAF\",\"hotspots\":[{\"transcript_id\":\"ENST00000288602\",\"residue\":\"V600\",\"type\":\"single residue\",\"tumor_count\":897,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"G469\",\"type\":\"single residue\",\"tumor_count\":61,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"K601\",\"type\":\"single residue\",\"tumor_count\":38,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"D594\",\"type\":\"single residue\",\"tumor_count\":51,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"N581\",\"type\":\"single residue\",\"tumor_count\":21,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"G466\",\"type\":\"single residue\",\"tumor_count\":34,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"L597\",\"type\":\"single residue\",\"tumor_count\":10,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"L485\",\"type\":\"single residue\",\"tumor_count\":6,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"G596\",\"type\":\"single residue\",\"tumor_count\":8,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"X327\",\"type\":\"splice site\",\"tumor_count\":3,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"592-604\",\"type\":\"in-frame indel\",\"tumor_count\":8,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"486-494\",\"type\":\"in-frame indel\",\"tumor_count\":7,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"G464\",\"type\":\"3d\",\"tumor_count\":2,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"G466\",\"type\":\"3d\",\"tumor_count\":17,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"S467\",\"type\":\"3d\",\"tumor_count\":2,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"G469\",\"type\":\"3d\",\"tumor_count\":21,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"V471\",\"type\":\"3d\",\"tumor_count\":1,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"F595\",\"type\":\"3d\",\"tumor_count\":1,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"G596\",\"type\":\"3d\",\"tumor_count\":5,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"L597\",\"type\":\"3d\",\"tumor_count\":4,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"V600\",\"type\":\"3d\",\"tumor_count\":545,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"D594\",\"type\":\"3d\",\"tumor_count\":12,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"K601\",\"type\":\"3d\",\"tumor_count\":15,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"N581\",\"type\":\"3d\",\"tumor_count\":11,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"L485\",\"type\":\"3d\",\"tumor_count\":2,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"L514\",\"type\":\"3d\",\"tumor_count\":1,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"H574\",\"type\":\"3d\",\"tumor_count\":2,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"W604\",\"type\":\"3d\",\"tumor_count\":1,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"L505\",\"type\":\"3d\",\"tumor_count\":2,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"Q609\",\"type\":\"3d\",\"tumor_count\":2,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ.\"}],\"note\":null,\"warnings\":[\"On GRCh38, hotspot residues may be numbered differently from the transcripts they are keyed to (ENST00000288602): the transcript record can't show which version the hotspot data uses (BRAF's ENST00000288602 annotates V600E as V640E there, while its hotspots use V600).\"],\"provenance\":{\"build\":\"GRCh38\",\"build_defaulted\":false,\"upstream_host\":\"grch38.genomenexus.org\",\"genome_nexus_version\":\"1.4.1\",\"transcript_id\":\"ENST00000646891\",\"isoform_source\":\"mskcc\",\"data_notes\":[\"GRCh38 results come from older Genome Nexus server software and data, with VEP taken live from Ensembl, so they can change without notice.\"],\"data_sources\":[{\"source\":\"Cancer Hotspots\",\"version\":\"v2\",\"licence_url\":\"https://opendatacommons.org/licenses/odbl/1-0/\"},{\"source\":\"3D Hotspots\",\"version\":\"v2\",\"licence_url\":\"https://opendatacommons.org/licenses/odbl/1-0/\"}]}}"
+        "text": "{\"gene\":\"BRAF\",\"hotspots\":[{\"transcript_id\":\"ENST00000288602\",\"residue\":\"V600\",\"type\":\"single residue\",\"tumor_count\":897,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"G469\",\"type\":\"single residue\",\"tumor_count\":61,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"K601\",\"type\":\"single residue\",\"tumor_count\":38,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"D594\",\"type\":\"single residue\",\"tumor_count\":51,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"N581\",\"type\":\"single residue\",\"tumor_count\":21,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"G466\",\"type\":\"single residue\",\"tumor_count\":34,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"L597\",\"type\":\"single residue\",\"tumor_count\":10,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"L485\",\"type\":\"single residue\",\"tumor_count\":6,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"G596\",\"type\":\"single residue\",\"tumor_count\":8,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"X327\",\"type\":\"splice site\",\"tumor_count\":3,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"592-604\",\"type\":\"in-frame indel\",\"tumor_count\":8,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"486-494\",\"type\":\"in-frame indel\",\"tumor_count\":7,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"G464\",\"type\":\"3d\",\"tumor_count\":2,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"G466\",\"type\":\"3d\",\"tumor_count\":17,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"S467\",\"type\":\"3d\",\"tumor_count\":2,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"G469\",\"type\":\"3d\",\"tumor_count\":21,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"V471\",\"type\":\"3d\",\"tumor_count\":1,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"F595\",\"type\":\"3d\",\"tumor_count\":1,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"G596\",\"type\":\"3d\",\"tumor_count\":5,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"L597\",\"type\":\"3d\",\"tumor_count\":4,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"V600\",\"type\":\"3d\",\"tumor_count\":545,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"D594\",\"type\":\"3d\",\"tumor_count\":12,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"K601\",\"type\":\"3d\",\"tumor_count\":15,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"N581\",\"type\":\"3d\",\"tumor_count\":11,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"L485\",\"type\":\"3d\",\"tumor_count\":2,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"L514\",\"type\":\"3d\",\"tumor_count\":1,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"H574\",\"type\":\"3d\",\"tumor_count\":2,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"W604\",\"type\":\"3d\",\"tumor_count\":1,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"L505\",\"type\":\"3d\",\"tumor_count\":2,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"},{\"transcript_id\":\"ENST00000288602\",\"residue\":\"Q609\",\"type\":\"3d\",\"tumor_count\":2,\"version\":null,\"numbering_note\":\"On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891.\"}],\"note\":null,\"warnings\":[\"On GRCh38, hotspot residues may be numbered differently from the transcripts they are keyed to (ENST00000288602) and from the mskcc transcript ENST00000646891: the transcript record can't show which version the hotspot data uses (for example, BRAF's ENST00000288602 annotates V600E as V640E there, while its hotspots use V600).\"],\"provenance\":{\"build\":\"GRCh38\",\"build_defaulted\":false,\"upstream_host\":\"grch38.genomenexus.org\",\"genome_nexus_version\":\"1.4.1\",\"transcript_id\":\"ENST00000646891\",\"isoform_source\":\"mskcc\",\"data_notes\":[\"GRCh38 results come from older Genome Nexus server software and data, with VEP taken live from Ensembl, so they can change without notice.\"],\"data_sources\":[{\"source\":\"Cancer Hotspots\",\"version\":\"v2\",\"licence_url\":\"https://opendatacommons.org/licenses/odbl/1-0/\"},{\"source\":\"3D Hotspots\",\"version\":\"v2\",\"licence_url\":\"https://opendatacommons.org/licenses/odbl/1-0/\"}]}}"
       }
     ],
     "structuredContent": {
@@ -23,7 +23,7 @@
           "type": "single residue",
           "tumor_count": 897,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -31,7 +31,7 @@
           "type": "single residue",
           "tumor_count": 61,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -39,7 +39,7 @@
           "type": "single residue",
           "tumor_count": 38,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -47,7 +47,7 @@
           "type": "single residue",
           "tumor_count": 51,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -55,7 +55,7 @@
           "type": "single residue",
           "tumor_count": 21,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -63,7 +63,7 @@
           "type": "single residue",
           "tumor_count": 34,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -71,7 +71,7 @@
           "type": "single residue",
           "tumor_count": 10,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -79,7 +79,7 @@
           "type": "single residue",
           "tumor_count": 6,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -87,7 +87,7 @@
           "type": "single residue",
           "tumor_count": 8,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -95,7 +95,7 @@
           "type": "splice site",
           "tumor_count": 3,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -103,7 +103,7 @@
           "type": "in-frame indel",
           "tumor_count": 8,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -111,7 +111,7 @@
           "type": "in-frame indel",
           "tumor_count": 7,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -119,7 +119,7 @@
           "type": "3d",
           "tumor_count": 2,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -127,7 +127,7 @@
           "type": "3d",
           "tumor_count": 17,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -135,7 +135,7 @@
           "type": "3d",
           "tumor_count": 2,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -143,7 +143,7 @@
           "type": "3d",
           "tumor_count": 21,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -151,7 +151,7 @@
           "type": "3d",
           "tumor_count": 1,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -159,7 +159,7 @@
           "type": "3d",
           "tumor_count": 1,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -167,7 +167,7 @@
           "type": "3d",
           "tumor_count": 5,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -175,7 +175,7 @@
           "type": "3d",
           "tumor_count": 4,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -183,7 +183,7 @@
           "type": "3d",
           "tumor_count": 545,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -191,7 +191,7 @@
           "type": "3d",
           "tumor_count": 12,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -199,7 +199,7 @@
           "type": "3d",
           "tumor_count": 15,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -207,7 +207,7 @@
           "type": "3d",
           "tumor_count": 11,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -215,7 +215,7 @@
           "type": "3d",
           "tumor_count": 2,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -223,7 +223,7 @@
           "type": "3d",
           "tumor_count": 1,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -231,7 +231,7 @@
           "type": "3d",
           "tumor_count": 2,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -239,7 +239,7 @@
           "type": "3d",
           "tumor_count": 1,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -247,7 +247,7 @@
           "type": "3d",
           "tumor_count": 2,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         },
         {
           "transcript_id": "ENST00000288602",
@@ -255,12 +255,12 @@
           "type": "3d",
           "tumor_count": 2,
           "version": null,
-          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ."
+          "numbering_note": "On GRCh38 the transcript record can't show which version of ENST00000288602 this hotspot's numbering uses, so it may differ. It is keyed to ENST00000288602, not the mskcc transcript ENST00000646891."
         }
       ],
       "note": null,
       "warnings": [
-        "On GRCh38, hotspot residues may be numbered differently from the transcripts they are keyed to (ENST00000288602): the transcript record can't show which version the hotspot data uses (BRAF's ENST00000288602 annotates V600E as V640E there, while its hotspots use V600)."
+        "On GRCh38, hotspot residues may be numbered differently from the transcripts they are keyed to (ENST00000288602) and from the mskcc transcript ENST00000646891: the transcript record can't show which version the hotspot data uses (for example, BRAF's ENST00000288602 annotates V600E as V640E there, while its hotspots use V600)."
       ],
       "provenance": {
         "build": "GRCh38",

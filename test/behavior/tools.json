@@ -1106,7 +1106,7 @@
         "properties": {
           "gene": {
             "type": "string",
-            "pattern": "^[A-Za-z][A-Za-z0-9-]{0,19}$",
+            "pattern": "^((?!ENS[TPG][0-9]|N[MP]_|rs[0-9])[A-Za-z][A-Za-z0-9-]{0,19})$",
             "description": "HGNC gene symbol, e.g. \"BRAF\". Synonyms are resolved to the official symbol."
           },
           "genome_build": {

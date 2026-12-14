@@ -362,7 +362,7 @@ describe('get_cancer_hotspots tool (A18)', () => {
   });
 
   it('returns INVALID_INPUT for a gene that is not a symbol, a bad build or isoform source, or an unknown argument, without calling upstream (X1)', async () => {
-    for (const args of [{ gene: 'BRAF V600E' }, { gene: '' }, { gene: 'BRAF', variant: 'x' }, {}, { gene: 'BRAF', genome_build: 'hg19' }, { gene: 'BRAF', isoform_source: 'ensembl' }]) {
+    for (const args of [{ gene: 'BRAF V600E' }, { gene: '' }, { gene: 'ENST00000288602' }, { gene: 'BRAF', variant: 'x' }, {}, { gene: 'BRAF', genome_build: 'hg19' }, { gene: 'BRAF', isoform_source: 'ensembl' }]) {
       const r = await call(args, noUpstream);
       expect(r.isError).toBe(true);
       expect((r.content as { text: string }[])[0]?.text).toMatch(/^INVALID_INPUT: /);
