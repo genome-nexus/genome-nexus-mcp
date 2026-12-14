@@ -1,0 +1,45 @@
+{
+  "arguments": {
+    "transcript_id": "ENST00000714358",
+    "genome_build": "GRCh38"
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "TP53 transcript ENST00000714358 (35 aa) on GRCh38: No Pfam domains are recorded for ENST00000714358 on GRCh38."
+      },
+      {
+        "type": "text",
+        "text": "{\"gene\":\"TP53\",\"transcript_id\":\"ENST00000714358\",\"protein_id\":\"ENSP00000519625\",\"protein_length\":35,\"domains\":[],\"note\":\"No Pfam domains are recorded for ENST00000714358 on GRCh38.\",\"warnings\":[],\"provenance\":{\"build\":\"GRCh38\",\"build_defaulted\":false,\"upstream_host\":\"grch38.genomenexus.org\",\"genome_nexus_version\":\"1.4.1\",\"transcript_id\":\"ENST00000714358\",\"isoform_source\":null,\"data_notes\":[\"GRCh38 results come from older Genome Nexus server software and data, with VEP taken live from Ensembl, so they can change without notice.\"],\"data_sources\":[{\"source\":\"Ensembl\",\"version\":null,\"licence_url\":\"https://www.ensembl.org/info/about/legal/disclaimer.html\"}]}}"
+      }
+    ],
+    "structuredContent": {
+      "gene": "TP53",
+      "transcript_id": "ENST00000714358",
+      "protein_id": "ENSP00000519625",
+      "protein_length": 35,
+      "domains": [],
+      "note": "No Pfam domains are recorded for ENST00000714358 on GRCh38.",
+      "warnings": [],
+      "provenance": {
+        "build": "GRCh38",
+        "build_defaulted": false,
+        "upstream_host": "grch38.genomenexus.org",
+        "genome_nexus_version": "1.4.1",
+        "transcript_id": "ENST00000714358",
+        "isoform_source": null,
+        "data_notes": [
+          "GRCh38 results come from older Genome Nexus server software and data, with VEP taken live from Ensembl, so they can change without notice."
+        ],
+        "data_sources": [
+          {
+            "source": "Ensembl",
+            "version": null,
+            "licence_url": "https://www.ensembl.org/info/about/legal/disclaimer.html"
+          }
+        ]
+      }
+    }
+  }
+}

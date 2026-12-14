@@ -55,6 +55,15 @@ const HOTSPOT_CALLS: Readonly<Record<string, Record<string, unknown>>> = {
   'unknown-gene-grch37': { gene: 'NOTAGENE1', genome_build: 'GRCh37' },
 };
 
+/** Fixed get_protein_domains calls. */
+const DOMAIN_CALLS: Readonly<Record<string, Record<string, unknown>>> = {
+  'braf-grch37': { gene: 'BRAF', genome_build: 'GRCh37' },
+  'transcript-grch38': { transcript_id: 'ENST00000288602', genome_build: 'GRCh38' },
+  'no-protein-grch37': { gene: 'MALAT1', genome_build: 'GRCh37' },
+  'no-domains-grch38': { transcript_id: 'ENST00000714358', genome_build: 'GRCh38' },
+  'unknown-transcript-grch37': { transcript_id: 'ENST00000000001', genome_build: 'GRCh37' },
+};
+
 /** Fixed lookup_gene calls. */
 const GENE_CALLS: Readonly<Record<string, Record<string, unknown>>> = {
   'braf-grch38': { gene: 'BRAF', genome_build: 'GRCh38' },
@@ -98,6 +107,12 @@ describe('behaviour snapshots', () => {
     await expect(json({ arguments: args, result })).toMatchFileSnapshot(snapshot(`lookup_gene/${name}`));
   });
 
+  it.each(Object.entries(DOMAIN_CALLS))('get_protein_domains: %s', async (name, args) => {
+    const client = await connect();
+    const result = await client.callTool({ name: 'get_protein_domains', arguments: args });
+    await expect(json({ arguments: args, result })).toMatchFileSnapshot(snapshot(`get_protein_domains/${name}`));
+  });
+
   it('has no snapshot file that no test writes', () => {
     const dir = fileURLToPath(new URL('./behavior', import.meta.url));
     const files = readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -111,6 +126,7 @@ describe('behaviour snapshots', () => {
       ...Object.keys(INFO_CALLS).map((name) => join('get_server_info', `${name}.json`)),
       ...Object.keys(HOTSPOT_CALLS).map((name) => join('get_cancer_hotspots', `${name}.json`)),
       ...Object.keys(GENE_CALLS).map((name) => join('lookup_gene', `${name}.json`)),
+      ...Object.keys(DOMAIN_CALLS).map((name) => join('get_protein_domains', `${name}.json`)),
     ];
     expect(files).toEqual(expected.sort());
   });

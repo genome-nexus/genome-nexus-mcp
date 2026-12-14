@@ -1,0 +1,70 @@
+{
+  "arguments": {
+    "gene": "BRAF",
+    "genome_build": "GRCh37"
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "BRAF mskcc transcript ENST00000288602 (766 aa) on GRCh37: 3 Pfam domains: PF02196 RBD 156-227; PF00130 C1_1 235-280; PF07714 Pkinase_Tyr 458-712."
+      },
+      {
+        "type": "text",
+        "text": "{\"gene\":\"BRAF\",\"transcript_id\":\"ENST00000288602\",\"protein_id\":\"ENSP00000288602\",\"protein_length\":766,\"domains\":[{\"accession\":\"PF02196\",\"name\":\"RBD\",\"description\":\"Raf-like Ras-binding domain\",\"start\":156,\"end\":227},{\"accession\":\"PF00130\",\"name\":\"C1_1\",\"description\":\"Phorbol esters/diacylglycerol binding domain (C1 domain)\",\"start\":235,\"end\":280},{\"accession\":\"PF07714\",\"name\":\"Pkinase_Tyr\",\"description\":\"Protein tyrosine kinase\",\"start\":458,\"end\":712}],\"note\":null,\"warnings\":[],\"provenance\":{\"build\":\"GRCh37\",\"build_defaulted\":false,\"upstream_host\":\"www.genomenexus.org\",\"genome_nexus_version\":\"2.2.3\",\"transcript_id\":\"ENST00000288602\",\"isoform_source\":\"mskcc\",\"data_notes\":[],\"data_sources\":[{\"source\":\"Ensembl\",\"version\":null,\"licence_url\":\"https://www.ensembl.org/info/about/legal/disclaimer.html\"},{\"source\":\"Pfam\",\"version\":\"32.0\",\"licence_url\":\"https://pfam-docs.readthedocs.io/en/latest/\"}]}}"
+      }
+    ],
+    "structuredContent": {
+      "gene": "BRAF",
+      "transcript_id": "ENST00000288602",
+      "protein_id": "ENSP00000288602",
+      "protein_length": 766,
+      "domains": [
+        {
+          "accession": "PF02196",
+          "name": "RBD",
+          "description": "Raf-like Ras-binding domain",
+          "start": 156,
+          "end": 227
+        },
+        {
+          "accession": "PF00130",
+          "name": "C1_1",
+          "description": "Phorbol esters/diacylglycerol binding domain (C1 domain)",
+          "start": 235,
+          "end": 280
+        },
+        {
+          "accession": "PF07714",
+          "name": "Pkinase_Tyr",
+          "description": "Protein tyrosine kinase",
+          "start": 458,
+          "end": 712
+        }
+      ],
+      "note": null,
+      "warnings": [],
+      "provenance": {
+        "build": "GRCh37",
+        "build_defaulted": false,
+        "upstream_host": "www.genomenexus.org",
+        "genome_nexus_version": "2.2.3",
+        "transcript_id": "ENST00000288602",
+        "isoform_source": "mskcc",
+        "data_notes": [],
+        "data_sources": [
+          {
+            "source": "Ensembl",
+            "version": null,
+            "licence_url": "https://www.ensembl.org/info/about/legal/disclaimer.html"
+          },
+          {
+            "source": "Pfam",
+            "version": "32.0",
+            "licence_url": "https://pfam-docs.readthedocs.io/en/latest/"
+          }
+        ]
+      }
+    }
+  }
+}

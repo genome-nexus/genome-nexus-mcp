@@ -1574,6 +1574,249 @@
       }
     },
     {
+      "name": "get_protein_domains",
+      "title": "A transcript's protein domains",
+      "description": "List the Pfam domains of a gene's isoform-source transcript, or of a named Ensembl transcript: each domain's accession, name and start and end residues. Residues are in that transcript's own protein numbering, which can differ between transcripts (on GRCh38, ENST00000288602's kinase domain starts 40 residues later than the mskcc transcript's). Uses the server's default build unless genome_build is given.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "gene": {
+            "description": "HGNC gene symbol, e.g. \"BRAF\": the isoform source's transcript for it is used. Give gene or transcript_id, not both.",
+            "type": "string",
+            "pattern": "^((?!ENS[TPG][0-9]|N[MP]_|rs[0-9])[A-Za-z][A-Za-z0-9-]{0,19})$"
+          },
+          "transcript_id": {
+            "description": "Ensembl transcript ID, e.g. \"ENST00000288602\"; a version is dropped. Give gene or transcript_id, not both.",
+            "type": "string",
+            "pattern": "^ENST[0-9]{11}(\\.[0-9]{1,3})?$"
+          },
+          "genome_build": {
+            "description": "Genome build: \"GRCh37\" (hg19) or \"GRCh38\" (hg38). Defaults to the server's default build.",
+            "type": "string",
+            "enum": [
+              "GRCh37",
+              "GRCh38"
+            ]
+          },
+          "isoform_source": {
+            "description": "With gene, which isoform source picks the transcript: \"mskcc\" (default unless configured otherwise) or \"uniprot\". Leave it out with transcript_id.",
+            "type": "string",
+            "enum": [
+              "mskcc",
+              "uniprot"
+            ]
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "gene": {
+            "description": "The official gene symbol on the transcript record.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "transcript_id": {
+            "type": "string"
+          },
+          "protein_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "protein_length": {
+            "description": "In amino acids.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "domains": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "accession": {
+                      "type": "string",
+                      "description": "Pfam accession, e.g. PF07714."
+                    },
+                    "name": {
+                      "description": "Pfam's short name; null when the Pfam endpoint has no entry for the accession (a warning says so).",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "description": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "start": {
+                      "description": "First residue, in this transcript's protein numbering.",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "end": {
+                      "description": "Last residue.",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "accession",
+                    "name",
+                    "description",
+                    "start",
+                    "end"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "By start. Empty, with a note, when the transcript has no domains; null when upstream gave no domain list for a protein-coding transcript (unavailable, with a warning)."
+          },
+          "note": {
+            "description": "Set when the transcript has no domains: an empty list is a result, not an error.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Read these before interpreting the result."
+          },
+          "provenance": {
+            "type": "object",
+            "properties": {
+              "build": {
+                "type": "string",
+                "enum": [
+                  "GRCh37",
+                  "GRCh38"
+                ]
+              },
+              "build_defaulted": {
+                "type": "boolean"
+              },
+              "upstream_host": {
+                "type": "string"
+              },
+              "genome_nexus_version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "transcript_id": {
+                "type": "string",
+                "description": "The transcript the domains are for."
+              },
+              "isoform_source": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "mskcc",
+                      "uniprot"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The isoform source that picked the transcript; null when transcript_id was given."
+              },
+              "data_notes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "data_sources": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "licence_url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "version",
+                    "licence_url"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Each source of data in this response, with the version upstream reports (null when it reports none) and a URL for its licence."
+              }
+            },
+            "required": [
+              "build",
+              "build_defaulted",
+              "upstream_host",
+              "genome_nexus_version",
+              "transcript_id",
+              "isoform_source",
+              "data_notes",
+              "data_sources"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "gene",
+          "transcript_id",
+          "protein_id",
+          "protein_length",
+          "domains",
+          "note",
+          "warnings",
+          "provenance"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
       "name": "get_server_info",
       "title": "Genome Nexus server information",
       "description": "Report, for each genome build, whether this server has it turned off or can reach Genome Nexus for it, the Genome Nexus server version, the VEP versions, every data source upstream lists with its version, and the data notes. Use it to answer which build has a data source or which version it uses, or to check that a build is up before annotating.",
