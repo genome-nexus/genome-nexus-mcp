@@ -14,7 +14,8 @@
 // main is the real backstop for pushes. Add a regression test for each bypass found in practice.
 // The SHA check (#75) reads text in the command and in the regular files named by -F key=@file, --input, $(cat file …),
 // `cat file …` and $(< file); it doesn't see a body read from stdin through a redirect or a pipe from a file
-// (cat f | gh api --input -), read by another command in a substitution ($(head f), $(jq … f), $(cat f | …)),
+// (cat f | gh api --input -), read by another command or form in a substitution ($(head f), $(jq … f), $(cat f | …),
+// $(cat < f), $(cat "path with spaces")), from a process substitution (-F body=@<(cat f)),
 // held in a variable, or in a file it can't find (written earlier in a directory it can't track), and it checks
 // only full 40-character SHAs, not short ones or those in commit messages.
 // Decisions: "deny" blocks, "ask" raises a permission prompt, null leaves the normal permission flow.
@@ -373,7 +374,10 @@ function readPostFiles(files, ctx) {
     for (const p of new Set(isAbsolute(g) ? [g] : dirs.map((d) => resolve(d, g)))) {
       let st;
       try { st = statSync(p); } catch { continue; }
-      if (!st.isFile()) return { denied: deny(`${f} is not a regular file; post a body from a regular file, so the guard can check its commit SHAs (#75)`) };
+      let real = p;
+      try { real = realpathSync(p); } catch { /* checked as given */ }
+      // /proc and /sys files look regular (size 0) but can block a read (/proc/kmsg).
+      if (!st.isFile() || /^\/(proc|sys|dev)(\/|$)/.test(real)) return { denied: deny(`${f} is not a regular file; post a body from a regular file, so the guard can check its commit SHAs (#75)`) };
       if (st.size > MAX_POST_FILE) return { denied: deny(`${f} is larger than 1 MB; the guard reads post bodies up to 1 MB (#75)`) };
       try { texts.push(readFileSync(p, 'utf8')); } catch { /* unreadable: the post fails too */ }
     }

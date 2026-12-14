@@ -460,6 +460,7 @@ test('commit SHAs in posted text must resolve (#75)', async () => {
       `${post} -f body="\`cat ${join(tmp, 'bad.md')}\`"`, `${post} -f body="$(cat ${join(tmp, 'good.md')} ${join(tmp, 'bad.md')})"`,
       `${post} -F body=@/dev/zero ; git status`, `${post} --input /dev/null`, `${post} -f body="$(cat /dev/zero)"`,
       `${post} -F body=@${join(tmp, 'fifo')}`, `${post} -F body=@${join(tmp, 'big.md')}`,
+      `${post} -F body=@/proc/self/status`, `${post} --input /sys/kernel/uevent_seqnum`,
     ];
     for (const cmd of denied) assert.equal(d(cmd, c), 'deny', cmd);
     assert.equal(decide(`gh api -X PUT repos/o/r/pulls/3/merge -f sha=${GOOD}`, c)?.decision, 'ask');
