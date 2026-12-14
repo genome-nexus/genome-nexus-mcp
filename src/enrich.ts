@@ -332,7 +332,7 @@ export interface Carried {
 /**
  * E2: every source whose data the response carries, with upstream's version for it (null if unknown). An
  * enrichment's source is listed only when upstream sent its block, even if that block holds no record.
- * Hotspot hits carry their own data version, which wins over /version's when they agree.
+ * Hotspot hits carry their own data versions, which win over /version's: every version they carry is listed.
  */
 export function dataSources(carried: Carried, enriched: Enrichments | null, sent: readonly Include[], versionBody: unknown): DataSource[] {
   const hits = enriched?.hotspots?.status === 'found' || enriched?.hotspots?.status === 'possible' ? enriched.hotspots.hits : [];
