@@ -35,11 +35,11 @@ export const findVariantsOutput = z.object({
   candidates: z
     .array(
       z.object({
-        hgvsg: nullableString.describe('Genomic HGVS, verified by annotating it; null for a change that is not a single-nucleotide change (a warning says so).'),
+        hgvsg: nullableString.describe('Genomic HGVS, verified by annotating it; null when the change was resolved on the transcript and is not a single-nucleotide change (a warning says so).'),
         chromosome: nullableString,
         start: z.number().nullable(),
         end: z.number().nullable(),
-        ref: nullableString.describe('null on GRCh38 for a change that is not a single-nucleotide change, whose alleles upstream may give on the transcript strand.'),
+        ref: nullableString.describe('null on GRCh38 when the change was resolved on the transcript and is not a single-nucleotide change: upstream may give its alleles on the transcript strand.'),
         alt: nullableString,
         transcript_id: z.string().describe('The transcript the change was read on.'),
       }),

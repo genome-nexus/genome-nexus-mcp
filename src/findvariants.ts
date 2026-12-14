@@ -20,12 +20,12 @@ export interface FindVariantsArgs {
 }
 
 export interface VariantCandidate {
-  /** null for a change that isn't an SNV, for which no genomic HGVS is built (I5a). */
+  /** null when the change was resolved on the transcript and isn't an SNV, for which no genomic HGVS is built (I5a); search's candidates keep theirs. */
   readonly hgvsg: string | null;
   readonly chromosome: string | null;
   readonly start: number | null;
   readonly end: number | null;
-  /** null on GRCh38 for a change that isn't an SNV, whose alleles upstream may give on the transcript strand (I5a). */
+  /** null on GRCh38 when the change was resolved on the transcript and isn't an SNV, whose alleles upstream may give on the transcript strand (I5a). */
   readonly ref: string | null;
   readonly alt: string | null;
   readonly transcript_id: string;
