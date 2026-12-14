@@ -7,7 +7,7 @@ import type { Build } from './config.js';
 import { GRCH38_HOTSPOTS_MISSED, hotspots, type Enrichments, type HotspotHit, type HotspotsEnrichment } from './enrich.js';
 import { GnError } from './errors.js';
 import { num, record, text } from './fields.js';
-import { GENE_SYMBOL } from './input.js';
+import { UPSTREAM_SYMBOL } from './input.js';
 
 type Kind = 'missense' | 'splice' | 'inframe';
 
@@ -137,13 +137,16 @@ export async function hotspotsOfGene(client: GenomeNexusClient, build: Build, ge
   return found.status === 'found' ? [...found.hits] : [];
 }
 
+/** X1: an Ensembl transcript ID from upstream, sent in a request body only when it looks like one. */
+const ensemblTranscript = (id: string | null): string | null => (id !== null && /^ENST[0-9]{11}(\.[0-9]+)?$/.test(id) ? id : null);
+
 /**
  * A5's gene hotspots. A failed request, or one not finished by the call's deadline, gives why instead of
  * failing the call (A5, E5b).
  */
 async function geneHotspots(client: GenomeNexusClient, build: Build, gene: string, selected: string | null, deadline: Deadline): Promise<GeneHotspots> {
   // X1: the symbol is upstream's, so it goes into a request only when it is a valid one.
-  if (!GENE_SYMBOL.test(gene)) return { failed: "couldn't run, because upstream's gene symbol isn't a valid one" };
+  if (!UPSTREAM_SYMBOL.test(gene)) return { failed: "couldn't run, because upstream's gene symbol isn't a valid one" };
   try {
     // As get_cancer_hotspots does, the selected transcript is asked for too, in case the gene's list leaves it out.
     return await hotspotsOfGene(client, build, gene, deadline, selected === null ? [] : [selected]);
@@ -167,7 +170,7 @@ export function crossCheck(build: Build, gene: string, variants: readonly Compar
   if ('failed' in hits) {
     return {
       hotspots: { status: 'unavailable' },
-      warnings: [`Upstream's hotspot annotation found none, and the cross-check across ${GENE_SYMBOL.test(gene) ? `${gene}'s` : "the gene's"} transcripts ${hits.failed}, so hotspots are unavailable for this call.`],
+      warnings: [`Upstream's hotspot annotation found none, and the cross-check across ${UPSTREAM_SYMBOL.test(gene) ? `${gene}'s` : "the gene's"} transcripts ${hits.failed}, so hotspots are unavailable for this call.`],
     };
   }
   const selected = variants.find((v) => v.isoform === 'selected');
@@ -225,7 +228,7 @@ export function startCrossCheck(
 ): Promise<GeneHotspots> | null {
   if (enriched.hotspots?.status !== 'none_found' || variant.gene === null) return null;
   if (!mskccToCome && compared(variant.selected, 'selected', variant.facts) === null) return null;
-  const fetching = geneHotspots(client, build, variant.gene, text(variant.selected['transcriptId']), deadline);
+  const fetching = geneHotspots(client, build, variant.gene, ensemblTranscript(text(variant.selected['transcriptId'])), deadline);
   fetching.catch(() => undefined); // awaited in withCrossCheck; until then, a failure isn't unhandled
   return fetching;
 }

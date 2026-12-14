@@ -142,7 +142,7 @@ describe('find_variants on recorded responses (A15)', () => {
   it.each(['GRCh37', 'GRCh38'] as const)('returns NOT_FOUND for an unknown gene on %s (I7)', async (build) => {
     const e = await failure(find({ query: 'NOTAGENE1 V600E', genome_build: build }));
     expect(e.code).toBe('NOT_FOUND');
-    expect(e.message).toBe(`Gene symbol NOTAGENE1 is not known to Genome Nexus on ${build}. Check the symbol: give the official HGNC symbol.`);
+    expect(e.message).toBe(`Gene symbol NOTAGENE1 is not known to Genome Nexus on ${build}. Check the symbol and the build: give the official HGNC symbol.`);
   });
 });
 

@@ -4,7 +4,7 @@
 import { path, type Deadline, type GenomeNexusClient } from './client.js';
 import type { Build, IsoformSource } from './config.js';
 import { GnError } from './errors.js';
-import { GENE_SYMBOL } from './input.js';
+import { UPSTREAM_SYMBOL } from './input.js';
 import { record, text } from './fields.js';
 
 export interface GeneTranscript {
@@ -40,7 +40,7 @@ export async function geneTranscript(
   const symbols = body['hugoSymbols'];
   const symbol = Array.isArray(symbols) ? text(symbols[0]) : null;
   // X1: upstream's symbol goes into later requests (I3's search keyword), so only a valid one is kept.
-  return { symbol: symbol !== null && GENE_SYMBOL.test(symbol) ? symbol : null, transcriptId, proteinId: text(body['proteinId']) };
+  return { symbol: symbol !== null && UPSTREAM_SYMBOL.test(symbol) ? symbol : null, transcriptId, proteinId: text(body['proteinId']) };
 }
 
 /** The isoform source's transcript record for a gene symbol; `NOT_FOUND` for an unknown symbol (I7). */
@@ -56,7 +56,7 @@ export async function canonicalTranscript(
   } catch (err) {
     const upstreamText = err instanceof GnError ? err.details.upstreamText : undefined;
     if (err instanceof GnError && err.details.status === 404 && upstreamText !== undefined && unknownSymbol(upstreamText, gene)) {
-      throw new GnError('NOT_FOUND', `Gene symbol ${gene} is not known to Genome Nexus on ${build}. Check the symbol: give the official HGNC symbol.`, { status: 404, upstreamText });
+      throw new GnError('NOT_FOUND', `Gene symbol ${gene} is not known to Genome Nexus on ${build}. Check the symbol and the build: give the official HGNC symbol.`, { status: 404, upstreamText });
     }
     throw err;
   }

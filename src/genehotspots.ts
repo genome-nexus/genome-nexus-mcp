@@ -7,7 +7,7 @@ import type { Build, Config, IsoformSource } from './config.js';
 import { hotspotSources, type DataSource, type HotspotHit } from './enrich.js';
 import { GnError } from './errors.js';
 import { hotspotsOfGene } from './hotspots.js';
-import { GENE_SYMBOL } from './input.js';
+import { UPSTREAM_SYMBOL } from './input.js';
 import { GRCH38_NOTE, upstreamHost, version, versionOf } from './provenance.js';
 import { geneTranscript } from './resolve.js';
 
@@ -51,7 +51,7 @@ export async function geneHotspots(client: GenomeNexusClient, config: Config, ar
   try {
     const selected = await geneTranscript(client, build, args.gene, isoform, deadline);
     // X1: an upstream symbol goes into a request only when it is a valid symbol.
-    const symbol = selected.symbol !== null && GENE_SYMBOL.test(selected.symbol) ? selected.symbol : args.gene;
+    const symbol = selected.symbol !== null && UPSTREAM_SYMBOL.test(selected.symbol) ? selected.symbol : args.gene;
     const hits = await hotspotsOfGene(client, build, symbol, deadline, [selected.transcriptId]);
     const hotspots = hits.map((hit): GeneHotspot => ({ ...hit, numbering_note: numberingNote(build, hit, selected.transcriptId, isoform) }));
     const warnings: string[] = [];

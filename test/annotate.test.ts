@@ -559,7 +559,7 @@ describe('annotateVariant input and errors', () => {
   });
 
   it("puts the asked-for symbol, not upstream's, in the search keyword when upstream's isn't a gene symbol (I3, X1)", async () => {
-    // Faked: no recording has an invalid symbol; this is a value upstream can't be made to return on demand.
+    // Faked: recorded symbols hold letters, digits, '.' and '-' (AC000111.3); one with '&' or a space can't be made to come back on demand.
     const { fetch, urls } = fake((url) => {
       const u = new URL(url);
       if (isCanonical(url)) return { transcriptId: 'ENST1', proteinId: 'ENSP1', hugoSymbols: ['G&keyword=x y'] };
@@ -1170,7 +1170,7 @@ describe('gene and change input on recorded responses (T3.1)', () => {
   it.each(['GRCh37', 'GRCh38'] as const)('returns NOT_FOUND for an unknown gene on %s (I7)', async (build) => {
     const e = await failure(annotate({ variant: 'NOTAGENE1 V600E', genome_build: build }));
     expect(e.code).toBe('NOT_FOUND');
-    expect(e.message).toBe(`Gene symbol NOTAGENE1 is not known to Genome Nexus on ${build}. Check the symbol: give the official HGNC symbol.`);
+    expect(e.message).toBe(`Gene symbol NOTAGENE1 is not known to Genome Nexus on ${build}. Check the symbol and the build: give the official HGNC symbol.`);
   });
 
   it('returns REF_MISMATCH when the reference amino acid is wrong for the transcript (I2, E7)', async () => {
@@ -1734,19 +1734,40 @@ describe('the hotspot cross-check (A5, T3.4)', () => {
 
   it("adds the selected transcript to the gene's transcripts it asks hotspots for, as get_cancer_hotspots does (A5)", async () => {
     // Faked: in the recordings the selected transcript is always among the gene's; this checks the request A5 sends when it isn't.
-    const { fetch: answer } = upstream([{ transcriptId: 'ENST1', hotspots: [v600('ENST1')] }], { transcripts: [{ transcriptId: 'ENST2' }] });
+    const id = 'ENST00000288602';
+    const { fetch: answer } = upstream([{ transcriptId: id, hotspots: [v600(id)] }], { transcripts: [{ transcriptId: 'ENST2' }], summaries: { mskcc: { ...V600E, transcriptId: id } } });
     const sent: unknown[] = [];
     const fetch: FetchLike = (url, init) => {
       if (new URL(url).pathname === '/cancer_hotspots/transcript') sent.push(JSON.parse(String(init.body)));
       return answer(url, init);
     };
     const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['hotspots'] }, {}, fetch);
-    expect(sent).toEqual([['ENST2', 'ENST1']]);
+    expect(sent).toEqual([['ENST2', id]]);
     expect(a.enrichments?.hotspots).toMatchObject({ status: 'found', found_by: 'cross_check' });
   });
 
+  it("doesn't add a selected transcript ID that isn't an Ensembl one to the hotspot request (A5, X1)", async () => {
+    // Faked: recorded transcript IDs are all ENST followed by 11 digits.
+    const { fetch: answer } = upstream([], { transcripts: [{ transcriptId: 'ENST2' }], summaries: { mskcc: { ...V600E, transcriptId: 'ENST1&x=1' } } });
+    const sent: unknown[] = [];
+    const fetch: FetchLike = (url, init) => {
+      if (new URL(url).pathname === '/cancer_hotspots/transcript') sent.push(JSON.parse(String(init.body)));
+      return answer(url, init);
+    };
+    await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['hotspots'] }, {}, fetch);
+    expect(sent).toEqual([['ENST2']]);
+  });
+
+  it("runs the cross-check for a clone-based gene name as upstream records them, such as AC000111.3 (A5, X1)", async () => {
+    const { fetch, calls } = upstream([], { summaries: { mskcc: { ...V600E, hugoGeneSymbol: 'AC000111.3' } } });
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['hotspots'] }, {}, fetch);
+    expect(a.enrichments?.hotspots).toEqual({ status: 'none_found' });
+    expect(calls).toContain('GET /ensembl/transcript');
+    expect(calls).toContain('POST /cancer_hotspots/transcript');
+  });
+
   it("makes hotspots unavailable, sending nothing for the gene, when upstream's gene symbol isn't one (A5, X1)", async () => {
-    // Faked: no recording has an invalid symbol; this is a value upstream can't be made to return on demand.
+    // Faked: recorded symbols hold letters, digits, '.' and '-' (AC000111.3); one with '&' or a space can't be made to come back on demand.
     const { fetch, calls } = upstream([{ transcriptId: 'ENST1', hotspots: [v600('ENST1')] }], { summaries: { mskcc: { ...V600E, hugoGeneSymbol: 'BRAF&x=1' } } });
     const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['hotspots'] }, {}, fetch);
     expect(a.enrichments?.hotspots).toEqual({ status: 'unavailable' });
@@ -1868,7 +1889,8 @@ describe('the hotspot cross-check (A5, T3.4)', () => {
   });
 
   it("asks for the selected transcript's hotspots when upstream lists no transcript for the gene, and finds none (A5)", async () => {
-    const { fetch, calls } = upstream([{ transcriptId: 'ENST1', hotspots: [] }], { transcripts: [] });
+    const id = 'ENST00000288602';
+    const { fetch, calls } = upstream([{ transcriptId: id, hotspots: [] }], { transcripts: [], summaries: { mskcc: { ...V600E, transcriptId: id } } });
     const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['hotspots'] }, {}, fetch);
     expect(a.enrichments?.hotspots).toEqual({ status: 'none_found' });
     expect(calls).toContain('GET /ensembl/transcript');

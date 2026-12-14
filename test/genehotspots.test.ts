@@ -100,7 +100,7 @@ describe('get_cancer_hotspots on recorded responses (A18)', () => {
   it.each(['GRCh37', 'GRCh38'] as const)('returns NOT_FOUND naming the build for an unknown gene on %s (I7, B4)', async (build) => {
     const e = await failure(hotspots({ gene: 'NOTAGENE1', genome_build: build }));
     expect(e.code).toBe('NOT_FOUND');
-    expect(e.message).toBe(`Gene symbol NOTAGENE1 is not known to Genome Nexus on ${build}. Check the symbol: give the official HGNC symbol.`);
+    expect(e.message).toBe(`Gene symbol NOTAGENE1 is not known to Genome Nexus on ${build}. Check the symbol and the build: give the official HGNC symbol.`);
     expect(e.details).toMatchObject({ build, buildDefaulted: false });
   });
 });
