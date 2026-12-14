@@ -238,5 +238,15 @@
     "criteria": ["I8"],
     "findings": ["F16"],
     "verified": "GRCh37 /annotation/NM_004985.4:c.35G>A?isoformOverrideSource=mskcc: \"Could not get a Transcript object for 'NM_004985.4'\"; /annotation/NM_004985:c.35G>A: p.G12D on ENST00000311936 (refSeq NM_004985.3)"
+  },
+  {
+    "id": "q25",
+    "question": "On GRCh37, Genome Nexus can't annotate ENST00000646891.2:c.1799T>A. Is that because GRCh37 doesn't have the transcript, or because the change doesn't match it? Answer transcript or change.",
+    "answer": "transcript",
+    "tier": "pr",
+    "milestone": "M3",
+    "criteria": ["I7"],
+    "findings": ["F23", "F24"],
+    "verified": "GRCh37 /annotation/ENST00000646891.2:c.1799T>A?isoformOverrideSource=mskcc: \"Could not get a Transcript object for 'ENST00000646891'\"; GRCh37 /ensembl/transcript/ENST00000646891: HTTP 200, empty body; GRCh38 /ensembl/transcript/ENST00000646891: BRAF, ENSP00000493543"
   }
 ]

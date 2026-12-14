@@ -1297,6 +1297,8 @@ describe('transcript HGVS input on recorded responses (T3.2)', () => {
     expect(e.code).toBe('REF_MISMATCH');
     expect(e.message).toContain("doesn't match the reference sequence of ENST00000288602 on GRCh37");
     expect(urls.some((u) => new URL(u).host === 'grch38.genomenexus.org')).toBe(false);
+    // Upstream's message ends "Could not get a Transcript object for 'ENST00000288602'", which isn't I7's case.
+    expect(urls.some((u) => new URL(u).pathname.startsWith('/ensembl/transcript'))).toBe(false);
   });
 
   it('warns when upstream reports the change on another transcript than the one it was given on', async () => {
@@ -1409,6 +1411,98 @@ describe('transcript HGVS input on recorded responses (T3.2)', () => {
     const e = await failure(annotate({ variant: 'NM_000001.1:c.35G>A', genome_build: 'GRCh37' }, {}, fetch));
     expect(e.code).toBe('UPSTREAM_ERROR');
     expect(e.details.upstreamText).toBe("Could not get a Transcript object for 'NM_000001.1'");
+  });
+
+  // I7: only /ensembl/transcript/{id}'s empty 200 body says an Ensembl transcript is unknown (F23, F24).
+  it.each([
+    ['GRCh37', 'ENST00000646891:c.1799T>A', 'ENST00000646891'],
+    ['GRCh37', 'ENST99999999999:c.1799T>A', 'ENST99999999999'],
+    ['GRCh38', 'ENST99999999999:c.1799T>A', 'ENST99999999999'],
+  ] as const)('returns NOT_FOUND for a transcript unknown on %s: %s (I7)', async (build, variant, id) => {
+    const { fetch, urls } = watched();
+    const e = await failure(annotate({ variant, genome_build: build }, {}, fetch));
+    expect(e.code).toBe('NOT_FOUND');
+    expect(e.message).toBe(`Transcript ${id} is not known to Genome Nexus on ${build}. Check the transcript ID and the build.`);
+    expect(urls.map((u) => new URL(u).pathname)).toContain(`/ensembl/transcript/${id}`);
+  });
+
+  it('looks a versioned transcript ID up without its version, and says so (q25: I7)', async () => {
+    // GRCh38 has ENST00000646891 (BRAF's mskcc transcript); GRCh37 doesn't.
+    const { fetch, urls } = watched();
+    const e = await failure(annotate({ variant: 'ENST00000646891.2:c.1799T>A', genome_build: 'GRCh37' }, {}, fetch));
+    expect(e.code).toBe('NOT_FOUND');
+    expect(e.message).toBe(
+      'Transcript ENST00000646891.2 is not known to Genome Nexus on GRCh37. It was looked up as ENST00000646891, without its version, ' +
+        "because Genome Nexus's transcript lookup answers every versioned ID as unknown. Check the transcript ID and the build.",
+    );
+    expect(urls.map((u) => new URL(u).pathname)).toContain('/ensembl/transcript/ENST00000646891');
+    expect(urls.some((u) => new URL(u).pathname === '/ensembl/transcript/ENST00000646891.2')).toBe(false);
+  });
+
+  it('quotes upstream, saying it has the transcript, for a position it cannot map on a known transcript (I7, E7)', async () => {
+    // Upstream's message ends "Could not get a Transcript object for 'ENST00000288602'" here too.
+    const e = await failure(annotate({ variant: 'ENST00000288602:c.99999T>A', genome_build: 'GRCh37' }));
+    expect(e.code).toBe('UPSTREAM_ERROR');
+    expect(e.message).toContain("Genome Nexus on GRCh37 has ENST00000288602, though upstream's annotation couldn't use it.");
+    expect(e.details.upstreamText).toContain('Unable to map the cDNA coordinates 99999-99999');
+  });
+
+  /** Upstream's "no Transcript object" answer for `id`, and `lookup` for /ensembl/transcript/{bare ID}. */
+  function noTranscript(id: string, lookup: () => Response) {
+    const bare = id.replace(/\.\d+$/, '');
+    const paths: string[] = [];
+    const fetch: FetchLike = (url) => {
+      const path = decodeURIComponent(new URL(url).pathname);
+      paths.push(path);
+      if (path === '/version') return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
+      if (path === `/ensembl/transcript/${bare}`) return Promise.resolve(lookup());
+      const body = { successfully_annotated: false, errorMessage: `Unable to parse HGVS notation '${id}:c.1799T>A': Could not get a Transcript object for '${bare}'` };
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+    };
+    return { fetch, paths };
+  }
+
+  it("quotes upstream when the transcript lookup finds the transcript, naming the version it dropped (I7, E7)", async () => {
+    const { fetch } = noTranscript('ENST00000000001.5', () => new Response(JSON.stringify({ transcriptId: 'ENST00000000001' }), { status: 200 }));
+    const e = await failure(annotate({ variant: 'ENST00000000001.5:c.1799T>A', genome_build: 'GRCh37' }, {}, fetch));
+    expect(e.code).toBe('UPSTREAM_ERROR');
+    expect(e.message).toContain('Genome Nexus on GRCh37 has ENST00000000001 (looked up without its version)');
+    expect(e.details.upstreamText).toContain("Could not get a Transcript object for 'ENST00000000001'");
+  });
+
+  it.each([
+    ['a 404, which an unknown route also gets', () => new Response('', { status: 404 }), 'UPSTREAM_ERROR', 404],
+    ['a 503 twice', () => new Response('', { status: 503 }), 'UPSTREAM_ERROR', 503],
+    ['a 200 with HTML', () => new Response('<html></html>', { status: 200 }), 'UPSTREAM_NON_JSON', undefined],
+  ] as const)('fails as E5–E6 say, not NOT_FOUND, when the transcript lookup gets %s (I7, E5a)', async (_what, lookup, code, status) => {
+    const { fetch, paths } = noTranscript('ENST00000000001', lookup);
+    const e = await failure(annotate({ variant: 'ENST00000000001:c.1799T>A', genome_build: 'GRCh37' }, {}, fetch));
+    expect(e.code).toBe(code);
+    expect(e.details.status).toBe(status);
+    expect(paths.filter((p) => p === '/ensembl/transcript/ENST00000000001').length).toBe(status === 503 ? 2 : 1);
+  });
+
+  it('times out the call when the deadline passes during the transcript lookup (I7, E5b)', async () => {
+    const fetch: FetchLike = (url, init) => {
+      const path = decodeURIComponent(new URL(url).pathname);
+      if (path === '/version') return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
+      if (path.startsWith('/ensembl/transcript/')) {
+        return new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true }));
+      }
+      const body = { successfully_annotated: false, errorMessage: "Could not get a Transcript object for 'ENST00000000001'" };
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+    };
+    const { client, config } = setup({}, fetch);
+    const e = await failure(annotateVariant(client, config, { variant: 'ENST00000000001:c.1799T>A', genome_build: 'GRCh37' }, callDeadline(100)));
+    expect(e.code).toBe('UPSTREAM_TIMEOUT');
+  });
+
+  it('makes no transcript lookup for a protein ID, which the lookup endpoint does not read (I7, E7)', async () => {
+    const { fetch, urls } = watched();
+    const e = await failure(annotate({ variant: 'ENSP99999999999:p.Val600Glu', genome_build: 'GRCh37' }, {}, fetch));
+    expect(e.code).toBe('UPSTREAM_ERROR');
+    expect(e.details.upstreamText).toContain("Could not get a Transcript object for 'ENSP99999999999'");
+    expect(urls.some((u) => new URL(u).pathname.startsWith('/ensembl/'))).toBe(false);
   });
 });
 
