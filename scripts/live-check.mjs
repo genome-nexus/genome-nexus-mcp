@@ -97,35 +97,47 @@ export function fence(text) {
   return '`'.repeat(Math.max(3, longest + 1));
 }
 
-/** Upstream text outside a code block, with `@` broken by a zero-width space so it notifies no one. */
-export function quiet(text) {
-  return text.replace(/@/g, '@\u200b');
+/** Upstream text as inline code, so it renders as written: no mention, link, reference or HTML comment. */
+export function code(text) {
+  const ticks = fence(text).slice(1);
+  return `${ticks} ${text.replace(/\n/g, ' ')} ${ticks}`;
 }
 
-/** The markdown report. `steps` is a list of { name, ok, failures }. */
+/**
+ * The markdown report. `steps` is a list of { name, ok, failures }. `text` lists every failure, for the run's
+ * artifact; `issue` lists at most FAILURE_LIMIT per step and shortens the diff until it fits REPORT_LIMIT.
+ */
 export function report({ date, runUrl, routes, steps, diffStat, diff }) {
   const drift = routes.length > 0 || steps.some((s) => !s.ok) || diff.trim() !== '';
-  const lines = [`Weekly live check of ${date}: ${drift ? 'drift found' : 'no drift'}.`];
-  if (runUrl) lines.push('', `Run: ${runUrl}`);
-  lines.push('', '### I7 routes, known IDs', '');
-  if (routes.length === 0) lines.push('Every route answered HTTP 200 with JSON on both builds.');
-  for (const r of routes) lines.push(`- ${r.build}: \`${r.url}\`: ${quiet(r.problem)}`);
-  lines.push('', '### Tests and steps on live data', '');
-  for (const s of steps) {
-    lines.push(`- \`${s.name}\`: ${s.ok ? 'passed' : 'failed'}`);
-    for (const f of s.failures.slice(0, FAILURE_LIMIT)) lines.push(`  - ${quiet(f)}`);
-    if (s.failures.length > FAILURE_LIMIT) lines.push(`  - … and ${s.failures.length - FAILURE_LIMIT} more; see the run's artifact`);
+  const render = (failureLimit, diffLimit) => {
+    const lines = [`Weekly live check of ${date}: ${drift ? 'drift found' : 'no drift'}.`];
+    if (runUrl) lines.push('', `Run: ${runUrl}`);
+    lines.push('', '### I7 routes, known IDs', '');
+    if (routes.length === 0) lines.push('Every route answered HTTP 200 with JSON on both builds.');
+    for (const r of routes) lines.push(`- ${r.build}: \`${r.url}\`: ${code(r.problem)}`);
+    lines.push('', '### Tests and steps on live data', '');
+    for (const s of steps) {
+      lines.push(`- \`${s.name}\`: ${s.ok ? 'passed' : 'failed'}`);
+      for (const f of s.failures.slice(0, failureLimit)) lines.push(`  - ${code(f)}`);
+      if (s.failures.length > failureLimit) lines.push(`  - … and ${s.failures.length - failureLimit} more; see the report in the run's artifact`);
+    }
+    lines.push('', '### Behaviour snapshots', '');
+    if (diff.trim() === '') {
+      lines.push('No snapshot changed.');
+    } else {
+      const shown = truncate(diff, diffLimit).trimEnd();
+      const [stat, block] = [fence(diffStat), fence(shown)];
+      lines.push('Changed snapshots:', '', stat, diffStat.trimEnd(), stat, '', '<details><summary>Diff</summary>', '', `${block}diff`, shown, block, '', '</details>');
+    }
+    return `${lines.join('\n')}\n`;
+  };
+  let diffLimit = DIFF_LIMIT;
+  let issue = render(FAILURE_LIMIT, diffLimit);
+  while (issue.length > REPORT_LIMIT && diffLimit > 0) {
+    diffLimit = Math.max(0, diffLimit - (issue.length - REPORT_LIMIT) - 1_000);
+    issue = render(FAILURE_LIMIT, diffLimit);
   }
-  lines.push('', '### Behaviour snapshots', '');
-  if (diff.trim() === '') {
-    lines.push('No snapshot changed.');
-  } else {
-    const shown = truncate(diff).trimEnd();
-    const [stat, block] = [fence(diffStat), fence(shown)];
-    lines.push('Changed snapshots:', '', stat, diffStat.trimEnd(), stat, '', '<details><summary>Diff</summary>', '', `${block}diff`, shown, block, '', '</details>');
-  }
-  const text = `${lines.join('\n')}\n`;
-  return { drift, text, issue: text.length <= REPORT_LIMIT ? text : `${text.slice(0, text.lastIndexOf('\n', REPORT_LIMIT))}\n\n… (the report is cut at ${REPORT_LIMIT} characters; the whole report is in the run's artifact)\n` };
+  return { drift, text: render(Infinity, Infinity), issue };
 }
 
 function run(command, args, env = {}) {

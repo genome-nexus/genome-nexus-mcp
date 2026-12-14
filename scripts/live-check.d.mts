@@ -7,7 +7,7 @@ export const DIFF_LIMIT: number;
 export const FAILURE_LIMIT: number;
 export const REPORT_LIMIT: number;
 export function fence(text: string): string;
-export function quiet(text: string): string;
+export function code(text: string): string;
 export function routeProblem(status: number, body: string): string | null;
 export function checkRoutes(
   fetchFn?: (url: string, init: RequestInit) => Promise<Response>,

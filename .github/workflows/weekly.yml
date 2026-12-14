@@ -44,7 +44,8 @@ jobs:
           path: live/
           if-no-files-found: ignore
       - name: Open or update the drift issue
-        if: steps.check.outcome == 'failure'
+        # failure() too: a failed npm ci, or a step cancelled at its timeout, still opens the issue.
+        if: failure() || steps.check.outcome == 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -58,8 +59,9 @@ jobs:
           fi
           printf '\n---\n_Opened by the weekly live check (.github/workflows/weekly.yml)._\n' >> body.md
           printf 'The weekly live check found drift, but its report could not be posted; see the run.\n\nRun: %s\n' "$RUN_URL" > short.md
-          number=$(gh api "repos/$REPO/issues?state=open&per_page=100" \
-            --jq "map(select(.pull_request == null and .user.login == \"github-actions[bot]\" and .title == \"$title\"))[0].number // empty")
+          numbers=$(gh api --paginate "repos/$REPO/issues?state=open&per_page=100" \
+            --jq ".[] | select(.pull_request == null and .user.login == \"github-actions[bot]\" and .title == \"$title\") | .number")
+          number=$(printf '%s\n' "$numbers" | head -n 1)
           if [ -n "$number" ]; then
             gh api "repos/$REPO/issues/$number/comments" -F body=@body.md --jq .html_url ||
               gh api "repos/$REPO/issues/$number/comments" -F body=@short.md --jq .html_url
