@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "https://grch38.genomenexus.org/pfam/domain",
+    "body": "[\"PF07714\",\"PF99999\"]"
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "[{\"pfamAccession\":\"PF07714\",\"name\":\"Pkinase_Tyr\",\"description\":\"Protein tyrosine kinase\"}]"
+  }
+}

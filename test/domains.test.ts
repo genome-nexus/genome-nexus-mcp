@@ -75,11 +75,11 @@ describe('get_protein_domains on recorded responses (A17)', () => {
     expect(r.domains?.find((d) => d.accession === 'PF07714')).toMatchObject({ start: 497, end: 752 });
   });
 
-  it('looks a versioned transcript ID up without its version, and says so (I7)', async () => {
-    const r = await domains({ transcript_id: 'ENST00000288602.6', genome_build: 'GRCh37' });
+  it.each(['6', '06'])('looks a versioned transcript ID up without its version, and says so (I7): version %s', async (v) => {
+    const r = await domains({ transcript_id: `ENST00000288602.${v}`, genome_build: 'GRCh37' });
     expect(r.transcript_id).toBe('ENST00000288602');
     expect(r.warnings).toEqual([
-      "ENST00000288602.6 was looked up as ENST00000288602, without its version, because Genome Nexus's transcript lookup answers every versioned ID as unknown.",
+      `ENST00000288602.${v} was looked up as ENST00000288602, without its version, because Genome Nexus's transcript lookup answers every versioned ID as unknown.`,
     ]);
   });
 
@@ -140,6 +140,23 @@ describe('get_protein_domains on recorded responses (A17)', () => {
     expect(r.gene).toBe('TP53');
     expect(r.warnings).toEqual(['Genome Nexus resolved the gene symbol p53 to TP53.']);
   });
+  // The transcript record is faked to list an accession Pfam doesn't have; the Pfam answer is recorded.
+  it.each(['GRCh37', 'GRCh38'] as const)("keeps a domain the Pfam endpoint leaves out, with a null name and a warning, on %s", async (build) => {
+    const fetch = faking((u) =>
+      isTranscriptRecord(u)
+        ? json({ ...BRAF_RECORD, pfamDomains: [{ pfamDomainId: 'PF07714', pfamDomainStart: 458, pfamDomainEnd: 712 }, { pfamDomainId: 'PF99999', pfamDomainStart: 10, pfamDomainEnd: 20 }, { pfamDomainStart: 30 }] })
+        : null,
+    );
+    const r = await domains({ transcript_id: 'ENST00000288602', genome_build: build }, {}, fetch);
+    expect(r.domains).toEqual([
+      { accession: 'PF99999', name: null, description: null, start: 10, end: 20 },
+      { accession: 'PF07714', name: 'Pkinase_Tyr', description: 'Protein tyrosine kinase', start: 458, end: 712 },
+    ]);
+    expect(r.warnings).toEqual([
+      "1 of the transcript's Pfam domain entries has no accession and is left out.",
+      "Genome Nexus's Pfam data has no entry for PF99999, so its name is unknown.",
+    ]);
+  });
 });
 
 describe('get_protein_domains on answers no recording shows', () => {
@@ -163,25 +180,6 @@ describe('get_protein_domains on answers no recording shows', () => {
     expect(r.note).toBeNull();
     expect(r.warnings).toEqual(['Genome Nexus for GRCh37 gave no Pfam domain list for ENST00000288602, which codes for a protein, so its domains are unavailable.']);
     expect(r.provenance.data_sources.map((s) => s.source)).toEqual(['Ensembl']);
-  });
-
-  it("keeps a domain the Pfam endpoint leaves out, with a null name and a warning", async () => {
-    const fetch = faking((u) =>
-      isTranscriptRecord(u)
-        ? json({ ...BRAF_RECORD, pfamDomains: [{ pfamDomainId: 'PF07714', pfamDomainStart: 458, pfamDomainEnd: 712 }, { pfamDomainId: 'PF99999', pfamDomainStart: 10, pfamDomainEnd: 20 }, { pfamDomainStart: 30 }] })
-        : isPfam(u)
-          ? json([{ pfamAccession: 'PF07714', name: 'Pkinase_Tyr', description: 'Protein tyrosine kinase' }])
-          : null,
-    );
-    const r = await domains({ transcript_id: 'ENST00000288602' }, {}, fetch);
-    expect(r.domains).toEqual([
-      { accession: 'PF99999', name: null, description: null, start: 10, end: 20 },
-      { accession: 'PF07714', name: 'Pkinase_Tyr', description: 'Protein tyrosine kinase', start: 458, end: 712 },
-    ]);
-    expect(r.warnings).toEqual([
-      "1 of the transcript's Pfam domain entries has no accession and is left out.",
-      "Genome Nexus's Pfam data has no entry for PF99999, so its name is unknown.",
-    ]);
   });
 
   it('sends each accession once to the Pfam endpoint', async () => {
