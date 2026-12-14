@@ -59,10 +59,10 @@ docker run --rm -p 127.0.0.1:3000:3000 --stop-timeout 70 \
 
 Behind a TLS-intercepting proxy, pass its CA bundle to the build as a secret, which isn't stored in the image: `docker build --secret id=ca,src=/path/to/ca.pem -t genome-nexus-mcp .`, adding `--network host` if only the host's network reaches the npm registry.
 
-- **Host check:** the container listens on `0.0.0.0`, and on any address other than localhost the server checks the `Host` header only when `GENOME_NEXUS_HTTP_ALLOWED_HOSTS` is set. Set it to the host names (with the port) that clients use, as above, so that a DNS-rebinding page can't reach the server. Bound to localhost, as from source by default, it accepts only this machine's own names.
+- **Host check:** the container listens on `0.0.0.0`, and listening on an address that isn't loopback, the server checks the `Host` header only when `GENOME_NEXUS_HTTP_ALLOWED_HOSTS` is set. Set it to the host names (with the port) that clients use, as above, so that a DNS-rebinding page can't reach the server. Listening on loopback, as from source by default, it accepts only this machine's own names.
 - **Origin check:** a request with an `Origin` header, as a browser sends, is refused unless that origin is in `GENOME_NEXUS_HTTP_ALLOWED_ORIGINS`.
 - **Publishing the port:** `-p 127.0.0.1:3000:3000` publishes it on this machine only.
-- **Stopping:** on `docker stop` (SIGTERM) the server stops taking requests and lets the ones in progress finish. A call can take up to `GENOME_NEXUS_CALL_TIMEOUT_MS` (60 s by default), longer than `docker stop`'s default 10 s, hence `--stop-timeout`.
+- **Stopping:** on `docker stop` (SIGTERM) the server stops taking requests and lets the ones in progress finish. A call can take up to `GENOME_NEXUS_CALL_TIMEOUT_MS`, or `GENOME_NEXUS_BATCH_TIMEOUT_MS` for `annotate_variants_batch` (60 s each by default), longer than `docker stop`'s default 10 s. Set `--stop-timeout` above the longer of the two: 70 s, as above, for the defaults.
 
 ## Settings
 
@@ -83,7 +83,7 @@ All are optional environment variables, from [`docs/spec.md` §9](docs/spec.md#9
 | `GENOME_NEXUS_HTTP_HOST` | `127.0.0.1`, the address to listen on over HTTP (`0.0.0.0` in the container) |
 | `GENOME_NEXUS_HTTP_PORT` | `3000`, the port to listen on over HTTP |
 | `GENOME_NEXUS_HTTP_ALLOWED_ORIGINS` | none: a comma-separated list of origins, such as `https://example.org`; a request whose `Origin` header names another origin is refused, and one with no `Origin` header is accepted |
-| `GENOME_NEXUS_HTTP_ALLOWED_HOSTS` | a comma-separated list of `Host` header values accepted, such as `localhost:3000,mcp.example.org`. Unset, a server bound to localhost accepts only this machine's own names with its port (`localhost:3000`, `127.0.0.1:3000`, `[::1]:3000`), and one bound to any other address doesn't check `Host` |
+| `GENOME_NEXUS_HTTP_ALLOWED_HOSTS` | a comma-separated list of `Host` header values accepted, such as `localhost:3000,mcp.example.org`. Unset, a server listening on a loopback address accepts only this machine's own names, such as `localhost:3000`, `127.0.0.1:3000` and `[::1]:3000`, and one listening on any other address doesn't check `Host` |
 
 ## Privacy
 
