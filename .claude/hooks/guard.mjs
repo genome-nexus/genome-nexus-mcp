@@ -17,7 +17,7 @@
 // (cat f | gh api --input -), read by another command or form in a substitution ($(head f), $(jq … f), $(cat f | …),
 // $(cat < f), $(cat "path with spaces")), from a process substitution (-F body=@<(cat f)),
 // held in a variable, or in a file it can't find (written earlier in a directory it can't track), and it checks
-// only full 40-character SHAs, not short ones or those in commit messages.
+// only full 40-character SHAs, not short ones or those in git commit messages (MCP file writes' messages are checked).
 // Decisions: "deny" blocks, "ask" raises a permission prompt, null leaves the normal permission flow.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
@@ -332,12 +332,16 @@ const OTHER_REPO = /(?:(?<![\w.\/-])([\w.-]+\/[\w.-]+)@|github\.com\/([\w.-]+\/[
 const BRANCH_OWNER = /^(origin|upstream|claude|refs|heads|remotes|feature|fix)$/i;
 // Total time for GitHub lookups in one decision; past it, a SHA counts as unresolved, so the hook stays within its timeout.
 const SHA_LOOKUP_BUDGET_MS = 20000;
+// One budget, origin and cache per command (decide) or MCP call, shared by all its gh api segments (#99).
+export const newShaLookups = () => ({ deadline: Date.now() + SHA_LOOKUP_BUDGET_MS, known: new Map(), origin: undefined });
 export function unresolvedShas(texts, ctx) {
-  let origin = '';
-  try { origin = ctx.originRepo(); } catch { /* every marked SHA then counts as another repository's */ }
-  const known = new Map();
-  const bad = [];
-  const deadline = Date.now() + SHA_LOOKUP_BUDGET_MS;
+  const st = ctx.shaLookups ?? newShaLookups();
+  if (st.origin === undefined) {
+    st.origin = '';
+    try { st.origin = ctx.originRepo(); } catch { /* every marked SHA then counts as another repository's */ }
+  }
+  const { known, deadline, origin } = st;
+  const bad = new Set();
   for (const text of texts) {
     const t = String(text ?? '');
     for (const m of t.matchAll(FULL_SHA)) {
@@ -349,11 +353,11 @@ export function unresolvedShas(texts, ctx) {
         let ok = false;
         try { ok = Date.now() < deadline && Boolean(ctx.commitExists(sha, { origin, deadline })); } catch { /* unresolved */ }
         known.set(sha, ok);
-        if (!ok) bad.push(sha);
       }
+      if (!known.get(sha)) bad.add(sha);
     }
   }
-  return bad;
+  return [...bad];
 }
 function checkShas(texts, ctx) {
   const bad = unresolvedShas(texts, ctx);
@@ -787,6 +791,7 @@ function wrapperChdir(words) {
 
 // Returns {decision, reason} or null. Deny wins over ask.
 export function decide(command, ctx, depth = 0) {
+  ctx = { ...ctx, command: ctx.command ?? command, shaLookups: ctx.shaLookups ?? newShaLookups() };
   let result = null;
   const take = (r) => {
     if (r?.decision === 'deny') return true;
@@ -811,7 +816,7 @@ export function decide(command, ctx, depth = 0) {
   if (/dotglob|GLOBIGNORE|globdots/.test(command) && /(^|[\s;&|(])(\S*\/)?(rm|find|unlink|rmdir)\s/.test(command)) {
     return deny('rm or find with dotglob or GLOBIGNORE set: globs could match .git; list the paths (#39)');
   }
-  let local = { ...ctx, command: ctx.command ?? command, branchMayChange: ctx.branchMayChange || false, cwds: ctx.cwds ?? [ctx.cwd] };
+  let local = { ...ctx, branchMayChange: ctx.branchMayChange || false, cwds: ctx.cwds ?? [ctx.cwd] };
   for (const words of splitCommands(command)) {
     const dir = wrapperChdir(words);
     const r = checkSegment(words, dir === null ? local : { ...local, cwds: cdTargets(['cd', dir], local) }, depth);
@@ -837,7 +842,10 @@ export function decideMcp(toolName, input, ctx) {
   const tool = m[1];
   const labels = JSON.stringify(input?.labels ?? []);
   if (MCP_READ.test(tool)) return null;
-  if (tool === 'merge_pull_request') return ask('merging needs a maintainer\'s request for this PR in the session (AGENTS.md: Never)');
+  if (tool === 'merge_pull_request') {
+    return checkShas([input?.sha, input?.commit_title, input?.commit_message], ctx)
+      ?? ask('merging needs a maintainer\'s request for this PR in the session (AGENTS.md: Never)');
+  }
   if (['create_or_update_file', 'push_files', 'create_branch'].includes(tool)) {
     const target = `${input?.owner}/${input?.repo}`.toLowerCase();
     let origin = '';
@@ -845,7 +853,9 @@ export function decideMcp(toolName, input, ctx) {
     if (!origin || target !== origin) return deny(`write only to the ${PUSH_REMOTE} repository${origin ? ` (${origin})` : ''}, not "${target}"`);
     const branch = String(input?.branch ?? '');
     if (PROTECTED_BRANCH.test(branch)) return deny(`pushing to ${branch} is not allowed; open a PR`);
-    return OWN_BRANCH.test(branch) ? null : deny(`write only to your own claude/* branches, not "${branch}"`);
+    if (!OWN_BRANCH.test(branch)) return deny(`write only to your own claude/* branches, not "${branch}"`);
+    // The commit message only: file contents aren't posts, and a file's blob sha may exist only on GitHub (#99).
+    return checkShas([input?.message], ctx);
   }
   if (tool === 'create_issue' && mentionsReady(labels)) return deny('only a maintainer adds the ready label');
   if (MCP_PASS.has(tool)) return checkShas([input?.title, input?.body], ctx);
