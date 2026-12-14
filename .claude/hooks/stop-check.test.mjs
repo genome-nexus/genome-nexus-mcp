@@ -33,11 +33,10 @@ test('the hook runs when started through a symlinked project dir', () => {
     mkdirSync(project);
     writeFileSync(join(project, 'package.json'), '{}');
     symlinkSync(dirname(fileURLToPath(import.meta.url)), join(tmp, 'hooks'));
-    const out = execFileSync(process.execPath, [join(tmp, 'hooks', 'stop-check.mjs')], {
-      input: '{}',
-      encoding: 'utf8',
-      env: { ...process.env, CLAUDE_PROJECT_DIR: project, GIT_CEILING_DIRECTORIES: tmp },
-    });
+    // Without these, git could find a repository anyway (e.g. when run from a git hook) and the hook would run npm.
+    const env = { ...process.env, CLAUDE_PROJECT_DIR: project, GIT_CEILING_DIRECTORIES: tmp };
+    for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete env[name];
+    const out = execFileSync(process.execPath, [join(tmp, 'hooks', 'stop-check.mjs')], { input: '{}', encoding: 'utf8', env });
     assert.match(JSON.parse(out).systemMessage, /^Stop hook skipped npm run check: /);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
