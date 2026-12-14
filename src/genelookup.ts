@@ -114,7 +114,7 @@ async function canonicalGene(client: GenomeNexusClient, build: Build, gene: stri
     body = record(await client.request(build, { path: entrez ? path`/ensembl/canonical-gene/entrez/${gene}` : path`/ensembl/canonical-gene/hgnc/${gene}` }, deadline));
   } catch (err) {
     if (err instanceof GnError && err.code === 'UPSTREAM_ERROR' && err.details.status === 404 && err.details.upstreamText === undefined) {
-      throw new GnError('NOT_FOUND', `${entrez ? 'Entrez gene ID' : 'Gene symbol'} ${gene} is not known to Genome Nexus on ${build}.`, { status: 404 });
+      throw new GnError('NOT_FOUND', `${entrez ? 'Entrez gene ID' : 'Gene symbol'} ${gene} is not known to Genome Nexus on ${build}. ${entrez ? 'Check the ID, or give the official HGNC symbol.' : 'Check the symbol: give the official HGNC symbol, e.g. BRAF.'}`, { status: 404 });
     }
     throw err;
   }

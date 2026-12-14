@@ -136,6 +136,38 @@ describe('server', () => {
     }
   });
 
+  it('gives the defaulted build with an unexpected error, once a build was chosen (B3, B4, X5)', async () => {
+    const config = loadConfig({});
+    // version throws rather than rejects, so the batch fails as a whole and not row by row.
+    const broken = {
+      request: () => Promise.reject(new TypeError('BRAF V600E broke')),
+      version: () => {
+        throw new TypeError('broke');
+      },
+    } as unknown as GenomeNexusClient;
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await createServer(config, broken).connect(serverSide);
+    const client = new Client({ name: 'test', version: '0.0.0' });
+    await client.connect(clientSide);
+    const original = console.error;
+    console.error = () => undefined;
+    const unexpected = 'UPSTREAM_ERROR: The server failed unexpectedly. Try again; if it fails again, the server has a bug.';
+    try {
+      const calls: [string, Record<string, unknown>, string][] = [
+        ['annotate_variant', { variant: 'BRAF V600E' }, `${unexpected}\nBuild: GRCh37 (the configured default).`],
+        ['annotate_variants_batch', { variants: ['BRAF V600E'] }, `${unexpected}\nBuild: GRCh37 (the configured default).`],
+        // Coordinate input needs a build, so none was chosen and none is named.
+        ['annotate_variant', { variant: '7:g.140453136A>T' }, expect.stringMatching(/^INVALID_INPUT: genome_build is required/) as unknown as string],
+      ];
+      for (const [name, args, expected] of calls) {
+        const r = (await client.callTool({ name, arguments: args })) as CallToolResult;
+        expect([name, args, texts(r)]).toEqual([name, args, [expected]]);
+      }
+    } finally {
+      console.error = original;
+    }
+  });
+
   it('gives the GRCh38 data note on GRCh38 (B8, q02)', async () => {
     const r = await call({ variant: '7:g.140753336A>T', genome_build: 'GRCh38' });
     const s = r.structuredContent as unknown as Annotation;

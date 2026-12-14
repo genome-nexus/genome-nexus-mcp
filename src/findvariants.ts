@@ -69,7 +69,7 @@ export async function findVariants(client: GenomeNexusClient, config: Config, ar
     const symbol = gene.symbol ?? input.gene;
     const described = `${input.gene} ${input.change}`;
     if (input.kind === 'gene_protein' && gene.proteinId === null) {
-      throw new GnError('NOT_FOUND', `The ${isoform} transcript of ${input.gene} on ${build}, ${gene.transcriptId}, has no protein, so ${input.change} can't be resolved on it.`);
+      throw new GnError('NOT_FOUND', `The ${isoform} transcript of ${input.gene} on ${build}, ${gene.transcriptId}, has no protein, so ${input.change} can't be resolved on it. Give a cDNA change (${input.gene} c.…) or another isoform_source.`);
     }
     const query = { isoformOverrideSource: isoform, fields: upstreamFields([]) };
     // I2: through the selected isoform's transcript, `ENSP…:p.` with three-letter codes or `ENST…:c.`.

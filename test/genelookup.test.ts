@@ -94,14 +94,14 @@ describe('lookup_gene on recorded responses (A16)', () => {
   it.each(['GRCh37', 'GRCh38'] as const)('returns NOT_FOUND naming the symbol and build for an unknown symbol on %s (I7, B4)', async (build) => {
     const e = await failure(lookup({ gene: 'NOTAGENE1', genome_build: build }));
     expect(e.code).toBe('NOT_FOUND');
-    expect(e.message).toBe(`Gene symbol NOTAGENE1 is not known to Genome Nexus on ${build}.`);
+    expect(e.message).toBe(`Gene symbol NOTAGENE1 is not known to Genome Nexus on ${build}. Check the symbol: give the official HGNC symbol, e.g. BRAF.`);
     expect(e.details).toMatchObject({ status: 404, build, buildDefaulted: false });
   });
 
   it.each(['GRCh37', 'GRCh38'] as const)('returns NOT_FOUND naming the Entrez ID and build for an unknown Entrez ID on %s (I7, B4)', async (build) => {
     const e = await failure(lookup({ gene: '999999999', genome_build: build }));
     expect(e.code).toBe('NOT_FOUND');
-    expect(e.message).toBe(`Entrez gene ID 999999999 is not known to Genome Nexus on ${build}.`);
+    expect(e.message).toBe(`Entrez gene ID 999999999 is not known to Genome Nexus on ${build}. Check the ID, or give the official HGNC symbol.`);
   });
 });
 

@@ -490,7 +490,8 @@ describe('annotate_variants_batch protein numbering (A8)', () => {
     });
     const r = await batch({ variants: ['7:g.1A>T', '7:g.2A>T'], genome_build: 'GRCh37', isoform_source: 'uniprot', include: ['hotspots'] }, {}, fetch);
     expect(r.rows.map((row) => row.status)).toEqual(['annotated', 'annotated']);
-    expect(calls.filter((c) => c.method === 'POST').map((c) => [new URL(c.url).searchParams.get('isoformOverrideSource'), c.body])).toEqual([
+    // Annotation requests only: A5 also posts each row's selected transcript for its hotspots.
+    expect(calls.filter((c) => c.method === 'POST' && new URL(c.url).pathname.startsWith('/annotation')).map((c) => [new URL(c.url).searchParams.get('isoformOverrideSource'), c.body])).toEqual([
       ['uniprot', ['7:g.1A>T', '7:g.2A>T']],
       ['mskcc', ['7:g.1A>T', '7:g.2A>T']],
     ]);

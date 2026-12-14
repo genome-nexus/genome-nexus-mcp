@@ -7,7 +7,7 @@
     "content": [
       {
         "type": "text",
-        "text": "NOT_FOUND: Entrez gene ID 999999999 is not known to Genome Nexus on GRCh37.\nBuild: GRCh37 (as given).\nUpstream HTTP status: 404."
+        "text": "NOT_FOUND: Entrez gene ID 999999999 is not known to Genome Nexus on GRCh37. Check the ID, or give the official HGNC symbol.\nBuild: GRCh37 (as given).\nUpstream HTTP status: 404."
       }
     ],
     "isError": true

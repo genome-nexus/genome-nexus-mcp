@@ -2,7 +2,7 @@
 // with failures returned as `isError` results carrying an E4 code.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { annotateVariant, type Annotation } from './annotate.js';
+import { annotateVariant, chosenBuild, type Annotation } from './annotate.js';
 import { callDeadline, type Deadline, type GenomeNexusClient } from './client.js';
 import type { Build, Config } from './config.js';
 import { GnError } from './errors.js';
@@ -118,9 +118,8 @@ export function createServer(config: Config, client: GenomeNexusClient): McpServ
       // X1: arguments are checked here, not by the SDK, so the error is the server's own (E4).
       if (!parsed.success) return failure(new GnError('INVALID_INPUT', parsed.error.issues.map((i) => i.message).join(' ')));
       const args = parsed.data;
-      // B4 for an unexpected error, which carries no build of its own. This version defaults no build
-      // (coordinate input needs one), so a call without genome_build has no build to report.
-      const chosen = args.genome_build === undefined ? null : { build: args.genome_build, buildDefaulted: false };
+      // B4 for an unexpected error, which carries no build of its own: the build the call chose, if any.
+      const chosen = chosenBuild(config, args);
       try {
         const result = await annotateVariant(client, config, args, deadlineFor(config, extra.signal));
         return success(summarize(result), annotateVariantOutput.parse(result));
@@ -141,7 +140,8 @@ export function createServer(config: Config, client: GenomeNexusClient): McpServ
     async (raw, extra) => {
       const parsed = annotateVariantsBatchInput.safeParse(raw);
       if (!parsed.success) return failure(new GnError('INVALID_INPUT', parsed.error.issues.map((i) => i.message).join(' ')));
-      const chosen = parsed.data.genome_build === undefined ? null : { build: parsed.data.genome_build, buildDefaulted: false };
+      // B4 for an unexpected error: a batch takes the default build when none is given (B3).
+      const chosen = { build: parsed.data.genome_build ?? config.defaultBuild, buildDefaulted: parsed.data.genome_build === undefined };
       try {
         // A13: the batch's own budget, not E5b's, and ended when the client cancels the call.
         const result = await annotateBatch(client, config, parsed.data, extra.signal);

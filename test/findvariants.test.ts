@@ -136,13 +136,13 @@ describe('find_variants on recorded responses (A15)', () => {
     // Recorded: MALAT1's mskcc transcript ENST00000534336 has no protein.
     const e = await failure(find({ query: 'MALAT1 V600E', genome_build: 'GRCh37' }));
     expect(e.code).toBe('NOT_FOUND');
-    expect(e.message).toBe("The mskcc transcript of MALAT1 on GRCh37, ENST00000534336, has no protein, so p.V600E can't be resolved on it.");
+    expect(e.message).toBe("The mskcc transcript of MALAT1 on GRCh37, ENST00000534336, has no protein, so p.V600E can't be resolved on it. Give a cDNA change (MALAT1 c.…) or another isoform_source.");
   });
 
   it.each(['GRCh37', 'GRCh38'] as const)('returns NOT_FOUND for an unknown gene on %s (I7)', async (build) => {
     const e = await failure(find({ query: 'NOTAGENE1 V600E', genome_build: build }));
     expect(e.code).toBe('NOT_FOUND');
-    expect(e.message).toBe(`Gene symbol NOTAGENE1 is not known to Genome Nexus on ${build}.`);
+    expect(e.message).toBe(`Gene symbol NOTAGENE1 is not known to Genome Nexus on ${build}. Check the symbol: give the official HGNC symbol, e.g. BRAF.`);
   });
 });
 
