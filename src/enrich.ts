@@ -117,9 +117,11 @@ export function enrichments(
   } = {};
   // Recorded on both builds (#48): upstream sends no hotspots or ptms block for an intergenic variant
   // (no transcript to key a record to), but sends ptms for every TP53 variant recorded (intronic, splice,
-  // nonsense, synonymous, in-frame deletion, frameshift, start-lost, missense). It sends no mutation_assessor block
-  // for those that aren't missense, nor for the intergenic one, and none for some missense changes it
-  // does score (BRAF V600E on GRCh38). Otherwise a missing block means unavailable.
+  // nonsense, synonymous, in-frame deletion, frameshift, start-lost, missense), and for the KRAS and SMIM1
+  // ones. It sends no mutation_assessor block for those that aren't missense (KRAS 3'UTR and in-frame
+  // insertion too), nor for the intergenic one, and none for some missense changes it does score (BRAF
+  // V600E on GRCh38; KRAS p.G12D from a two-base change, which it scores from an SNV) or that it may not
+  // (a SMIM1 missense SNV). Otherwise a missing block means unavailable.
   const selected = record(record(body['annotation_summary'])['transcriptConsequenceSummary']);
   // Mutation Assessor scores only missense changes: with no transcript, or a classification other than
   // missense, a missing block is "no score"; with no classification it can't be told, so it's unavailable.
