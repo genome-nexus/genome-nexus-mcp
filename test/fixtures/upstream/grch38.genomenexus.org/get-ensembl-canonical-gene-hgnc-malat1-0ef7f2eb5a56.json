@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://grch38.genomenexus.org/ensembl/canonical-gene/hgnc/MALAT1",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"geneId\":\"ENSG00000251562\",\"hugoSymbol\":\"MALAT1\",\"synonyms\":[\"PRO1073\",\"MALAT-1\",\"NCRNA00047\",\"HCN\",\"NEAT2\",\"LINC00047\",\"mascRNA\"],\"previousSymbols\":[\"NaN\"],\"entrezGeneId\":\"378938\"}"
+  }
+}

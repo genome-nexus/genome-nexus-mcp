@@ -3,6 +3,7 @@ import * as z from 'zod';
 import { BUILDS, ISOFORMS } from './config.js';
 import { ERROR_CODES } from './errors.js';
 import { INCLUDES } from './enrich.js';
+import { ENTREZ_ID } from './genelookup.js';
 import { GENE_SYMBOL } from './input.js';
 
 const BUILD = z
@@ -306,6 +307,64 @@ export const getCancerHotspotsOutput = z.object({
     }),
   ),
   note: nullableString.describe('Set when no hotspot was found: an empty list is a result, not an error.'),
+  warnings: z.array(z.string()).describe('Read these before interpreting the result.'),
+  provenance: z.object({
+    build: z.enum(BUILDS),
+    build_defaulted: z.boolean(),
+    upstream_host: z.string(),
+    genome_nexus_version: nullableString,
+    transcript_id: z.string().describe("The selected isoform source's transcript for the gene."),
+    isoform_source: z.enum(ISOFORMS),
+    data_notes: z.array(z.string()),
+    data_sources: z
+      .array(z.object({ source: z.string(), version: nullableString, licence_url: z.string() }))
+      .describe('Each source of data in this response, with the version upstream reports (null when it reports none) and a URL for its licence.'),
+  }),
+});
+
+export const lookupGeneInput = z.strictObject(
+  {
+    gene: z
+      .string({ error: 'gene must be a string, e.g. "BRAF" or "673".' })
+      .regex(new RegExp(`^(?:${GENE_SYMBOL.source.slice(1, -1)}|${ENTREZ_ID.source.slice(1, -1)})$`), {
+        error: 'gene must be an HGNC gene symbol, e.g. "BRAF", or an Entrez gene ID, e.g. "673".',
+      })
+      .describe('HGNC gene symbol, e.g. "BRAF", or Entrez gene ID, e.g. "673". Synonyms are resolved to the official symbol.'),
+    genome_build: z
+      .enum(BUILDS, { error: 'genome_build must be "GRCh37" or "GRCh38".' })
+      .optional()
+      .describe('Genome build: "GRCh37" (hg19) or "GRCh38" (hg38). Defaults to the server\'s default build.'),
+    isoform_source: z
+      .enum(ISOFORMS, { error: 'isoform_source must be "mskcc" or "uniprot".' })
+      .optional()
+      .describe('Which isoform source picks the gene\'s transcript: "mskcc" (default unless configured otherwise) or "uniprot". The other source\'s transcript is returned too when it differs.'),
+  },
+  {
+    error: (issue) =>
+      issue.code === 'unrecognized_keys'
+        ? `unknown argument ${issue.keys.map((key) => JSON.stringify(key)).join(', ')}; lookup_gene takes gene, genome_build and isoform_source.`
+        : undefined,
+  },
+);
+
+export const lookupGeneAdvertisedInput = z.looseObject({}).meta(withoutDialect(z.toJSONSchema(lookupGeneInput, { io: 'input', target: 'draft-7' })));
+
+const transcriptInfo = {
+  transcript_id: z.string(),
+  protein_id: nullableString,
+  refseq_mrna_id: nullableString.describe('The RefSeq mRNA ID upstream maps the transcript to; upstream often gives it without a version, on both builds.'),
+  protein_length: z.number().nullable().describe('In amino acids.'),
+};
+
+export const lookupGeneOutput = z.object({
+  gene: z.object({ symbol: z.string().describe('The official HGNC symbol.'), entrez_gene_id: nullableString, ensembl_gene_id: nullableString }),
+  transcript: z.object(transcriptInfo).describe("The selected isoform source's transcript for the gene."),
+  reference_transcript: z
+    .object({ ...transcriptInfo, isoform_source: z.enum(ISOFORMS), note: z.string() })
+    .nullable()
+    .describe(
+      "The other isoform source's transcript (uniprot, upstream's default, or mskcc when uniprot is selected), when it differs from the selected one: protein positions on it may be numbered differently. null when it is the same transcript, or when its lookup failed (a warning then says so).",
+    ),
   warnings: z.array(z.string()).describe('Read these before interpreting the result.'),
   provenance: z.object({
     build: z.enum(BUILDS),

@@ -33,9 +33,23 @@ export async function geneTranscript(
   isoform: IsoformSource,
   deadline: Deadline,
 ): Promise<GeneTranscript> {
-  let body: Record<string, unknown>;
+  const body = await canonicalTranscript(client, build, gene, isoform, deadline);
+  const transcriptId = text(body['transcriptId']);
+  if (transcriptId === null) throw new GnError('UPSTREAM_ERROR', `Genome Nexus (${build}) gave no ${isoform} transcript for gene ${gene}.`);
+  const symbols = body['hugoSymbols'];
+  return { symbol: Array.isArray(symbols) ? text(symbols[0]) : null, transcriptId, proteinId: text(body['proteinId']) };
+}
+
+/** The isoform source's transcript record for a gene symbol; `NOT_FOUND` for an unknown symbol (I7). */
+export async function canonicalTranscript(
+  client: GenomeNexusClient,
+  build: Build,
+  gene: string,
+  isoform: IsoformSource,
+  deadline: Deadline,
+): Promise<Record<string, unknown>> {
   try {
-    body = record(await client.request(build, { path: path`/ensembl/canonical-transcript/hgnc/${gene}`, query: { isoformOverrideSource: isoform } }, deadline));
+    return record(await client.request(build, { path: path`/ensembl/canonical-transcript/hgnc/${gene}`, query: { isoformOverrideSource: isoform } }, deadline));
   } catch (err) {
     const upstreamText = err instanceof GnError ? err.details.upstreamText : undefined;
     if (err instanceof GnError && err.details.status === 404 && upstreamText !== undefined && unknownSymbol(upstreamText, gene)) {
@@ -43,14 +57,10 @@ export async function geneTranscript(
     }
     throw err;
   }
-  const transcriptId = text(body['transcriptId']);
-  if (transcriptId === null) throw new GnError('UPSTREAM_ERROR', `Genome Nexus (${build}) gave no ${isoform} transcript for gene ${gene}.`);
-  const symbols = body['hugoSymbols'];
-  return { symbol: Array.isArray(symbols) ? text(symbols[0]) : null, transcriptId, proteinId: text(body['proteinId']) };
 }
 
 /** I7: only a JSON `message` ending `not found: {symbol}` says the symbol is unknown. */
-function unknownSymbol(upstreamText: string, gene: string): boolean {
+export function unknownSymbol(upstreamText: string, gene: string): boolean {
   try {
     const message = text(record(JSON.parse(upstreamText))['message']);
     return message !== null && message.toLowerCase().endsWith(`not found: ${gene.toLowerCase()}`);

@@ -1,0 +1,54 @@
+{
+  "arguments": {
+    "gene": "7157",
+    "genome_build": "GRCh37"
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "TP53 on GRCh37 (Entrez 7157, ENSG00000141510): mskcc transcript ENST00000269305, protein ENSP00000269305 (393 aa), RefSeq NM_000546."
+      },
+      {
+        "type": "text",
+        "text": "{\"gene\":{\"symbol\":\"TP53\",\"entrez_gene_id\":\"7157\",\"ensembl_gene_id\":\"ENSG00000141510\"},\"transcript\":{\"transcript_id\":\"ENST00000269305\",\"protein_id\":\"ENSP00000269305\",\"refseq_mrna_id\":\"NM_000546\",\"protein_length\":393},\"reference_transcript\":null,\"warnings\":[],\"provenance\":{\"build\":\"GRCh37\",\"build_defaulted\":false,\"upstream_host\":\"www.genomenexus.org\",\"genome_nexus_version\":\"2.2.3\",\"transcript_id\":\"ENST00000269305\",\"isoform_source\":\"mskcc\",\"data_notes\":[],\"data_sources\":[{\"source\":\"Ensembl\",\"version\":null,\"licence_url\":\"https://www.ensembl.org/info/about/legal/disclaimer.html\"},{\"source\":\"HGNC\",\"version\":\"hgnc_v2025.10.7\",\"licence_url\":\"https://www.genenames.org/about/license/\"}]}}"
+      }
+    ],
+    "structuredContent": {
+      "gene": {
+        "symbol": "TP53",
+        "entrez_gene_id": "7157",
+        "ensembl_gene_id": "ENSG00000141510"
+      },
+      "transcript": {
+        "transcript_id": "ENST00000269305",
+        "protein_id": "ENSP00000269305",
+        "refseq_mrna_id": "NM_000546",
+        "protein_length": 393
+      },
+      "reference_transcript": null,
+      "warnings": [],
+      "provenance": {
+        "build": "GRCh37",
+        "build_defaulted": false,
+        "upstream_host": "www.genomenexus.org",
+        "genome_nexus_version": "2.2.3",
+        "transcript_id": "ENST00000269305",
+        "isoform_source": "mskcc",
+        "data_notes": [],
+        "data_sources": [
+          {
+            "source": "Ensembl",
+            "version": null,
+            "licence_url": "https://www.ensembl.org/info/about/legal/disclaimer.html"
+          },
+          {
+            "source": "HGNC",
+            "version": "hgnc_v2025.10.7",
+            "licence_url": "https://www.genenames.org/about/license/"
+          }
+        ]
+      }
+    }
+  }
+}

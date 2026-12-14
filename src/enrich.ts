@@ -309,6 +309,10 @@ const SOURCES = {
   population_frequency: { source: 'gnomAD, through MyVariant.info', id: null, licence: 'https://creativecommons.org/publicdomain/zero/1.0/' },
   ptms: { source: 'dbPTM', id: 'ptm', licence: 'https://biomics.lab.nycu.edu.tw/dbPTM/' },
   mutation_assessor: { source: 'Mutation Assessor', id: 'mutation_assessor', licence: 'https://creativecommons.org/licenses/by/4.0/' },
+  // lookup_gene (A16): transcripts, proteins and RefSeq IDs from Genome Nexus's Ensembl data, whose release
+  // upstream doesn't report; symbols and Entrez IDs from HGNC.
+  ensembl: { source: 'Ensembl', id: null, licence: 'https://www.ensembl.org/info/about/legal/disclaimer.html' },
+  hgnc: { source: 'HGNC', id: 'hgnc', licence: 'https://www.genenames.org/about/license/' },
 } as const;
 
 /** E2's licence URL for a source by upstream's id in /version's annotationSourcesInfo, or null for one this server doesn't list. */
@@ -351,6 +355,11 @@ export function dataSources(carried: Carried, enriched: Enrichments | null, sent
 /** E2 for get_cancer_hotspots (A18): Cancer Hotspots and 3D Hotspots, whose data the gene's hotspots come from. */
 export function hotspotSources(hits: readonly HotspotHit[], versionBody: unknown): DataSource[] {
   return listSources(['hotspots', 'hotspots3d'], hits, versionBody);
+}
+
+/** E2 for lookup_gene (A16): Ensembl for the transcripts, HGNC for the gene's symbol and IDs. */
+export function geneSources(versionBody: unknown): DataSource[] {
+  return listSources(['ensembl', 'hgnc'], [], versionBody);
 }
 
 function listSources(keys: readonly (keyof typeof SOURCES)[], hits: readonly HotspotHit[], versionBody: unknown): DataSource[] {

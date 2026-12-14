@@ -16,11 +16,15 @@ import {
   getCancerHotspotsInput,
   getCancerHotspotsOutput,
   getServerInfoAdvertisedInput,
+  lookupGeneAdvertisedInput,
+  lookupGeneInput,
+  lookupGeneOutput,
   getServerInfoInput,
   getServerInfoOutput,
 } from './schemas.js';
 import { serverInfo, type ServerInfo } from './serverinfo.js';
 import { geneHotspots, type GeneHotspotsResult } from './genehotspots.js';
+import { lookupGene, type LookupGeneResult } from './genelookup.js';
 import { changeLabel } from './rsid.js';
 
 export const RESEARCH_USE = 'For research use only; not a diagnostic device. Do not use its output for clinical decisions.';
@@ -75,6 +79,12 @@ export const GET_CANCER_HOTSPOTS_DESCRIPTION = [
   'Uses the server\'s default build unless genome_build is given.',
 ].join(' ');
 
+export const LOOKUP_GENE_DESCRIPTION = [
+  "Look up a gene by HGNC symbol or Entrez gene ID: its official symbol, Entrez and Ensembl gene IDs, and the isoform source's transcript with its protein ID, RefSeq ID and protein length.",
+  "When the other isoform source picks a different transcript (on GRCh38, BRAF's mskcc ENST00000646891 against uniprot's ENST00000288602), it is returned too, since protein positions on it may be numbered differently.",
+  'Uses the server\'s default build unless genome_build is given.',
+].join(' ');
+
 const READ_ONLY = { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: true } as const;
 
 export function createServer(config: Config, client: GenomeNexusClient): McpServer {
@@ -120,6 +130,27 @@ export function createServer(config: Config, client: GenomeNexusClient): McpServ
       try {
         const result = await geneHotspots(client, config, parsed.data, deadlineFor(config, extra.signal));
         return success(summarizeHotspots(result), getCancerHotspotsOutput.parse(result));
+      } catch (err) {
+        return failure(err, { build, buildDefaulted: parsed.data.genome_build === undefined });
+      }
+    },
+  );
+  server.registerTool(
+    'lookup_gene',
+    {
+      title: 'Look up a gene',
+      description: LOOKUP_GENE_DESCRIPTION,
+      inputSchema: lookupGeneAdvertisedInput,
+      outputSchema: lookupGeneOutput,
+      annotations: READ_ONLY,
+    },
+    async (raw, extra) => {
+      const parsed = lookupGeneInput.safeParse(raw);
+      if (!parsed.success) return failure(new GnError('INVALID_INPUT', parsed.error.issues.map((i) => i.message).join(' ')));
+      const build = parsed.data.genome_build ?? config.defaultBuild;
+      try {
+        const result = await lookupGene(client, config, parsed.data, deadlineFor(config, extra.signal));
+        return success(summarizeGene(result), lookupGeneOutput.parse(result));
       } catch (err) {
         return failure(err, { build, buildDefaulted: parsed.data.genome_build === undefined });
       }
@@ -225,6 +256,18 @@ function summarizeHotspots(r: GeneHotspotsResult): string {
       : `${r.gene} on ${build}: ${r.hotspots.length} cancer hotspots (${r.provenance.isoform_source} transcript ${r.provenance.transcript_id}): ${r.hotspots
           .map((h) => `${h.residue ?? '?'} (${h.type ?? 'type unknown'}, ${h.tumor_count ?? '?'} tumours, on ${h.transcript_id ?? 'an unnamed transcript'}${h.numbering_note === null ? '' : ', numbering may differ'})`)
           .join('; ')}.`,
+  ];
+  for (const warning of r.warnings) lines.push(`Warning: ${warning}`);
+  return lines.join('\n');
+}
+
+function summarizeGene(r: LookupGeneResult): string {
+  const build = `${r.provenance.build}${r.provenance.build_defaulted ? ', the configured default' : ''}`;
+  const t = r.transcript;
+  const ids = [r.gene.entrez_gene_id === null ? null : `Entrez ${r.gene.entrez_gene_id}`, r.gene.ensembl_gene_id].filter((v) => v !== null);
+  const lines = [
+    `${r.gene.symbol} on ${build}${ids.length > 0 ? ` (${ids.join(', ')})` : ''}: ${r.provenance.isoform_source} transcript ${t.transcript_id}` +
+      `${t.protein_id === null ? '' : `, protein ${t.protein_id}`}${t.protein_length === null ? '' : ` (${t.protein_length} aa)`}${t.refseq_mrna_id === null ? '' : `, RefSeq ${t.refseq_mrna_id}`}.`,
   ];
   for (const warning of r.warnings) lines.push(`Warning: ${warning}`);
   return lines.join('\n');

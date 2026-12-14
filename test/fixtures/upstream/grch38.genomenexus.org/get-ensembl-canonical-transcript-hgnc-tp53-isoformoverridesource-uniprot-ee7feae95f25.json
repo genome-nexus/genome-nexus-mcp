@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://grch38.genomenexus.org/ensembl/canonical-transcript/hgnc/TP53?isoformOverrideSource=uniprot",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"transcriptId\":\"ENST00000269305\",\"geneId\":\"ENSG00000141510\",\"refseqMrnaId\":\"NM_000546\",\"ccdsId\":\"CCDS11118\",\"hugoSymbols\":[\"TP53\"],\"proteinId\":\"ENSP00000269305\",\"proteinLength\":393,\"pfamDomains\":[{\"pfamDomainId\":\"PF00870\",\"pfamDomainStart\":100,\"pfamDomainEnd\":288},{\"pfamDomainId\":\"PF08563\",\"pfamDomainStart\":6,\"pfamDomainEnd\":30},{\"pfamDomainId\":\"PF18521\",\"pfamDomainStart\":35,\"pfamDomainEnd\":59},{\"pfamDomainId\":\"PF07710\",\"pfamDomainStart\":319,\"pfamDomainEnd\":357}],\"exons\":[{\"exonId\":\"ENSE00003605891\",\"exonStart\":7668402,\"exonEnd\":7669690,\"rank\":11,\"strand\":-1,\"version\":1},{\"exonId\":\"ENSE00003545950\",\"exonStart\":7670609,\"exonEnd\":7670715,\"rank\":10,\"strand\":-1,\"version\":1},{\"exonId\":\"ENSE00003786593\",\"exonStart\":7673535,\"exonEnd\":7673608,\"rank\":9,\"strand\":-1,\"version\":1},{\"exonId\":\"ENSE00003725258\",\"exonStart\":7673701,\"exonEnd\":7673837,\"rank\":8,\"strand\":-1,\"version\":1},{\"exonId\":\"ENSE00003712342\",\"exonStart\":7674181,\"exonEnd\":7674290,\"rank\":7,\"strand\":-1,\"version\":1},{\"exonId\":\"ENSE00003723991\",\"exonStart\":7674859,\"exonEnd\":7674971,\"rank\":6,\"strand\":-1,\"version\":1},{\"exonId\":\"ENSE00003518480\",\"exonStart\":7675053,\"exonEnd\":7675236,\"rank\":5,\"strand\":-1,\"version\":1},{\"exonId\":\"ENSE00003625790\",\"exonStart\":7675994,\"exonEnd\":7676272,\"rank\":4,\"strand\":-1,\"version\":1},{\"exonId\":\"ENSE00002419584\",\"exonStart\":7676382,\"exonEnd\":7676403,\"rank\":3,\"strand\":-1,\"version\":1},{\"exonId\":\"ENSE00002667911\",\"exonStart\":7676521,\"exonEnd\":7676622,\"rank\":2,\"strand\":-1,\"version\":1},{\"exonId\":\"ENSE00001146308\",\"exonStart\":7687377,\"exonEnd\":7687538,\"rank\":1,\"strand\":-1,\"version\":3}],\"utrs\":[{\"type\":\"three_prime_UTR\",\"start\":7668402,\"end\":7669608,\"strand\":-1},{\"type\":\"five_prime_UTR\",\"start\":7676595,\"end\":7676622,\"strand\":-1},{\"type\":\"five_prime_UTR\",\"start\":7687377,\"end\":7687538,\"strand\":-1}],\"uniprotId\":\"P04637\"}"
+  }
+}

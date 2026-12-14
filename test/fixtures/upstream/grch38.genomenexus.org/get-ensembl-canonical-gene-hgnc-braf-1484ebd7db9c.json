@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://grch38.genomenexus.org/ensembl/canonical-gene/hgnc/BRAF",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"geneId\":\"ENSG00000157764\",\"hugoSymbol\":\"BRAF\",\"synonyms\":[\"BRAF1\",\"BRAF-1\"],\"previousSymbols\":[\"NaN\"],\"entrezGeneId\":\"673\"}"
+  }
+}

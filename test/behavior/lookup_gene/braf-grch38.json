@@ -1,0 +1,65 @@
+{
+  "arguments": {
+    "gene": "BRAF",
+    "genome_build": "GRCh38"
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "BRAF on GRCh38 (Entrez 673, ENSG00000157764): mskcc transcript ENST00000646891, protein ENSP00000493543 (766 aa), RefSeq NM_004333.\nWarning: The reference transcript ENST00000288602 (uniprot, upstream's default) differs from the mskcc transcript ENST00000646891: protein positions on it may be numbered differently. Its protein is 806 residues long, against 766."
+      },
+      {
+        "type": "text",
+        "text": "{\"gene\":{\"symbol\":\"BRAF\",\"entrez_gene_id\":\"673\",\"ensembl_gene_id\":\"ENSG00000157764\"},\"transcript\":{\"transcript_id\":\"ENST00000646891\",\"protein_id\":\"ENSP00000493543\",\"refseq_mrna_id\":\"NM_004333\",\"protein_length\":766},\"reference_transcript\":{\"transcript_id\":\"ENST00000288602\",\"protein_id\":\"ENSP00000288602\",\"refseq_mrna_id\":\"NM_004333\",\"protein_length\":806,\"isoform_source\":\"uniprot\",\"note\":\"The reference transcript ENST00000288602 (uniprot, upstream's default) differs from the mskcc transcript ENST00000646891: protein positions on it may be numbered differently. Its protein is 806 residues long, against 766.\"},\"warnings\":[\"The reference transcript ENST00000288602 (uniprot, upstream's default) differs from the mskcc transcript ENST00000646891: protein positions on it may be numbered differently. Its protein is 806 residues long, against 766.\"],\"provenance\":{\"build\":\"GRCh38\",\"build_defaulted\":false,\"upstream_host\":\"grch38.genomenexus.org\",\"genome_nexus_version\":\"1.4.1\",\"transcript_id\":\"ENST00000646891\",\"isoform_source\":\"mskcc\",\"data_notes\":[\"GRCh38 results come from older Genome Nexus server software and data, with VEP taken live from Ensembl, so they can change without notice.\"],\"data_sources\":[{\"source\":\"Ensembl\",\"version\":null,\"licence_url\":\"https://www.ensembl.org/info/about/legal/disclaimer.html\"},{\"source\":\"HGNC\",\"version\":\"hgnc_v2025.10.7\",\"licence_url\":\"https://www.genenames.org/about/license/\"}]}}"
+      }
+    ],
+    "structuredContent": {
+      "gene": {
+        "symbol": "BRAF",
+        "entrez_gene_id": "673",
+        "ensembl_gene_id": "ENSG00000157764"
+      },
+      "transcript": {
+        "transcript_id": "ENST00000646891",
+        "protein_id": "ENSP00000493543",
+        "refseq_mrna_id": "NM_004333",
+        "protein_length": 766
+      },
+      "reference_transcript": {
+        "transcript_id": "ENST00000288602",
+        "protein_id": "ENSP00000288602",
+        "refseq_mrna_id": "NM_004333",
+        "protein_length": 806,
+        "isoform_source": "uniprot",
+        "note": "The reference transcript ENST00000288602 (uniprot, upstream's default) differs from the mskcc transcript ENST00000646891: protein positions on it may be numbered differently. Its protein is 806 residues long, against 766."
+      },
+      "warnings": [
+        "The reference transcript ENST00000288602 (uniprot, upstream's default) differs from the mskcc transcript ENST00000646891: protein positions on it may be numbered differently. Its protein is 806 residues long, against 766."
+      ],
+      "provenance": {
+        "build": "GRCh38",
+        "build_defaulted": false,
+        "upstream_host": "grch38.genomenexus.org",
+        "genome_nexus_version": "1.4.1",
+        "transcript_id": "ENST00000646891",
+        "isoform_source": "mskcc",
+        "data_notes": [
+          "GRCh38 results come from older Genome Nexus server software and data, with VEP taken live from Ensembl, so they can change without notice."
+        ],
+        "data_sources": [
+          {
+            "source": "Ensembl",
+            "version": null,
+            "licence_url": "https://www.ensembl.org/info/about/legal/disclaimer.html"
+          },
+          {
+            "source": "HGNC",
+            "version": "hgnc_v2025.10.7",
+            "licence_url": "https://www.genenames.org/about/license/"
+          }
+        ]
+      }
+    }
+  }
+}
