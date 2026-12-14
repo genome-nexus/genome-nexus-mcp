@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://grch38.genomenexus.org/ensembl/transcript/ENST00000714358",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"transcriptId\":\"ENST00000714358\",\"geneId\":\"ENSG00000141510\",\"hugoSymbols\":[\"TP53\"],\"proteinId\":\"ENSP00000519625\",\"proteinLength\":35,\"pfamDomains\":[{}]}"
+  }
+}

@@ -76,8 +76,8 @@ export async function proteinDomains(client: GenomeNexusClient, config: Config, 
     let domains: Domain[] | null;
     let note: string | null = null;
     if (Array.isArray(ranges)) {
-      domains = await named(client, build, ranges, warnings, deadline);
-      if (domains.length === 0) note = `No Pfam domains are recorded for ${transcriptId} on ${build}.`;
+      domains = await named(client, build, transcriptId, ranges, warnings, deadline);
+      if (domains !== null && domains.length === 0) note = `No Pfam domains are recorded for ${transcriptId} on ${build}.`;
     } else if (proteinId === null) {
       // Recorded: a transcript with no protein (MALAT1) has no proteinId and no pfamDomains (E9).
       domains = [];
@@ -119,18 +119,40 @@ async function transcriptRecord(client: GenomeNexusClient, build: Build, id: str
   const lookedUp = id === bare ? '' : ` It was looked up as ${bare}, without its version, because Genome Nexus's transcript lookup answers every versioned ID as unknown.`;
   const found = await client.request(build, { path: path`/ensembl/transcript/${bare}`, allowEmpty: true }, deadline);
   if (found === null) throw new GnError('NOT_FOUND', `Transcript ${id} is not known to Genome Nexus on ${build}.${lookedUp} Check the transcript ID and the build.`);
-  if (lookedUp !== '') warnings.push(`${id} was looked up as ${bare}, without its version, because Genome Nexus's transcript lookup answers every versioned ID as unknown.`);
-  return record(found);
+  const body = record(found);
+  if (lookedUp !== '') {
+    // E3: residue numbers can differ between versions of a transcript, so the version upstream has is checked.
+    const asked = id.slice(bare.length + 1);
+    const has = text(body['transcriptIdVersion']);
+    const versionNote =
+      has === null
+        ? ` Genome Nexus on ${build} reports no version for ${bare}, so it can't be confirmed to be version ${asked}; residue numbers can differ between versions.`
+        : has === asked
+          ? ''
+          : ` Genome Nexus on ${build} has version ${has} of ${bare}, not ${asked}; residue numbers can differ between versions.`;
+    warnings.push(`${id} was looked up as ${bare}, without its version, because Genome Nexus's transcript lookup answers every versioned ID as unknown.${versionNote}`);
+  }
+  return body;
 }
 
-/** The domains with their names from the Pfam endpoint, by start; an accession it doesn't know keeps a null name. */
-async function named(client: GenomeNexusClient, build: Build, ranges: readonly unknown[], warnings: string[], deadline: Deadline): Promise<Domain[]> {
+/**
+ * The domains with their names from the Pfam endpoint, by start; an accession it doesn't know keeps a null name.
+ * null, with a warning, when every entry lacks an accession: the domains are then unavailable.
+ */
+async function named(client: GenomeNexusClient, build: Build, transcriptId: string, all: readonly unknown[], warnings: string[], deadline: Deadline): Promise<Domain[] | null> {
+  // Recorded: a protein-coding transcript with no domains has `pfamDomains: [{}]` (TP53's ENST00000576024 on GRCh37,
+  // ENST00000714358 on GRCh38), so an empty entry is no domain.
+  const ranges = all.filter((r) => Object.keys(record(r)).length > 0);
   const parsed = ranges.flatMap((r) => {
     const d = record(r);
     const accession = text(d['pfamDomainId']);
     return accession === null ? [] : [{ accession, start: num(d['pfamDomainStart']), end: num(d['pfamDomainEnd']) }];
   });
   const unnamed = ranges.length - parsed.length;
+  if (unnamed > 0 && parsed.length === 0) {
+    warnings.push(`Genome Nexus for ${build} gave Pfam domain entries for ${transcriptId} without accessions, so its domains are unavailable.`);
+    return null;
+  }
   if (unnamed > 0) warnings.push(`${unnamed} of the transcript's Pfam domain entries ${unnamed === 1 ? 'has' : 'have'} no accession and ${unnamed === 1 ? 'is' : 'are'} left out.`);
   if (parsed.length === 0) return [];
   const accessions = [...new Set(parsed.map((d) => d.accession))];
@@ -143,7 +165,7 @@ async function named(client: GenomeNexusClient, build: Build, ranges: readonly u
     if (accession !== null) names.set(accession, { name: text(e['name']), description: text(e['description']) });
   }
   const missing = accessions.filter((a) => !names.has(a));
-  // Recorded: the Pfam endpoint leaves out an accession it doesn't know.
+  // Seen live on both builds (2026-12-14): the Pfam endpoint leaves out an accession it doesn't know (PF99999).
   if (missing.length > 0) warnings.push(`Genome Nexus's Pfam data has no entry for ${missing.join(', ')}, so ${missing.length === 1 ? 'its name is' : 'their names are'} unknown.`);
   return parsed
     .map((d) => ({ accession: d.accession, name: names.get(d.accession)?.name ?? null, description: names.get(d.accession)?.description ?? null, start: d.start, end: d.end }))

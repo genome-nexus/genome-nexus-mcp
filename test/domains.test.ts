@@ -83,6 +83,35 @@ describe('get_protein_domains on recorded responses (A17)', () => {
     ]);
   });
 
+  it('warns when the version upstream has differs from the one asked for (I7, E3)', async () => {
+    // Recorded: GRCh37's ENST00000288602 is version 6.
+    const r = await domains({ transcript_id: 'ENST00000288602.11', genome_build: 'GRCh37' });
+    expect(r.warnings).toEqual([
+      "ENST00000288602.11 was looked up as ENST00000288602, without its version, because Genome Nexus's transcript lookup answers every versioned ID as unknown. Genome Nexus on GRCh37 has version 6 of ENST00000288602, not 11; residue numbers can differ between versions.",
+    ]);
+  });
+
+  it("warns that the version can't be confirmed when upstream reports none (I7, E3)", async () => {
+    // Recorded: GRCh38's transcript records carry no transcriptIdVersion.
+    const r = await domains({ transcript_id: 'ENST00000288602.11', genome_build: 'GRCh38' });
+    expect(r.protein_length).toBe(806);
+    expect(r.warnings).toEqual([
+      "ENST00000288602.11 was looked up as ENST00000288602, without its version, because Genome Nexus's transcript lookup answers every versioned ID as unknown. Genome Nexus on GRCh38 reports no version for ENST00000288602, so it can't be confirmed to be version 11; residue numbers can differ between versions.",
+    ]);
+  });
+
+  it.each([
+    ['GRCh37', 'ENST00000576024', 31],
+    ['GRCh38', 'ENST00000714358', 35],
+  ] as const)('returns an empty list with a note for a protein-coding transcript with no domains on %s (E9)', async (build, id, length) => {
+    // Recorded: upstream gives such a transcript `pfamDomains: [{}]`.
+    const r = await domains({ transcript_id: id, genome_build: build });
+    expect(r).toMatchObject({ gene: 'TP53', transcript_id: id, protein_length: length, domains: [], warnings: [] });
+    expect(r.protein_id).toMatch(/^ENSP/);
+    expect(r.note).toBe(`No Pfam domains are recorded for ${id} on ${build}.`);
+    expect(r.provenance.data_sources.map((s) => s.source)).toEqual(['Ensembl']);
+  });
+
   it.each(['GRCh37', 'GRCh38'] as const)('returns NOT_FOUND naming the transcript ID and build for an unknown one on %s (I7, B4)', async (build) => {
     const e = await failure(domains({ transcript_id: 'ENST00000000001', genome_build: build }));
     expect(e.code).toBe('NOT_FOUND');
@@ -118,6 +147,13 @@ describe('get_protein_domains on answers no recording shows', () => {
     const fetch = faking((u) => (isTranscriptRecord(u) ? json({ ...BRAF_RECORD, pfamDomains: [] }) : isPfam(u) ? new Response('', { status: 500 }) : null));
     const r = await domains({ transcript_id: 'ENST00000288602' }, {}, fetch);
     expect(r).toMatchObject({ domains: [], note: 'No Pfam domains are recorded for ENST00000288602 on GRCh37.', warnings: [] });
+  });
+
+  it('gives domains null with a warning when every domain entry lacks an accession', async () => {
+    const fetch = faking((u) => (isTranscriptRecord(u) ? json({ ...BRAF_RECORD, pfamDomains: [{ pfamDomainStart: 1, pfamDomainEnd: 9 }, {}] }) : isPfam(u) ? new Response('', { status: 500 }) : null));
+    const r = await domains({ transcript_id: 'ENST00000288602' }, {}, fetch);
+    expect(r).toMatchObject({ domains: null, note: null });
+    expect(r.warnings).toEqual(['Genome Nexus for GRCh37 gave Pfam domain entries for ENST00000288602 without accessions, so its domains are unavailable.']);
   });
 
   it('gives domains null with a warning, not an empty list, when a protein-coding transcript has no domain list', async () => {

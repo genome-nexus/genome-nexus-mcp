@@ -59,6 +59,7 @@ const DOMAIN_CALLS: Readonly<Record<string, Record<string, unknown>>> = {
   'braf-grch37': { gene: 'BRAF', genome_build: 'GRCh37' },
   'transcript-grch38': { transcript_id: 'ENST00000288602', genome_build: 'GRCh38' },
   'no-protein-grch37': { gene: 'MALAT1', genome_build: 'GRCh37' },
+  'no-domains-grch38': { transcript_id: 'ENST00000714358', genome_build: 'GRCh38' },
   'unknown-transcript-grch37': { transcript_id: 'ENST00000000001', genome_build: 'GRCh37' },
 };
 

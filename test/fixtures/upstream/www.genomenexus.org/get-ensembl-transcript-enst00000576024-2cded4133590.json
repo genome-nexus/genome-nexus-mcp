@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://www.genomenexus.org/ensembl/transcript/ENST00000576024",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"transcriptId\":\"ENST00000576024\",\"transcriptIdVersion\":\"1\",\"geneId\":\"ENSG00000141510\",\"hugoSymbols\":[\"TP53\"],\"proteinId\":\"ENSP00000458393\",\"proteinLength\":31,\"pfamDomains\":[{}],\"exons\":[{\"exonId\":\"ENSE00002226620\",\"exonStart\":7572887,\"exonEnd\":7573008,\"rank\":2,\"strand\":-1,\"version\":2},{\"exonId\":\"ENSE00002672443\",\"exonStart\":7576853,\"exonEnd\":7576905,\"rank\":1,\"strand\":-1,\"version\":1}],\"utrs\":[{\"type\":\"three_prime_UTR\",\"start\":7572887,\"end\":7572966,\"strand\":-1}]}"
+  }
+}
