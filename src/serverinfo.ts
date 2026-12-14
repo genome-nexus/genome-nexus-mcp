@@ -17,6 +17,7 @@ export interface SourceInfo {
   readonly source: string;
   readonly version: string | null;
   readonly licence_url: string | null;
+  readonly url: string | null;
 }
 
 export interface BuildInfo {
@@ -48,9 +49,11 @@ export async function serverInfo(client: GenomeNexusClient, config: Config, args
     try {
       return { builds: [reachable(config, build, await client.version(build, deadline, { fresh: true }))], warnings: [] };
     } catch (err) {
+      if (!(err instanceof GnError)) throw err;
+      // The client's B9 message speaks of a variant; this tool takes none.
+      const message = err.code === 'BUILD_UNAVAILABLE' ? `${build} is turned off on this server. Call get_server_info without genome_build to see the builds it serves.` : err.message;
       // B4: an error after the build was chosen names it.
-      if (err instanceof GnError && err.details.build === undefined) throw new GnError(err.code, err.message, { ...err.details, build, buildDefaulted: false });
-      throw err;
+      throw new GnError(err.code, message, { ...err.details, build, buildDefaulted: false });
     }
   }
   const builds = await Promise.all(
@@ -97,8 +100,8 @@ function reachable(config: Config, build: Build, body: unknown): BuildInfo {
       const id = text(r['id']);
       const name = text(r['name']) ?? id;
       if (name === null) return [];
-      // E2: this server's licence URL where it lists the source, else the home page upstream gives.
-      return [{ id, source: name, version: known(r['version']), licence_url: (id === null ? null : licenceOf(id)) ?? homePage(r['url']) }];
+      // The licence URL only where this server lists the source and checked it (E2); upstream's own link apart.
+      return [{ id, source: name, version: known(r['version']), licence_url: id === null ? null : licenceOf(id), url: homePage(r['url']) }];
     }),
     data_notes: build === 'GRCh38' ? [GRCH38_NOTE, ALPHAMISSENSE_NOTE] : [],
   };

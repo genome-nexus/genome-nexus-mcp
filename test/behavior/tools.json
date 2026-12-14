@@ -1142,7 +1142,7 @@
                     "unreachable",
                     "disabled"
                   ],
-                  "description": "disabled: turned off on this server. unreachable: Genome Nexus for this build did not answer; error says how it failed."
+                  "description": "disabled: turned off on this server. unreachable: Genome Nexus for this build did not answer usably (no answer, an error status or a non-JSON answer); error says how."
                 },
                 "upstream_host": {
                   "type": [
@@ -1244,17 +1244,24 @@
                           "string",
                           "null"
                         ]
+                      },
+                      "url": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
                       }
                     },
                     "required": [
                       "id",
                       "source",
                       "version",
-                      "licence_url"
+                      "licence_url",
+                      "url"
                     ],
                     "additionalProperties": false
                   },
-                  "description": "Every data source upstream lists for this build, with its version (null when it reports none) and a URL for its licence; where this server knows none, the home page upstream gives, or null."
+                  "description": "Every data source upstream lists for this build, with its version (null when it reports none); licence_url, the URL of its licence or terms, where this server lists the source (else null); and url, the link upstream gives for it, unchecked."
                 },
                 "data_notes": {
                   "type": "array",

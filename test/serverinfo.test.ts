@@ -44,7 +44,13 @@ describe('get_server_info (A19)', () => {
     expect(grch37?.genome_nexus_version).toMatch(/^\d+\.\d+/);
     expect(grch37?.vep).toEqual({ server_version: null, cache_version: '116' });
     expect(grch37?.data_notes).toEqual([]);
-    expect(grch37?.data_sources).toContainEqual({ id: 'cancer_hotspots', source: 'Cancer Hotspots', version: 'v3', licence_url: 'https://opendatacommons.org/licenses/odbl/1-0/' });
+    expect(grch37?.data_sources).toContainEqual({
+      id: 'cancer_hotspots',
+      source: 'Cancer Hotspots',
+      version: 'v3',
+      licence_url: 'https://opendatacommons.org/licenses/odbl/1-0/',
+      url: 'https://www.cancerhotspots.org/',
+    });
     // q18: SIGNAL is listed on GRCh37 and not on GRCh38.
     expect(grch37?.data_sources.some((s) => s.id === 'signal')).toBe(true);
     expect(grch38?.data_sources.some((s) => s.id === 'signal')).toBe(false);
@@ -55,13 +61,14 @@ describe('get_server_info (A19)', () => {
     for (const b of r.builds) expect(b.error).toBeNull();
   });
 
-  it('gives every source a licence URL: this server\'s where it lists the source, else the home page upstream gives (E2)', async () => {
+  it("gives a licence URL only for sources this server lists, and upstream's link apart (E2)", async () => {
     const r = await info({ genome_build: 'GRCh37' });
     const sources = r.builds[0]?.data_sources ?? [];
     expect(sources.length).toBeGreaterThan(5);
     expect(sources.find((s) => s.id === 'vep')?.licence_url).toBe('https://www.ebi.ac.uk/about/terms-of-use/');
-    expect(sources.find((s) => s.id === 'pdb')?.licence_url).toBe('https://www.rcsb.org/');
-    for (const s of sources) expect(s.licence_url).toMatch(/^https?:\/\//);
+    expect(sources.find((s) => s.id === 'pdb')).toMatchObject({ licence_url: null, url: 'https://www.rcsb.org/' });
+    expect(sources.find((s) => s.id === 'xrefs')?.licence_url).toBeNull();
+    for (const s of sources) expect(s.url).toMatch(/^https?:\/\//);
   });
 
   it('keeps only http(s) home pages and drops a source with no name or id (E2, X3)', async () => {
@@ -77,8 +84,8 @@ describe('get_server_info (A19)', () => {
     const fetch: FetchLike = () => Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
     const r = await info({ genome_build: 'GRCh37' }, {}, fetch);
     expect(r.builds[0]?.data_sources).toEqual([
-      { id: 'odd', source: 'Odd', version: null, licence_url: null },
-      { id: 'plain', source: 'Plain', version: '1', licence_url: 'https://example.org/plain' },
+      { id: 'odd', source: 'Odd', version: null, licence_url: null, url: null },
+      { id: 'plain', source: 'Plain', version: '1', licence_url: null, url: 'https://example.org/plain' },
     ]);
     expect(r.builds[0]?.vep).toEqual({ server_version: null, cache_version: '111' });
   });
@@ -99,6 +106,8 @@ describe('get_server_info (A19)', () => {
   it('returns BUILD_UNAVAILABLE when the named build is turned off (B9)', async () => {
     const e = await failure(info({ genome_build: 'GRCh38' }, { GENOME_NEXUS_BASE_URL_GRCH38: 'disabled' }));
     expect(e.code).toBe('BUILD_UNAVAILABLE');
+    expect(e.message).toBe('GRCh38 is turned off on this server. Call get_server_info without genome_build to see the builds it serves.');
+    expect(e.details).toMatchObject({ build: 'GRCh38', buildDefaulted: false });
   });
 
   it('reports a build that fails as unreachable with its code, and still reports the other (A19, E5)', async () => {
@@ -116,9 +125,19 @@ describe('get_server_info (A19)', () => {
     const fetch: FetchLike = () => Promise.resolve(new Response('<html></html>', { status: 200 }));
     const e = await failure(info({ genome_build: 'GRCh37' }, {}, fetch));
     expect(e.code).toBe('UPSTREAM_NON_JSON');
+    expect(e.details).toMatchObject({ build: 'GRCh37', buildDefaulted: false });
   });
 
-  it('times out the whole call when the deadline passes (E5b)', async () => {
+  it('reports a rate-limited build as unreachable with RATE_LIMITED, without retrying (E5a)', async () => {
+    const { fetch, hosts } = withGrch38(() => Promise.resolve(new Response('', { status: 429, headers: { 'retry-after': '7' } })));
+    const r = await info({}, {}, fetch);
+    expect(r.builds[1]).toMatchObject({ status: 'unreachable', error: { code: 'RATE_LIMITED' } });
+    expect(hosts.filter((h) => h === 'grch38.genomenexus.org')).toHaveLength(1);
+  });
+
+  // E5b as written: a build still pending at the call's deadline fails the whole call, and the other
+  // build isn't reported (a question for a maintainer in the PR).
+  it('times out the whole call when the deadline passes, even though the other build answered (E5b)', async () => {
     const { fetch } = withGrch38((init) => new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true })));
     const e = await failure(info({}, {}, fetch, 100));
     expect(e.code).toBe('UPSTREAM_TIMEOUT');

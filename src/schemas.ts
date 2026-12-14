@@ -251,7 +251,7 @@ export const getServerInfoOutput = z.object({
       build_defaulted: z.boolean().describe('Always false: with no genome_build, every build is reported.'),
       status: z
         .enum(['reachable', 'unreachable', 'disabled'])
-        .describe('disabled: turned off on this server. unreachable: Genome Nexus for this build did not answer; error says how it failed.'),
+        .describe('disabled: turned off on this server. unreachable: Genome Nexus for this build did not answer usably (no answer, an error status or a non-JSON answer); error says how.'),
       upstream_host: nullableString,
       error: z.object({ code: z.enum(ERROR_CODES), message: z.string() }).nullable(),
       genome_nexus_version: nullableString,
@@ -260,9 +260,9 @@ export const getServerInfoOutput = z.object({
         .nullable()
         .describe('The VEP versions upstream reports; null where it reports none.'),
       data_sources: z
-        .array(z.object({ id: nullableString, source: z.string(), version: nullableString, licence_url: nullableString }))
+        .array(z.object({ id: nullableString, source: z.string(), version: nullableString, licence_url: nullableString, url: nullableString }))
         .describe(
-          'Every data source upstream lists for this build, with its version (null when it reports none) and a URL for its licence; where this server knows none, the home page upstream gives, or null.',
+          "Every data source upstream lists for this build, with its version (null when it reports none); licence_url, the URL of its licence or terms, where this server lists the source (else null); and url, the link upstream gives for it, unchecked.",
         ),
       data_notes: z.array(z.string()),
     }),
