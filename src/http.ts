@@ -2,7 +2,7 @@
 // logs on stdout (H5). Stateless: each POST gets its own MCP server, so `?build=` applies to that
 // request only, and the upstream client (with its /version cache) is shared.
 import { createServer as createHttpServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { AddressInfo, Socket } from 'node:net';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
 import type { GenomeNexusClient } from './client.js';
@@ -149,16 +149,51 @@ export function httpHandler(config: Config, client: GenomeNexusClient, http: Htt
   };
 }
 
-/** Listens for MCP over HTTP; resolves once listening. */
+export interface Lifecycle {
+  /** Where SIGTERM and SIGINT come from: the process, or a stand-in in tests. */
+  readonly signals?: Pick<NodeJS.EventEmitter, 'once' | 'off'>;
+  readonly exit?: (code: number) => void;
+}
+
+/**
+ * Listens for MCP over HTTP; resolves once listening. On SIGTERM or SIGINT it stops taking requests,
+ * drops connections with no request being answered (idle, or with a request not fully sent), lets
+ * the requests being answered finish and exits 0: as a container's process 1, Node would otherwise
+ * ignore both, and `docker stop` would wait and then kill it. A request can take up to
+ * GENOME_NEXUS_CALL_TIMEOUT_MS, longer than `docker stop`'s default 10 s.
+ */
 export async function serveHttp(
   config: Config,
   client: GenomeNexusClient,
   http: HttpConfig,
   write: Write = stdoutLine,
+  { signals = process, exit = (code) => process.exit(code) }: Lifecycle = {},
 ): Promise<Server> {
   logUnexpectedAsJson(write);
   let handler = httpHandler(config, client, http, write);
-  const server = createHttpServer((req, res) => void handler(req, res));
+  let stopping = false;
+  // Answers in progress, per connection (weakly held, so a dropped connection leaves nothing behind).
+  // On stop, a connection is destroyed unless it has an answer in progress to a request fully
+  // received: an idle one, one with its request not fully sent, or one whose answers have ended.
+  const answering = new WeakMap<Socket, Set<ServerResponse>>();
+  const pending = (socket: Socket) => [...(answering.get(socket) ?? [])];
+  const holds = (socket: Socket) => pending(socket).some((res) => res.req.complete);
+  const server = createHttpServer((req, res) => {
+    const set = answering.get(req.socket) ?? new Set<ServerResponse>();
+    answering.set(req.socket, set.add(res));
+    // While stopping, answers say so, and the connection is closed once its last answer ends.
+    if (stopping) res.shouldKeepAlive = false;
+    res.on('close', () => {
+      set.delete(res);
+      if (stopping && set.size === 0) req.socket.destroy();
+    });
+    void handler(req, res);
+  });
+  const sockets = new Set<Socket>();
+  server.on('connection', (socket) => {
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
+  });
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(http.port, http.host, () => {
@@ -171,5 +206,20 @@ export async function serveHttp(
   const { address, port } = server.address() as AddressInfo;
   if (http.allowedHosts === null && isLocalhost(address)) handler = httpHandler(config, client, { ...http, allowedHosts: localHosts(port, address) }, write);
   write(jsonLine({ tool: null, build: null, latency_ms: null, status: `listening on ${http.host}:${port}` }));
+  const stop = (signal: string) => {
+    stopping = true;
+    write(jsonLine({ tool: null, build: null, latency_ms: null, status: `stopping on ${signal}` }));
+    server.close(() => exit(0));
+    for (const socket of sockets) {
+      if (!holds(socket)) socket.destroy();
+      else for (const res of pending(socket)) if (!res.headersSent) res.shouldKeepAlive = false;
+    }
+  };
+  signals.once('SIGTERM', stop);
+  signals.once('SIGINT', stop);
+  server.once('close', () => {
+    signals.off('SIGTERM', stop);
+    signals.off('SIGINT', stop);
+  });
   return server;
 }
