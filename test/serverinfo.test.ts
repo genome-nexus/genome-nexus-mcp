@@ -52,8 +52,8 @@ describe('get_server_info (A19)', () => {
       url: 'https://www.cancerhotspots.org/',
     });
     // q18: SIGNAL is listed on GRCh37 and not on GRCh38.
-    expect(grch37?.data_sources.some((s) => s.id === 'signal')).toBe(true);
-    expect(grch38?.data_sources.some((s) => s.id === 'signal')).toBe(false);
+    expect(grch37?.data_sources?.some((s) => s.id === 'signal')).toBe(true);
+    expect(grch38?.data_sources?.some((s) => s.id === 'signal')).toBe(false);
     // "NA" is upstream's word for no version.
     expect(grch38?.vep).toEqual({ server_version: null, cache_version: null });
     expect(grch38?.data_notes.join(' ')).toContain('GRCh38 results come from older Genome Nexus server software');
@@ -93,6 +93,27 @@ describe('get_server_info (A19)', () => {
     expect(r.builds[0]?.vep).toEqual({ server_version: null, cache_version: '111' });
   });
 
+  it.each([
+    ['no source list', { genomeNexus: { server: { version: '9' } } }],
+    ['null', null],
+    ['an array', []],
+  ])('reports sources and VEP as not reported, with a warning, when /version gives %s (F2)', async (_, body) => {
+    const fetch: FetchLike = () => Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+    const r = await info({ genome_build: 'GRCh37' }, {}, fetch);
+    expect(r.builds[0]).toMatchObject({ status: 'reachable', vep: null, data_sources: null });
+    expect(r.warnings).toEqual([
+      'Genome Nexus for GRCh37 did not list its data sources in /version, so which sources it serves is unknown; that is not the same as having none.',
+    ]);
+  });
+
+  it('warns about an unlisted source list with no build named too (F2)', async () => {
+    const { fetch } = withGrch38(() => Promise.resolve(new Response('{}', { status: 200 })));
+    const r = await info({}, {}, fetch);
+    expect(r.builds[0]?.data_sources?.length).toBeGreaterThan(5);
+    expect(r.builds[1]).toMatchObject({ status: 'reachable', data_sources: null });
+    expect(r.warnings).toEqual(['Genome Nexus for GRCh38 did not list its data sources in /version, so which sources it serves is unknown; that is not the same as having none.']);
+  });
+
   it('reports one build when named', async () => {
     const r = await info({ genome_build: 'GRCh38' });
     expect(r.builds.map((b) => b.build)).toEqual(['GRCh38']);
@@ -101,7 +122,7 @@ describe('get_server_info (A19)', () => {
   it('reports a turned-off build as disabled without calling it (B9)', async () => {
     const { fetch, hosts } = withGrch38(() => Promise.reject(new Error('must not be called')));
     const r = await info({}, { GENOME_NEXUS_BASE_URL_GRCH38: 'disabled' }, fetch);
-    expect(r.builds[1]).toMatchObject({ build: 'GRCh38', status: 'disabled', upstream_host: null, error: null, vep: null, data_sources: [], data_notes: [] });
+    expect(r.builds[1]).toMatchObject({ build: 'GRCh38', status: 'disabled', upstream_host: null, error: null, vep: null, data_sources: null, data_notes: [] });
     expect(r.builds[0]?.status).toBe('reachable');
     expect(hosts).not.toContain('grch38.genomenexus.org');
   });

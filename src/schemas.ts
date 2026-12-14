@@ -258,11 +258,12 @@ export const getServerInfoOutput = z.object({
       vep: z
         .object({ server_version: nullableString, cache_version: nullableString })
         .nullable()
-        .describe('The VEP versions upstream reports; null where it reports none.'),
+        .describe('The VEP versions upstream reports (each null when it reports none); null when the build is not reachable or upstream reports no VEP block.'),
       data_sources: z
         .array(z.object({ id: nullableString, source: z.string(), version: nullableString, licence_url: nullableString, url: nullableString }))
+        .nullable()
         .describe(
-          "Every data source upstream lists for this build, with its version (null when it reports none); licence_url, the URL of its licence or terms, where this server lists the source (else null); and url, the link upstream gives for it, unchecked.",
+          "null when the build is not reachable, or when it lists no sources: which it serves is then unknown, not none. Otherwise every data source upstream lists for this build, with its version (null when it reports none); licence_url, the URL of its licence or terms, where this server lists the source (else null); and url, the link upstream gives for it, unchecked.",
         ),
       data_notes: z.array(z.string()),
     }),

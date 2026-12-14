@@ -29,7 +29,7 @@ export interface BuildInfo {
   readonly error: { readonly code: ErrorCode; readonly message: string } | null;
   readonly genome_nexus_version: string | null;
   readonly vep: { readonly server_version: string | null; readonly cache_version: string | null } | null;
-  readonly data_sources: readonly SourceInfo[];
+  readonly data_sources: readonly SourceInfo[] | null;
   readonly data_notes: readonly string[];
 }
 
@@ -48,7 +48,8 @@ export async function serverInfo(client: GenomeNexusClient, config: Config, args
   if (args.genome_build !== undefined) {
     const build = args.genome_build;
     try {
-      return { builds: [reachable(config, build, await client.version(build, deadline, { fresh: true }))], warnings: [] };
+      const builds = [reachable(config, build, await client.version(build, deadline, { fresh: true }))];
+      return { builds, warnings: builds.flatMap(unlisted) };
     } catch (err) {
       if (!(err instanceof GnError)) throw err;
       // B4: an error after the build was chosen names it.
@@ -67,9 +68,16 @@ export async function serverInfo(client: GenomeNexusClient, config: Config, args
     }),
   );
   const warnings = builds.flatMap((b) =>
-    b.status === 'unreachable' ? [`Genome Nexus for ${b.build} (${b.upstream_host ?? 'unknown host'}) could not be reached: ${b.error?.code ?? 'UPSTREAM_ERROR'}.`] : [],
+    b.status === 'unreachable' ? [`Genome Nexus for ${b.build} (${b.upstream_host ?? 'unknown host'}) could not be reached: ${b.error?.code ?? 'UPSTREAM_ERROR'}.`] : unlisted(b),
   );
   return { builds, warnings };
+}
+
+/** A reachable build whose /version lists no sources: which it serves is unknown, not none (F2). */
+function unlisted(b: BuildInfo): string[] {
+  return b.status === 'reachable' && b.data_sources === null
+    ? [`Genome Nexus for ${b.build} did not list its data sources in /version, so which sources it serves is unknown; that is not the same as having none.`]
+    : [];
 }
 
 /**
@@ -89,7 +97,7 @@ function forThisTool(err: GnError, build: Build): string {
 }
 
 function empty(build: Build, status: 'disabled' | 'unreachable', host: string | null, error: BuildInfo['error']): BuildInfo {
-  return { build, build_defaulted: false, status, upstream_host: host, error, genome_nexus_version: null, vep: null, data_sources: [], data_notes: [] };
+  return { build, build_defaulted: false, status, upstream_host: host, error, genome_nexus_version: null, vep: null, data_sources: null, data_notes: [] };
 }
 
 /** "NA" is upstream's word for a version it doesn't report. */
@@ -100,8 +108,9 @@ const known = (value: unknown): string | null => {
 
 function reachable(config: Config, build: Build, body: unknown): BuildInfo {
   const v = record(body);
-  const vep = record(v['vep']);
-  const sources = Array.isArray(v['annotationSourcesInfo']) ? v['annotationSourcesInfo'] : [];
+  const vepBlock = v['vep'];
+  const vep = record(vepBlock);
+  const sources: unknown = v['annotationSourcesInfo'];
   return {
     build,
     build_defaulted: false,
@@ -109,8 +118,12 @@ function reachable(config: Config, build: Build, body: unknown): BuildInfo {
     upstream_host: upstreamHost(config, build),
     error: null,
     genome_nexus_version: versionOf(body),
-    vep: { server_version: known(record(vep['server'])['version']), cache_version: known(record(vep['cache'])['version']) },
-    data_sources: sources.flatMap((s): SourceInfo[] => {
+    vep:
+      typeof vepBlock === 'object' && vepBlock !== null && !Array.isArray(vepBlock)
+        ? { server_version: known(record(vep['server'])['version']), cache_version: known(record(vep['cache'])['version']) }
+        : null,
+    // No list is "not reported", not "none listed" (F2).
+    data_sources: !Array.isArray(sources) ? null : sources.flatMap((s): SourceInfo[] => {
       const r = record(s);
       const id = text(r['id']);
       const name = text(r['name']) ?? id;

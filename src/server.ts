@@ -190,8 +190,8 @@ function summarizeInfo(info: ServerInfo): string {
     if (b.status === 'disabled') return `${b.build}: turned off on this server.`;
     if (b.status === 'unreachable') return `${b.build} (${b.upstream_host ?? 'unknown host'}): not reachable (${b.error?.code ?? 'UPSTREAM_ERROR'}).`;
     const vep = b.vep === null ? [] : [b.vep.server_version === null ? null : `server ${b.vep.server_version}`, b.vep.cache_version === null ? null : `cache ${b.vep.cache_version}`].filter((v) => v !== null);
-    const sources = b.data_sources.map((s) => (s.version === null ? s.source : `${s.source} ${s.version}`));
-    return `${b.build} (${b.upstream_host ?? 'unknown host'}): reachable; Genome Nexus ${b.genome_nexus_version ?? 'version unknown'}; VEP ${vep.length > 0 ? vep.join(', ') : 'version not reported'}; data sources: ${sources.length > 0 ? sources.join('; ') : 'none listed'}.`;
+    const sources = b.data_sources?.map((s) => (s.version === null ? s.source : `${s.source} ${s.version}`)) ?? null;
+    return `${b.build} (${b.upstream_host ?? 'unknown host'}): reachable; Genome Nexus ${b.genome_nexus_version ?? 'version unknown'}; VEP ${vep.length > 0 ? vep.join(', ') : 'version not reported'}; data sources: ${sources === null ? 'not reported' : sources.length > 0 ? sources.join('; ') : 'none listed'}.`;
   });
   for (const b of info.builds) for (const note of b.data_notes) lines.push(`Note (${b.build}): ${note}`);
   for (const warning of info.warnings) lines.push(`Warning: ${warning}`);
