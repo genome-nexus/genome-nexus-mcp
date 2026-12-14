@@ -1418,12 +1418,15 @@ describe('transcript HGVS input on recorded responses (T3.2)', () => {
     ['GRCh37', 'ENST00000646891:c.1799T>A', 'ENST00000646891'],
     ['GRCh37', 'ENST99999999999:c.1799T>A', 'ENST99999999999'],
     ['GRCh38', 'ENST99999999999:c.1799T>A', 'ENST99999999999'],
+    ['GRCh38', 'ENST99999999999.3:c.1799T>A', 'ENST99999999999.3'],
   ] as const)('returns NOT_FOUND for a transcript unknown on %s: %s (I7)', async (build, variant, id) => {
     const { fetch, urls } = watched();
     const e = await failure(annotate({ variant, genome_build: build }, {}, fetch));
     expect(e.code).toBe('NOT_FOUND');
-    expect(e.message).toBe(`Transcript ${id} is not known to Genome Nexus on ${build}. Check the transcript ID and the build.`);
-    expect(urls.map((u) => new URL(u).pathname)).toContain(`/ensembl/transcript/${id}`);
+    const bare = id.replace(/\.\d+$/, '');
+    const lookedUp = id === bare ? '' : ` It was looked up as ${bare}, without its version, because Genome Nexus's transcript lookup answers every versioned ID as unknown.`;
+    expect(e.message).toBe(`Transcript ${id} is not known to Genome Nexus on ${build}.${lookedUp} Check the transcript ID and the build.`);
+    expect(urls.map((u) => new URL(u).pathname)).toContain(`/ensembl/transcript/${bare}`);
   });
 
   it('looks a versioned transcript ID up without its version, and says so (q25: I7)', async () => {
@@ -1439,11 +1442,11 @@ describe('transcript HGVS input on recorded responses (T3.2)', () => {
     expect(urls.some((u) => new URL(u).pathname === '/ensembl/transcript/ENST00000646891.2')).toBe(false);
   });
 
-  it('quotes upstream, saying it has the transcript, for a position it cannot map on a known transcript (I7, E7)', async () => {
+  it.each(['GRCh37', 'GRCh38'] as const)('quotes upstream on %s, saying it has the transcript, for a position it cannot map on a known transcript (I7, E7)', async (build) => {
     // Upstream's message ends "Could not get a Transcript object for 'ENST00000288602'" here too.
-    const e = await failure(annotate({ variant: 'ENST00000288602:c.99999T>A', genome_build: 'GRCh37' }));
+    const e = await failure(annotate({ variant: 'ENST00000288602:c.99999T>A', genome_build: build }));
     expect(e.code).toBe('UPSTREAM_ERROR');
-    expect(e.message).toContain("Genome Nexus on GRCh37 has ENST00000288602, though upstream's annotation couldn't use it.");
+    expect(e.message).toContain(`Genome Nexus on ${build} has ENST00000288602, though upstream's annotation couldn't use it.`);
     expect(e.details.upstreamText).toContain('Unable to map the cDNA coordinates 99999-99999');
   });
 
@@ -1479,6 +1482,8 @@ describe('transcript HGVS input on recorded responses (T3.2)', () => {
     const e = await failure(annotate({ variant: 'ENST00000000001:c.1799T>A', genome_build: 'GRCh37' }, {}, fetch));
     expect(e.code).toBe(code);
     expect(e.details.status).toBe(status);
+    // The annotation's message is still quoted (X4).
+    expect(e.details.upstreamText).toContain("Could not get a Transcript object for 'ENST00000000001'");
     expect(paths.filter((p) => p === '/ensembl/transcript/ENST00000000001').length).toBe(status === 503 ? 2 : 1);
   });
 

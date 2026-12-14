@@ -215,7 +215,11 @@ export async function transcriptError(
   // Upstream adds the same words to other errors (a reference mismatch, an unmappable position), so those come first.
   let known = '';
   if (/^ENST/.test(id) && message !== null && [id, bare].some((t) => message.includes(`Could not get a Transcript object for '${t}'`))) {
-    const found = await client.request(build, { path: path`/ensembl/transcript/${bare}`, allowEmpty: true }, deadline);
+    const found = await client.request(build, { path: path`/ensembl/transcript/${bare}`, allowEmpty: true }, deadline).catch((err: unknown) => {
+      // The lookup's own failure, still quoting the annotation's message when it has no upstream text of its own (X4).
+      if (err instanceof GnError && err.details.upstreamText === undefined && message !== '') throw new GnError(err.code, err.message, { ...err.details, upstreamText: message });
+      throw err;
+    });
     const versioned = id !== bare;
     if (found === null) {
       const lookedUp = versioned

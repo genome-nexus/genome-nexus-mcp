@@ -8,6 +8,6 @@
     "status": 200,
     "contentType": "application/json",
     "retryAfter": null,
-    "body": "{\"variant\":\"ENST99999999999:c.1799T>A\",\"errorMessage\":\"Unable to parse HGVS notation 'ENST99999999999:c.1799T>A': Could not get a Transcript object for 'ENST99999999999'\",\"originalVariantQuery\":\"ENST99999999999:c.1799T>A\",\"successfully_annotated\":false}"
+    "body": "{\"variant\":\"ENST99999999999:c.1799T>A\",\"errorMessage\":\"Unable to parse HGVS notation 'ENST99999999999:c.1799T>A': Could not get a Transcript object for 'ENST99999999999': Could not get a Transcript object for 'ENST99999999999'\",\"originalVariantQuery\":\"ENST99999999999:c.1799T>A\",\"successfully_annotated\":false}"
   }
 }
