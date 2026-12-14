@@ -32,7 +32,7 @@ git cat-file -e origin/main:evals/questions.json && git show origin/main:evals/q
 node evals/harness.ts compare <scratchpad>/main-opus.json <scratchpad>/head-opus.json --base-questions <scratchpad>/main-questions.json
 ```
 
-Repeat for each model. If main has no `evals/questions.json`, leave out `--base-questions` and say in the report that every question is new.
+Repeat for each model. If main has no `evals/questions.json`, leave out `--base-questions` and say in the report that every question is new. Run each command in its own call, as `cd <checkout> && <command>` (step 2), with every placeholder path written out in full rather than in a shell variable; in the background, if you want. Don't fold them into one hand-written script: two such wrappers failed in one session, with a bad `tail` and with variables set only in a backgrounded part (#137 and #138 Lessons, #139).
 
 ## 4. Read the result
 
