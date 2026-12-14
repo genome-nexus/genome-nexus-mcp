@@ -163,9 +163,11 @@ function enrichmentLines(a: Annotation): string[] {
   const hotspots = a.enrichments?.hotspots;
   if (hotspots?.status === 'none_found') lines.push('Cancer hotspots: none found.');
   if (hotspots?.status === 'unavailable') lines.push('Cancer hotspots: unavailable for this call.');
-  if (hotspots?.status === 'found') {
+  if (hotspots?.status === 'found' || hotspots?.status === 'possible') {
     const hits = hotspots.hits.map((h) => `${h.residue ?? '?'} (${h.type ?? 'type unknown'}, ${h.tumor_count ?? '?'} tumours) on ${h.transcript_id ?? 'an unnamed transcript'}`);
-    lines.push(`Cancer hotspots: ${hits.join('; ')}.`);
+    // A5: say when the cross-check found it, and that a possible hotspot is not confirmed.
+    const label = hotspots.status === 'possible' ? 'Possible cancer hotspots (cross-check, not confirmed; see warnings)' : hotspots.found_by === 'cross_check' ? 'Cancer hotspots (found by the cross-check)' : 'Cancer hotspots';
+    lines.push(`${label}: ${hits.join('; ')}.`);
   }
   const freq = a.enrichments?.population_frequency;
   if (freq?.status === 'none_found') lines.push('gnomAD: no record found.');

@@ -49,9 +49,15 @@ export interface HotspotHit {
 }
 
 export type HotspotsEnrichment =
-  | { readonly status: 'found'; readonly hits: readonly HotspotHit[] }
+  // found_by: A5's cross-check found it, where upstream's own annotation found none.
+  | { readonly status: 'found'; readonly hits: readonly HotspotHit[]; readonly found_by?: 'cross_check' | undefined }
+  | { readonly status: 'possible'; readonly hits: readonly HotspotHit[]; readonly found_by: 'cross_check' }
   | { readonly status: 'none_found' }
   | Unavailable;
+
+/** A3's warning for "none found" on GRCh38; A5 drops it when its cross-check finds a hotspot. */
+export const GRCH38_HOTSPOTS_MISSED =
+  "Upstream's GRCh38 hotspot annotation is known to miss hotspots (e.g. BRAF V600E, genome-nexus/genome-nexus#898), so \"none found\" on GRCh38 may be wrong.";
 
 export interface AlleleFrequency {
   readonly allele_frequency: number | null;
@@ -131,9 +137,7 @@ export function enrichments(
   if (includes.includes('hotspots')) {
     out.hotspots = sent('hotspots') ? hotspots(record(body['hotspots'])['annotation']) : { status: 'unavailable' };
     if (out.hotspots.status === 'none_found' && build === 'GRCh38') {
-      warnings.push(
-        "Upstream's GRCh38 hotspot annotation is known to miss hotspots (e.g. BRAF V600E, genome-nexus/genome-nexus#898), so \"none found\" on GRCh38 may be wrong.",
-      );
+      warnings.push(GRCH38_HOTSPOTS_MISSED);
     }
     const keyed = out.hotspots.status === 'found' ? [...new Set(out.hotspots.hits.map((h) => h.transcript_id ?? 'an unnamed transcript'))] : [];
     if (keyed.length > 0 && (build === 'GRCh38' || keyed.some((t) => t !== selectedTranscript))) {
@@ -260,7 +264,7 @@ function clinvar(value: unknown): ClinvarEnrichment {
 }
 
 /** Upstream gives one list of hits per transcript; the same hit can appear under several. */
-function hotspots(value: unknown): HotspotsEnrichment {
+export function hotspots(value: unknown): HotspotsEnrichment {
   const seen = new Set<string>();
   const hits: HotspotHit[] = [];
   for (const list of Array.isArray(value) ? value : []) {
@@ -333,7 +337,7 @@ export function dataSources(carried: Carried, enriched: Enrichments | null, sent
     if (id !== null) info.set(id, text(r['version']));
   }
   const cache = text(record(record(v['vep'])['cache'])['version']);
-  const hits = enriched?.hotspots?.status === 'found' ? enriched.hotspots.hits : [];
+  const hits = enriched?.hotspots?.status === 'found' || enriched?.hotspots?.status === 'possible' ? enriched.hotspots.hits : [];
   const hitVersion = (three: boolean) => {
     const versions = new Set(hits.filter((h) => (h.type === '3d') === three).map((h) => h.version));
     return versions.size === 1 ? [...versions][0] : undefined;

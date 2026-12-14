@@ -60,6 +60,13 @@ function withoutDialect(schema: Record<string, unknown>): Record<string, unknown
 }
 
 const nullableString = z.string().nullable();
+const hotspotHit = z.object({
+  transcript_id: nullableString.describe("The transcript the hit is keyed to; its residue numbering can differ from the selected transcript's."),
+  residue: nullableString,
+  type: nullableString.describe('e.g. "single residue", "in-frame indel", or "3d" for a 3D Hotspots cluster.'),
+  tumor_count: z.number().nullable(),
+  version: nullableString.describe('Version of the hotspot data the hit comes from.'),
+});
 const unavailable = z.object({ status: z.literal('unavailable').describe('This enrichment could not be checked for this call (see warnings); this does not mean no record.') });
 const prediction = z.object({ score: z.number().nullable(), prediction: nullableString });
 const frequency = z.object({ allele_frequency: z.number().nullable(), allele_count: z.number().nullable(), allele_number: z.number().nullable() });
@@ -145,15 +152,18 @@ export const annotateVariantOutput = z.object({
         .discriminatedUnion('status', [
           z.object({
             status: z.literal('found'),
-            hits: z.array(
-              z.object({
-                transcript_id: nullableString.describe('The transcript the hit is keyed to; its residue numbering can differ from the selected transcript\'s.'),
-                residue: nullableString,
-                type: nullableString.describe('e.g. "single residue", "in-frame indel", or "3d" for a 3D Hotspots cluster.'),
-                tumor_count: z.number().nullable(),
-                version: nullableString.describe('Version of the hotspot data the hit comes from.'),
-              }),
-            ),
+            hits: z.array(hotspotHit),
+            found_by: z
+              .literal('cross_check')
+              .optional()
+              .describe("Present when upstream's own hotspot annotation found none and the cross-check across the gene's transcripts found it on the transcript this variant was annotated on (GRCh37 only)."),
+          }),
+          z.object({
+            status: z
+              .literal('possible')
+              .describe("Upstream's own annotation found none, but the cross-check matched a hotspot keyed to another transcript, in another numbering, or on GRCh38: not confirmed; see the warning."),
+            hits: z.array(hotspotHit),
+            found_by: z.literal('cross_check'),
           }),
           z.object({ status: z.literal('none_found') }),
           unavailable,

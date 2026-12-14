@@ -8,6 +8,6 @@
     "status": 200,
     "contentType": "application/json",
     "retryAfter": null,
-    "body": "{\"variant\":\"17:g.7673802G>A\",\"errorMessage\":\"Unable to parse HGVS notation '17:g.7673802G>A': Reference allele extracted from 17:7673802-7673802 (C) does not match reference allele given by HGVS notation 17:g.7673802G>A (G)\",\"originalVariantQuery\":\"17:g.7673802G>A\",\"successfully_annotated\":false}"
+    "body": "{\"variant\":\"17:g.7673802G>A\",\"errorMessage\":\"Reference allele extracted from response (-) does not match given reference allele (G)\",\"originalVariantQuery\":\"17:g.7673802G>A\",\"successfully_annotated\":false}"
   }
 }

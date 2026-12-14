@@ -8,6 +8,7 @@ import type { Build, Config, IsoformSource } from './config.js';
 import { GnError } from './errors.js';
 import { isCoordinateInput, parseVariant, type VariantInput } from './input.js';
 import { INCLUDES, dataSources, enrichments, sentBlocks, upstreamFields, type DataSource, type Enrichments, type Include } from './enrich.js';
+import { withCrossCheck } from './hotspots.js';
 import { num, record, text } from './fields.js';
 import { geneTranscript, threeLetter, type GeneTranscript } from './resolve.js';
 import { REF_MISMATCH, TRANSCRIPT_MISMATCH, otherTranscript, transcriptError, transcriptVariant } from './genomic.js';
@@ -154,7 +155,7 @@ async function annotate(
   build: Build,
   defaulted: boolean,
   deadline: Deadline,
-  // False for I4's candidates: A8 doesn't apply to a needs_disambiguation row.
+  // False for I4's candidates: A8 and A5 don't apply to a needs_disambiguation row.
   checkNumbering = true,
 ): Promise<Annotation> {
   const isoform = args.isoform_source ?? config.defaultIsoform;
@@ -231,10 +232,16 @@ async function annotate(
   const clinvarUnsure = genomic?.clinvarUnsure === true;
   const variantBody = genomic?.body ?? body;
   const mapped = includes.length > 0 ? enrichments(variantBody, build, includes, transcriptId, warnings) : null;
-  const enriched: Enrichments | null = mapped !== null && clinvarUnsure ? { ...mapped, clinvar: { status: 'unavailable' } } : mapped;
+  let enriched: Enrichments | null = mapped !== null && clinvarUnsure ? { ...mapped, clinvar: { status: 'unavailable' } } : mapped;
   const sent = sentBlocks(variantBody, includes).filter((i) => !(clinvarUnsure && i === 'clinvar'));
-  const numberingNote = await numbering;
-  if (numberingNote !== null) warnings.push(numberingNote);
+  const reference = await numbering;
+  if (reference?.note != null) warnings.push(reference.note);
+  // A5, with mskcc's numbering from A8's reference request when uniprot is selected.
+  if (enriched !== null && checkNumbering) {
+    const mskcc = isoform === 'uniprot' && reference?.other?.gene === gene ? (reference?.other?.summary ?? null) : null;
+    const facts = { variantType: text(summary['variantType']), ref: text(location['referenceAllele']), alt: text(location['variantAllele']) };
+    enriched = await withCrossCheck(client, build, enriched, { gene, selected, mskcc, facts }, warnings, deadline);
+  }
 
   return {
     status: 'annotated',
@@ -305,7 +312,7 @@ async function numberingWarning(
   isoform: IsoformSource,
   selected: { readonly transcriptId: string | null; readonly proteinChange: string; readonly gene: string | null },
   deadline: Deadline,
-): Promise<string | null> {
+): Promise<{ readonly note: string | null; readonly other: Reference | null }> {
   const reference: IsoformSource = isoform === 'uniprot' ? 'mskcc' : 'uniprot';
   const named = reference === 'uniprot' ? "the uniprot transcript (upstream's default)" : 'the mskcc transcript';
   let body: Record<string, unknown>;
@@ -314,16 +321,35 @@ async function numberingWarning(
   } catch (e) {
     if (!(e instanceof GnError)) throw e;
     const why = e.code === 'UPSTREAM_TIMEOUT' ? "that request didn't finish in time" : 'that request failed';
-    return `Protein numbering wasn't checked against ${named}: ${why}.`;
+    return { note: `Protein numbering wasn't checked against ${named}: ${why}.`, other: null };
   }
-  if (body['successfully_annotated'] !== true) return `Protein numbering wasn't checked against ${named}: that request failed.`;
+  if (body['successfully_annotated'] !== true) return { note: `Protein numbering wasn't checked against ${named}: that request failed.`, other: null };
   const other = record(record(body['annotation_summary'])['transcriptConsequenceSummary']);
   const otherChange = proteinChangeOf(other);
+  const found: Reference = { transcriptId: text(other['transcriptId']), proteinChange: otherChange, gene: text(other['hugoGeneSymbol']), summary: other };
+  return { note: numberingNote(selected, found, isoform, reference), other: found };
+}
+
+/** The reference transcript's change, for A8's note and A5's mskcc numbering. */
+interface Reference {
+  readonly transcriptId: string | null;
+  readonly proteinChange: string | null;
+  readonly gene: string | null;
+  readonly summary: Record<string, unknown>;
+}
+
+function numberingNote(
+  selected: { readonly transcriptId: string | null; readonly proteinChange: string; readonly gene: string | null },
+  found: Reference,
+  isoform: IsoformSource,
+  reference: IsoformSource,
+): string | null {
+  const otherChange = found.proteinChange;
   if (otherChange === null || otherChange === selected.proteinChange) return null;
-  const otherId = text(other['transcriptId']) ?? 'its transcript';
+  const otherId = found.transcriptId ?? 'its transcript';
   const here = `${selected.proteinChange} on ${selected.transcriptId ?? 'the selected transcript'} (${isoform})`;
   // Overlapping genes: the reference transcript is in another gene, so its change is not the same one.
-  const otherGene = text(other['hugoGeneSymbol']);
+  const otherGene = found.gene;
   if (selected.gene !== null && otherGene !== null && otherGene !== selected.gene) {
     return (
       `Protein change differs between isoform sources: ${here} is ${otherChange} on ${otherId}, in gene ${otherGene} (${reference}). ` +

@@ -601,11 +601,85 @@
                           ],
                           "additionalProperties": false
                         }
+                      },
+                      "found_by": {
+                        "description": "Present when upstream's own hotspot annotation found none and the cross-check across the gene's transcripts found it on the transcript this variant was annotated on (GRCh37 only).",
+                        "type": "string",
+                        "const": "cross_check"
                       }
                     },
                     "required": [
                       "status",
                       "hits"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "possible",
+                        "description": "Upstream's own annotation found none, but the cross-check matched a hotspot keyed to another transcript, in another numbering, or on GRCh38: not confirmed; see the warning."
+                      },
+                      "hits": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "transcript_id": {
+                              "description": "The transcript the hit is keyed to; its residue numbering can differ from the selected transcript's.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "residue": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "type": {
+                              "description": "e.g. \"single residue\", \"in-frame indel\", or \"3d\" for a 3D Hotspots cluster.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "tumor_count": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "version": {
+                              "description": "Version of the hotspot data the hit comes from.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "transcript_id",
+                            "residue",
+                            "type",
+                            "tumor_count",
+                            "version"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "found_by": {
+                        "type": "string",
+                        "const": "cross_check"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "hits",
+                      "found_by"
                     ],
                     "additionalProperties": false
                   },
