@@ -24,7 +24,7 @@ Evals answerable after M2 (the first milestone whose tools are meant to answer t
 | T3.1 Gene + protein and gene + cDNA, through the selected transcript | B3, I2, I3, I4 | `/search` fallback with filtering; disambiguation result. Report the official symbol: upstream resolves synonyms (F23). |
 | T3.2 Transcript HGVS and HGVS-g verification | B3, I4a, I5, I5a, I8 | The complement retry for the minus-strand bug (F18). |
 | T3.3 rsID | I6 | Alleles from `allele_string` of `/annotation/dbsnp`; ambiguous when there are several (F22); an insertion's positions converted from VEP's convention (#60). |
-| T3.4 Hotspot cross-check | A5 | Possible vs confirmed hotspots (F13, F17). |
+| T3.4 Hotspot cross-check | A5 | Possible vs confirmed hotspots (F13, F17), matched by mutation type (#67). |
 | T3.5 Unknown gene or transcript | I7 | No suggestions (spec Q5, answered at G2). Detect not-found only on the endpoints I7 lists, by the response it lists for each, from recorded fixtures, and look up transcript IDs without their version (F23, F24). |
 
 Evals answerable after M3: add `pr` q05, q06, q07, q08, q11, q15, q16, q22, q23, q24; `weekly` q09, q17.
