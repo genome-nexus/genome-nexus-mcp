@@ -355,6 +355,70 @@ describe('annotate_variants_batch limits and errors', () => {
     ]);
   });
 
+  it('starts single annotations as each chunk answers, before a slower chunk does, within the concurrency limit (E7, A12)', async () => {
+    // Chunk 1 fails 7:g.1C>T without a cause; chunk 2 (7:g.100A>T) answers only once that item's single
+    // annotation has started, or after 300 ms.
+    const events: string[] = [];
+    let started = () => {};
+    const single = new Promise<void>((resolve) => (started = resolve));
+    let inFlight = 0;
+    let most = 0;
+    const slow: FetchLike = async (url, init) => {
+      inFlight++;
+      most = Math.max(most, inFlight);
+      try {
+        if (init.method === 'GET' && decodeURIComponent(url).includes('/annotation/7:g.1C>T')) {
+          events.push('single started');
+          started();
+        }
+        if (init.method === 'POST' && String(init.body) === '["7:g.100A>T"]') {
+          await Promise.race([single, new Promise((resolve) => setTimeout(resolve, 300))]);
+          events.push('chunk 2 answered');
+        }
+        return await fake()(url, init);
+      } finally {
+        inFlight--;
+      }
+    };
+    const variants = ['7:g.1C>T', ...Array.from({ length: CHUNK_SIZE - 1 }, (_, i) => `7:g.${i + 2}A>T`), '7:g.100A>T'];
+    const r = await batch({ variants, genome_build: 'GRCh37' }, { GENOME_NEXUS_UPSTREAM_CONCURRENCY: '2' }, slow);
+    expect(events).toEqual(['single started', 'chunk 2 answered']);
+    expect(most).toBe(2);
+    expect(r.rows.map((row) => row.error?.code ?? row.status)).toEqual(['REF_MISMATCH', ...Array<string>(CHUNK_SIZE).fill('annotated')]);
+  });
+
+  it('annotates an item repeated in two chunks alone once, and fails its copy when the limit stopped it before or after the copy came (E7)', async () => {
+    // 7:g.1C>T is last in chunk 1 and alone in chunk 2, which answers `ms` after chunk 1.
+    const variants = (first: string[]) => [...Array.from({ length: CHUNK_SIZE - first.length }, (_, i) => `7:g.${i + 50}A>T`), ...first, '7:g.1C>T'];
+    const later = (ms: number): FetchLike => async (url, init) => {
+      if (init.method === 'POST' && String(init.body) === '["7:g.1C>T"]') await new Promise((resolve) => setTimeout(resolve, ms));
+      return fake()(url, init);
+    };
+    const singles = (calls: { method: string; url: string }[]) => calls.filter((c) => c.method === 'GET' && c.url.includes('/annotation/7')).map((c) => decodeURIComponent(new URL(c.url).pathname));
+    let { fetch, calls } = logged(later(100));
+    let r = await batch({ variants: variants(['7:g.1C>T']), genome_build: 'GRCh37' }, {}, fetch);
+    expect([r.rows[CHUNK_SIZE - 1]?.error?.code, r.rows[CHUNK_SIZE]?.error?.code, r.rows[CHUNK_SIZE]?.index, r.rows[CHUNK_SIZE]?.input]).toEqual(['REF_MISMATCH', 'REF_MISMATCH', CHUNK_SIZE, '7:g.1C>T']);
+    expect(singles(calls)).toEqual(['/annotation/7:g.1C>T']);
+    const unchecked = {
+      code: 'UPSTREAM_ERROR',
+      message: "Genome Nexus (GRCh37) could not annotate 7:g.1C>T, and it wasn't annotated alone to find out why.",
+      upstream_text: 'Error from VEP for: 7:g.1C>T',
+    };
+    // Three REF_MISMATCH stop the single annotations before 7:g.1C>T starts. With one request in flight, chunk 2
+    // answers before the singles start, so the copy comes first; with two, the singles run while chunk 2 waits 300 ms.
+    for (const [concurrency, first, ms] of [
+      ['1', ['7:g.2C>T', '7:g.3C>T', '7:g.4C>T', '7:g.1C>T'], 100],
+      ['2', ['7:g.2C>T', '7:g.3C>T', '7:g.4C>T', '7:g.5C>T', '7:g.6C>T', '7:g.1C>T'], 300],
+    ] as const) {
+      ({ fetch, calls } = logged(later(ms)));
+      r = await batch({ variants: variants([...first]), genome_build: 'GRCh37' }, { GENOME_NEXUS_UPSTREAM_CONCURRENCY: concurrency }, fetch);
+      expect(r.rows[CHUNK_SIZE - 1]?.error).toEqual(unchecked);
+      expect(r.rows[CHUNK_SIZE]?.error).toEqual(unchecked);
+      expect(singles(calls)).not.toContain('/annotation/7:g.1C>T');
+      expect(r.warnings[0]).toMatch(/^\d variants of this batch gave REF_MISMATCH/);
+    }
+  });
+
   it('warns when three single annotations give REF_MISMATCH with none left over, and not for two (E7)', async () => {
     for (const [n, warned] of [
       [2, false],
