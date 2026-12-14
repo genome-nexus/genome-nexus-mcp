@@ -1319,6 +1319,7 @@
         "properties": {
           "gene": {
             "type": "string",
+            "pattern": "^(?:((?!ENS[TPG][0-9]|N[MP]_|rs[0-9])[A-Za-z][A-Za-z0-9-]{0,19})|[0-9]{1,10})$",
             "description": "HGNC gene symbol, e.g. \"BRAF\", or Entrez gene ID, e.g. \"673\". Synonyms are resolved to the official symbol."
           },
           "genome_build": {
@@ -1330,12 +1331,12 @@
             ]
           },
           "isoform_source": {
+            "description": "Which isoform source picks the gene's transcript: \"mskcc\" (default unless configured otherwise) or \"uniprot\". The other source's transcript is returned too when it differs.",
             "type": "string",
             "enum": [
               "mskcc",
               "uniprot"
-            ],
-            "description": "Which transcript defines the protein change: \"mskcc\" (default unless configured otherwise) or \"uniprot\". Protein numbering can differ between transcripts: on GRCh38, BRAF V600E on the mskcc transcript is V640E on ENST00000288602."
+            ]
           }
         },
         "required": [

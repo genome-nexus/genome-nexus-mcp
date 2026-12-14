@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://grch38.genomenexus.org/ensembl/canonical-transcript/hgnc/MALAT1?isoformOverrideSource=mskcc",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"transcriptId\":\"ENST00000534336\",\"geneId\":\"ENSG00000251562\",\"hugoSymbols\":[\"MALAT1\"],\"exons\":[{\"exonId\":\"ENSE00002199760\",\"exonStart\":65497762,\"exonEnd\":65506469,\"rank\":1,\"strand\":1,\"version\":1}]}"
+  }
+}
