@@ -31,7 +31,7 @@ Closes #  <!-- or "Part of #N" -->
 
 ## Instruction changes
 
-<!-- Edits to AGENTS.md, CLAUDE.md or .claude/**, each with the PR, comment or session it came from. -->
+<!-- Edits to AGENTS.md, CLAUDE.md or .claude/**, each with the PR, comment or session it came from. Also any change to .github/workflows/ and any test deleted, skipped or loosened. -->
 
 ## Reviewer findings
 
