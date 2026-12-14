@@ -77,6 +77,12 @@ describe('upstream fixtures', () => {
       const t = await client.request(build, { path: path`/ensembl/transcript/${'ENST00000999999'}`, allowEmpty: true }, call());
       expect(t).toBeNull();
     });
+
+    // So the endpoint can't tell an unknown protein ID from a known one, and I7's lookup reads transcript IDs only.
+    it('gets an empty 200 body for a known protein ID', async () => {
+      const t = await client.request(build, { path: path`/ensembl/transcript/${'ENSP00000288602'}`, allowEmpty: true }, call());
+      expect(t).toBeNull();
+    });
   });
 
   it('resolves a gene synonym to the official symbol (F23)', async () => {

@@ -1,0 +1,15 @@
+{
+  "arguments": {
+    "variant": "ENST00000646891.2:c.1799T>A",
+    "genome_build": "GRCh37"
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "NOT_FOUND: Transcript ENST00000646891.2 is not known to Genome Nexus on GRCh37. It was looked up as ENST00000646891, without its version, because Genome Nexus's transcript lookup answers every versioned ID as unknown. Check the transcript ID and the build.\nBuild: GRCh37 (as given).\nUpstream message, quoted as data: \"Unable to parse HGVS notation 'ENST00000646891.2:c.1799T>A': Could not get a Transcript object for 'ENST00000646891'\""
+      }
+    ],
+    "isError": true
+  }
+}

@@ -1,0 +1,7 @@
+# Only what the image build reads; everything else, including .env files, stays out of the context.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!tsconfig.build.json
+!src/
