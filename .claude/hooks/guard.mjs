@@ -330,12 +330,26 @@ const FULL_SHA = /(?<![0-9A-Za-z])[0-9a-fA-F]{40}(?![0-9A-Za-z])/g;
 const OTHER_REPO = /(?:(?<![\w.\/-])([\w.-]+\/[\w.-]+)@|github\.com\/([\w.-]+\/[\w.-]+)\/(?:commits?|tree|blob|pull\/\d+\/commits|compare\/(?:[0-9a-fA-F]{40}\.{2,3})?)\/?|repos\/([\w.-]+\/[\w.-]+)\/(?:commits|git\/(?:commits|trees|blobs))\/)$/;
 // owner/repo@ looks like a branch (origin/main@sha, claude/topic@sha), which is no mark of another repository.
 const BRANCH_OWNER = /^(origin|upstream|claude|refs|heads|remotes|feature|fix)$/i;
-// Total time for GitHub lookups in one decision; past it, a SHA counts as unresolved, so the hook stays within its timeout.
-const SHA_LOOKUP_BUDGET_MS = 20000;
-// One budget, origin and cache per command (decide) or MCP call, shared by all its gh api segments (#99).
-export const newShaLookups = () => ({ deadline: Date.now() + SHA_LOOKUP_BUDGET_MS, known: new Map(), origin: undefined });
+// Total time for lookups in one decision (SHA checks and own-post checks); past it, a SHA counts as unresolved and an
+// edit is denied, so the hook stays within its timeout (#99, #101).
+const LOOKUP_BUDGET_MS = 20000;
+// One budget, origin, SHA cache and login per command (decide) or MCP call, shared by all its gh api segments (#99, #101).
+export const newLookups = () => ({ deadline: Date.now() + LOOKUP_BUDGET_MS, known: new Map(), origin: undefined, login: undefined });
+// A call's timeout: its own cap, cut to what is left of the budget.
+const within = (cap, deadline) => Math.max(1, Math.min(cap, (deadline ?? Infinity) - Date.now()));
+// Who wrote a post, and who we are, within the budget; the login is read once per command (#101).
+function ownPost(endpoint, ctx) {
+  const st = ctx.lookups ?? newLookups();
+  if (Date.now() >= st.deadline) throw new Error('lookup budget spent');
+  const post = ctx.fetchPost(endpoint, st);
+  if (st.login === undefined) {
+    if (Date.now() >= st.deadline) throw new Error('lookup budget spent');
+    st.login = ctx.ownLogin(st);
+  }
+  return { post, me: st.login };
+}
 export function unresolvedShas(texts, ctx) {
-  const st = ctx.shaLookups ?? newShaLookups();
+  const st = ctx.lookups ?? newLookups();
   if (st.origin === undefined) {
     st.origin = '';
     try { st.origin = ctx.originRepo(); } catch { /* every marked SHA then counts as another repository's */ }
@@ -459,7 +473,7 @@ function checkGhApiAccess(args, ctx) {
     if (m === method && pat.test(endpoint)) {
       let post;
       let me;
-      try { post = ctx.fetchPost(target(endpoint)); me = ctx.ownLogin(); } catch { return deny(`could not read ${target(endpoint)} to check who wrote it`); }
+      try { ({ post, me } = ownPost(target(endpoint), ctx)); } catch { return deny(`could not read ${target(endpoint)} to check who wrote it, or the lookup budget was spent`); }
       if (!me || post.login !== me) return deny('only change posts and PRs written from this account');
       return isAgentText(post.body) ? null : deny('only change posts and PRs an agent wrote (no agent footer found)');
     }
@@ -791,7 +805,7 @@ function wrapperChdir(words) {
 
 // Returns {decision, reason} or null. Deny wins over ask.
 export function decide(command, ctx, depth = 0) {
-  ctx = { ...ctx, command: ctx.command ?? command, shaLookups: ctx.shaLookups ?? newShaLookups() };
+  ctx = { ...ctx, command: ctx.command ?? command, lookups: ctx.lookups ?? newLookups() };
   let result = null;
   const take = (r) => {
     if (r?.decision === 'deny') return true;
@@ -837,6 +851,7 @@ const MCP_PASS = new Set(['create_issue', 'add_issue_comment', 'create_pull_requ
 export const repoFromUrl = (url) =>
   (String(url).trim().match(/(?:github\.com(?::443)?[:/]|^https?:\/\/[^/]+\/git\/)([^/]+\/[^/]+?)(?:\.git)?\/?$/i)?.[1] ?? '').toLowerCase();
 export function decideMcp(toolName, input, ctx) {
+  ctx = { ...ctx, lookups: ctx.lookups ?? newLookups() };
   const m = String(toolName).match(/^mcp__[^]*?github[^]*?__(.+)$/i);
   if (!m) return null;
   const tool = m[1];
@@ -863,11 +878,10 @@ export function decideMcp(toolName, input, ctx) {
     // labels replaces the whole set, so it could remove ready; the Bash guard denies labels on PATCH too.
     if (input?.labels !== undefined) return deny('set labels with the labels endpoint; only a maintainer adds or removes ready');
     try {
-      const post = ctx.fetchPost(`repos/${input.owner}/${input.repo}/issues/${Number(input.issue_number)}`);
-      const me = ctx.ownLogin();
+      const { post, me } = ownPost(`repos/${input.owner}/${input.repo}/issues/${Number(input.issue_number)}`, ctx);
       if (!me || post.login !== me) return deny('only change posts and PRs written from this account');
       if (!isAgentText(post.body)) return deny('only change posts and PRs an agent wrote (no agent footer found)');
-    } catch { return deny('could not read the issue to check who wrote it'); }
+    } catch { return deny('could not read the issue to check who wrote it, or the lookup budget was spent'); }
     return checkShas([input?.title, input?.body], ctx);
   }
   return deny(`${tool} is not on the guard's allowlist (docs/process.md §5)`);
@@ -882,21 +896,20 @@ function defaultContext(cwd) {
         return execFileSync('git', ['-C', dir || cwd, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8', timeout: 15000 }).trim();
       } catch { return ''; }
     },
-    fetchPost: (endpoint) => JSON.parse(execFileSync('gh', ['api', endpoint, '--jq', '{body: (.body // ""), login: .user.login}'],
-      { encoding: 'utf8', timeout: 15000 })),
+    fetchPost: (endpoint, { deadline } = {}) => JSON.parse(execFileSync('gh', ['api', endpoint, '--jq', '{body: (.body // ""), login: .user.login}'],
+      { encoding: 'utf8', timeout: within(15000, deadline) })),
     // the project's origin, not the hook's cwd, which may be a nested clone of another repository
     originRepo: () => repoFromUrl(execFileSync('git', ['-C', process.env.CLAUDE_PROJECT_DIR || cwd, 'remote', 'get-url', PUSH_REMOTE], { encoding: 'utf8', timeout: 15000 })),
-    ownLogin: () => execFileSync('gh', ['api', 'user', '--jq', '.login'], { encoding: 'utf8', timeout: 15000 }).trim(),
+    ownLogin: ({ deadline } = {}) => execFileSync('gh', ['api', 'user', '--jq', '.login'], { encoding: 'utf8', timeout: within(15000, deadline) }).trim(),
     // Any object in the local clone, or a commit GitHub has (a shallow clone may lack it).
     // Each step is bounded by what is left of the decision's lookup budget.
     commitExists(sha, { origin, deadline }) {
-      const left = (cap) => Math.max(1, Math.min(cap, deadline - Date.now()));
       try {
-        execFileSync('git', ['-C', process.env.CLAUDE_PROJECT_DIR || cwd, 'cat-file', '-e', sha], { stdio: 'ignore', timeout: left(3000) });
+        execFileSync('git', ['-C', process.env.CLAUDE_PROJECT_DIR || cwd, 'cat-file', '-e', sha], { stdio: 'ignore', timeout: within(3000, deadline) });
         return true;
       } catch { /* ask GitHub */ }
       return Boolean(origin) && Date.now() < deadline && execFileSync('gh', ['api', `repos/${origin}/commits/${sha}`, '--jq', '.sha'],
-        { encoding: 'utf8', timeout: left(5000), stdio: ['ignore', 'pipe', 'ignore'] }).trim() === sha;
+        { encoding: 'utf8', timeout: within(5000, deadline), stdio: ['ignore', 'pipe', 'ignore'] }).trim() === sha;
     },
   };
 }
