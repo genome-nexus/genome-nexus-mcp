@@ -172,7 +172,7 @@ describe('lookup_gene failures', () => {
   });
 
   it("reports no Entrez gene ID when canonical-gene's entrezGeneId isn't one (A16, #136)", async () => {
-    // Faked: every recorded entrezGeneId is digits.
+    // Faked: a search of every recorded fixture found no entrezGeneId that isn't digits.
     const fetch = faking((u) =>
       u.pathname.startsWith('/ensembl/canonical-gene/') ? new Response(JSON.stringify({ geneId: 'ENSG00000157764', hugoSymbol: 'BRAF', entrezGeneId: 'NaN' }), { status: 200 }) : null,
     );

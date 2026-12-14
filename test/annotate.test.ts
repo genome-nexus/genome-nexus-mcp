@@ -39,7 +39,7 @@ function fake(body: (url: string) => unknown) {
   return { fetch, urls };
 }
 
-/** Recorded responses with every entrezGeneId replaced by `value`, since every recorded one is digits (#136). */
+/** Recorded responses with every entrezGeneId replaced by `value`, since no recorded one is anything but digits (#136). */
 function entrezAs(value: string): FetchLike {
   const replay = replayFetch();
   return async (url, init) => {
@@ -673,7 +673,7 @@ describe('annotateVariant input and errors', () => {
   });
 
   it("reports no Entrez gene ID when the annotation's entrezGeneId isn't one (#136)", async () => {
-    // Faked: every recorded entrezGeneId is digits, so BRAF's recording is given "NaN".
+    // Faked: a search of every recorded fixture found no entrezGeneId that isn't digits, so BRAF's recording is given "NaN".
     const a = await annotate({ variant: '7:g.140453136A>T', genome_build: 'GRCh37' }, {}, entrezAs('NaN'));
     expect(a.gene).toEqual({ symbol: 'BRAF', entrez_id: null });
     expect(a.transcript.transcript_id).toBe('ENST00000288602');
@@ -1589,7 +1589,7 @@ describe('rsID input on recorded responses (T3.3)', () => {
   });
 
   it("reports no Entrez gene ID when the dbSNP summary's entrezGeneId isn't one (I6, #136)", async () => {
-    // Faked: every recorded entrezGeneId is digits, so rs113488022's recording is given "NaN".
+    // Faked: a search of every recorded fixture found no entrezGeneId that isn't digits, so rs113488022's recording is given "NaN".
     const a = await annotate({ variant: 'rs113488022', genome_build: 'GRCh37' }, {}, entrezAs('NaN'));
     expect(a.status).toBe('needs_disambiguation');
     expect(a.gene).toEqual({ symbol: 'BRAF', entrez_id: null });
