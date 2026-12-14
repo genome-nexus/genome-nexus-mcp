@@ -80,7 +80,7 @@ export function failedTests(report, root = ROOT) {
 }
 
 function firstLine(text) {
-  const line = (text ?? '').split('\n').find((l) => l.trim() !== '') ?? '(no message)';
+  const line = (text ?? '').split(/\r\n|\r|\n/).find((l) => l.trim() !== '') ?? '(no message)';
   return line.trim().slice(0, 300);
 }
 
@@ -99,8 +99,9 @@ export function fence(text) {
 
 /** Upstream text as inline code, so it renders as written: no mention, link, reference or HTML comment. */
 export function code(text) {
-  const ticks = fence(text).slice(1);
-  return `${ticks} ${text.replace(/\n/g, ' ')} ${ticks}`;
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const ticks = '`'.repeat(longest + 1);
+  return `${ticks} ${text.replace(/[\r\n]+/g, ' ')} ${ticks}`;
 }
 
 /**

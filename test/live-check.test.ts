@@ -86,10 +86,10 @@ describe('report', () => {
     const base = { date: '2026-12-14', runUrl: 'https://run', routes: [], steps: passed, diffStat: '', diff: '' };
     const route = report({ ...base, routes: [{ build: 'GRCh38', url: 'https://b38/x', problem: 'HTTP 404 with an empty body' }] });
     expect(route.drift).toBe(true);
-    expect(route.text).toContain('- GRCh38: `https://b38/x`: `` HTTP 404 with an empty body ``');
+    expect(route.text).toContain('- GRCh38: `https://b38/x`: ` HTTP 404 with an empty body `');
     const step = report({ ...base, steps: [{ name: 'npm test', ok: false, failures: ['test/a.test.ts > t: boom'] }] });
     expect(step.drift).toBe(true);
-    expect(step.text).toContain('- `npm test`: failed\n  - `` test/a.test.ts > t: boom ``');
+    expect(step.text).toContain('- `npm test`: failed\n  - ` test/a.test.ts > t: boom `');
     const snap = report({ ...base, diffStat: ' x.json | 2 +-\n', diff: '-a\n+b\n' });
     expect(snap.drift).toBe(true);
     expect(snap.text).toContain('Run: https://run');
@@ -133,8 +133,11 @@ describe('a report that fits an issue', () => {
   it("keeps upstream text from closing the diff's fence, notifying anyone or hiding in a comment", () => {
     expect(fence('no backticks')).toBe('```');
     expect(fence('a ``` b ````` c')).toBe('``````');
-    expect(code('ask @someone')).toBe('`` ask @someone ``');
+    expect(code('ask @someone')).toBe('` ask @someone `');
     expect(code('a `b` c\nd')).toBe('`` a `b` c d ``');
+    expect(code('x `` @a `` y')).toBe('``` x `` @a `` y ```');
+    expect(code('x ``` y')).toBe('```` x ``` y ````');
+    expect(code('x\r# @a\r\nb')).toBe('` x # @a b `');
     const { text } = report({
       ...base,
       routes: [{ build: 'GRCh37', url: 'https://b37/x', problem: 'request failed: @someone <!-- hidden' }],
@@ -142,8 +145,8 @@ describe('a report that fits an issue', () => {
       diffStat: ' x | 1 +\n',
       diff: '+"text": "```"\n',
     });
-    expect(text).toContain('`` request failed: @someone <!-- hidden ``');
-    expect(text).toContain('`` t: see owner/repo#1 ``');
+    expect(text).toContain('` request failed: @someone <!-- hidden `');
+    expect(text).toContain('` t: see owner/repo#1 `');
     expect(text).toContain('````diff\n+"text": "```"\n````');
   });
 });

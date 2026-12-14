@@ -44,8 +44,8 @@ jobs:
           path: live/
           if-no-files-found: ignore
       - name: Open or update the drift issue
-        # failure() too: a failed npm ci, or a step cancelled at its timeout, still opens the issue.
-        if: failure() || steps.check.outcome == 'failure'
+        # Also when a step before the check failed (npm ci, say), but not when only a later step did.
+        if: steps.check.outcome == 'failure' || (failure() && steps.check.outcome != 'success')
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
