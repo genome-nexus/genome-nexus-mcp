@@ -42,6 +42,7 @@ const MISMATCH = (hgvsg: string) => `Reference allele extracted from ${hgvsg.spl
 const annotated = (hgvsg: string) => ({
   originalVariantQuery: hgvsg,
   variant: hgvsg,
+  hgvsg,
   successfully_annotated: true,
   annotation_summary: {
     genomicLocation: { chromosome: '7', start: 1, end: 1, referenceAllele: 'A', variantAllele: 'T' },
@@ -98,19 +99,23 @@ describe('annotate_variants_batch on recorded responses', () => {
     expect(r.provenance).toMatchObject({ build: 'GRCh37', build_defaulted: false, upstream_host: 'www.genomenexus.org', isoform_source: 'mskcc', data_notes: [] });
     expect(r.provenance.genome_nexus_version).not.toBeNull();
     expect(r.provenance.data_sources.map((s) => s.source)).toEqual(['Ensembl VEP', 'SIFT', 'PolyPhen-2', 'AlphaMissense', 'gnomAD, through MyVariant.info']);
-    // A12: genomic HGVS in one batch request, chromosome/start/end/ref/alt in another, the gene change alone.
+    // A12: genomic HGVS in one batch request, chromosome/start/end/ref/alt in another, the gene change alone; then
+    // A8's one reference request for every annotated row, by HGVS-g in row order, each once.
     const posts = calls.filter((c) => c.method === 'POST');
-    expect(posts.map((c) => [new URL(c.url).pathname, c.body])).toEqual([
-      ['/annotation', ['7:g.140453136A>T', '7:g.140453136C>T']],
+    expect(posts.map((c) => [new URL(c.url).pathname, new URL(c.url).searchParams.get('isoformOverrideSource'), c.body])).toEqual([
+      ['/annotation', 'mskcc', ['7:g.140453136A>T', '7:g.140453136C>T']],
       [
         '/annotation/genomic',
+        'mskcc',
         [
           { chromosome: '12', start: 25398284, end: 25398284, referenceAllele: 'C', variantAllele: 'T' },
           { chromosome: '7', start: 55242465, end: 55242479, referenceAllele: 'GGAATTAAGAGAAGC', variantAllele: '-' },
         ],
       ],
+      ['/annotation', 'uniprot', ['7:g.140453136A>T', '12:g.25398284C>T', '7:g.55242465_55242479del']],
     ]);
-    for (const c of posts) expect(new URL(c.url).searchParams.get('isoformOverrideSource')).toBe('mskcc');
+    // On GRCh37 the uniprot transcripts give the same changes, so no A8 warning.
+    expect(r.rows.flatMap((row) => row.annotation?.warnings ?? [])).toEqual([]);
     // Single genomic requests: E7's re-query, and I5's check of the gene row's genomic HGVS.
     const singles = calls.map((c) => [c.method, decodeURIComponent(new URL(c.url).pathname)]).filter(([m, p]) => m === 'GET' && p?.startsWith('/annotation/7:g.'));
     expect(singles.map(([, p]) => p).sort()).toEqual(['/annotation/7:g.140453136A>T', '/annotation/7:g.140453136C>T']);
@@ -118,7 +123,12 @@ describe('annotate_variants_batch on recorded responses', () => {
   });
 
   it('annotates on GRCh38 with the mskcc transcript and gives its data notes once (A12, B5, B8)', async () => {
-    const r = await batch({ variants: ['7:g.140753336A>T', 'BRAF V600E'], genome_build: 'GRCh38' });
+    const { fetch, calls } = logged(replayFetch());
+    const r = await batch({ variants: ['7:g.140753336A>T', 'BRAF V600E'], genome_build: 'GRCh38' }, {}, fetch);
+    expect(calls.filter((c) => c.method === 'POST').map((c) => [new URL(c.url).searchParams.get('isoformOverrideSource'), c.body])).toEqual([
+      ['mskcc', ['7:g.140753336A>T']],
+      ['uniprot', ['7:g.140753336A>T']],
+    ]);
     expect(r.rows.map((row) => [row.status, row.transcript_id, row.annotation?.transcript.protein_change])).toEqual([
       ['annotated', 'ENST00000646891', 'p.V600E'],
       ['annotated', 'ENST00000646891', 'p.V600E'],
@@ -127,9 +137,12 @@ describe('annotate_variants_batch on recorded responses', () => {
     expect(r.provenance.data_notes).toHaveLength(2);
     expect(summarizeBatch(r).split('\n')).toEqual([
       '2 variants on GRCh38 (mskcc isoforms): 2 annotated, 0 needs_disambiguation, 0 error.',
-      '0. 7:g.140753336A>T: BRAF p.V600E, missense_variant, on ENST00000646891.',
-      '1. BRAF V600E: BRAF p.V600E, missense_variant, on ENST00000646891 (1 warnings).',
+      '0. 7:g.140753336A>T: BRAF p.V600E, missense_variant, on ENST00000646891 (1 warnings).',
+      '1. BRAF V600E: BRAF p.V600E, missense_variant, on ENST00000646891 (2 warnings).',
     ]);
+    // A8, from one reference request for both rows (one HGVS-g, sent once: GRCh38 answers a repeated item once).
+    const numbering = 'Protein numbering differs between isoforms: p.V600E on ENST00000646891 (mskcc) is p.V640E on ENST00000288602 (uniprot). Use the protein change that matches the transcript your source uses.';
+    expect(r.rows.map((row) => row.annotation?.warnings.at(-1))).toEqual([numbering, numbering]);
     // F18: the gene row's genomic HGVS came from complemented alleles.
     expect(r.rows[1]?.annotation?.warnings[0]).toMatch(/^Upstream gave the alleles of BRAF p\.V600E on the transcript strand/);
   });
@@ -165,21 +178,49 @@ describe('annotate_variants_batch limits and errors', () => {
     expect(calls.some((c) => c.method === 'POST')).toBe(false);
   });
 
+  it('calls no one when every row fails before going upstream (B2)', async () => {
+    const { fetch, calls } = logged(noUpstream);
+    const r = await batch({ variants: ['7:g.140453136A>T', 'not a variant'] }, {}, fetch);
+    expect(calls).toEqual([]);
+    expect(r.rows.map((row) => row.error?.code)).toEqual(['INVALID_INPUT', 'INVALID_INPUT']);
+    expect(r.provenance.genome_nexus_version).toBeNull();
+  });
+
+  it('sends a repeated item once and gives its answer to every row, as GRCh38 answers it once (A11, A12)', async () => {
+    const { fetch, calls } = logged((url, init) => {
+      if (init.method !== 'POST') return fake()(url, init);
+      const items = [...new Set(JSON.parse(String(init.body)) as string[])];
+      return Promise.resolve(json(items.map((v) => annotated(v))));
+    });
+    const r = await batch({ variants: ['7:g.1A>T', '7:g.2A>T', '7:g.1A>T'], genome_build: 'GRCh38' }, {}, fetch);
+    expect(r.rows.map((row) => [row.status, row.annotation?.variant.hgvsg])).toEqual([
+      ['annotated', '7:g.1A>T'],
+      ['annotated', '7:g.2A>T'],
+      ['annotated', '7:g.1A>T'],
+    ]);
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
+      ['7:g.1A>T', '7:g.2A>T'],
+      ['7:g.1A>T', '7:g.2A>T'],
+    ]);
+  });
+
   it(`sends genomic HGVS in chunks of ${CHUNK_SIZE}, with at most the configured number of requests in flight (A12)`, async () => {
     let inFlight = 0;
     let most = 0;
-    const sizes: number[] = [];
+    const sizes: [string | null, number][] = [];
     const slow: FetchLike = async (url, init) => {
       inFlight++;
       most = Math.max(most, inFlight);
       await new Promise((resolve) => setTimeout(resolve, 5));
       inFlight--;
-      if (init.method === 'POST') sizes.push((JSON.parse(String(init.body)) as unknown[]).length);
+      if (init.method === 'POST') sizes.push([new URL(url).searchParams.get('isoformOverrideSource'), (JSON.parse(String(init.body)) as unknown[]).length]);
       return fake()(url, init);
     };
     const variants = Array.from({ length: 60 }, (_, i) => `7:g.${140453000 + i}A>T`);
     const r = await batch({ variants, genome_build: 'GRCh37' }, { GENOME_NEXUS_UPSTREAM_CONCURRENCY: '2' }, slow);
-    expect(sizes.sort((a, b) => b - a)).toEqual([25, 25, 10]);
+    // The batch requests, then A8's reference request in the same chunks.
+    expect(sizes.filter(([source]) => source === 'mskcc').map(([, n]) => n).sort((a, b) => b - a)).toEqual([25, 25, 10]);
+    expect(sizes.filter(([source]) => source === 'uniprot').map(([, n]) => n).sort((a, b) => b - a)).toEqual([25, 25, 10]);
     expect(most).toBe(2);
     expect(r.rows.map((row) => row.input)).toEqual(variants);
     expect(r.rows.every((row) => row.status === 'annotated')).toBe(true);
@@ -225,7 +266,7 @@ describe('annotate_variants_batch limits and errors', () => {
     const cancel = new AbortController();
     setTimeout(() => cancel.abort(), 20);
     const r = await batch({ variants: ['7:g.1A>T'], genome_build: 'GRCh37' }, {}, hang, cancel.signal);
-    expect(r.rows[0]?.error?.code).toBe('UPSTREAM_TIMEOUT');
+    expect(r.rows[0]?.error).toMatchObject({ code: 'UPSTREAM_TIMEOUT', message: 'The call was cancelled before this variant was annotated.' });
   });
 
   it('maps a batch item with a known message without annotating it alone (E7)', async () => {
@@ -281,7 +322,121 @@ describe('annotate_variants_batch limits and errors', () => {
     };
     const r = await batch({ variants, genome_build: 'GRCh37' }, { GENOME_NEXUS_UPSTREAM_CONCURRENCY: '4' }, timed);
     expect(r.rows.map((row) => row.error?.code)).toEqual([...Array<string>(6).fill('REF_MISMATCH'), 'UPSTREAM_ERROR', 'UPSTREAM_ERROR']);
-    expect(r.warnings[0]).toContain('2 more that upstream failed without a cause');
+    expect(r.warnings).toEqual([
+      "6 variants of this batch gave REF_MISMATCH when annotated alone, so the batch may be on the wrong build: is it GRCh38? 2 more that upstream failed without a cause weren't annotated alone. The server doesn't switch builds by itself.",
+    ]);
   });
 
+  it('warns when three single annotations give REF_MISMATCH with none left over, and not for two (E7)', async () => {
+    for (const [n, warned] of [
+      [2, false],
+      [3, true],
+      [4, true],
+    ] as const) {
+      const variants = Array.from({ length: n }, (_, i) => `7:g.${i + 1}C>T`);
+      const r = await batch({ variants, genome_build: 'GRCh37' }, { GENOME_NEXUS_UPSTREAM_CONCURRENCY: '4' }, fake());
+      expect(r.rows.every((row) => row.error?.code === 'REF_MISMATCH')).toBe(true);
+      expect(r.warnings).toEqual(
+        warned ? [`${n} variants of this batch gave REF_MISMATCH when annotated alone, so the batch may be on the wrong build: is it GRCh38? The server doesn't switch builds by itself.`] : [],
+      );
+    }
+  });
+
+});
+
+/**
+ * A fake upstream for A8: the main batch annotates every item as p.V600E on ENST1 (mskcc); the reference request
+ * (uniprot) answers from `reference`, as p.V640E on ENST2 by default. Gene G's change resolves through ENSP1.
+ */
+function a8Fake(reference: (items: string[], init: RequestInit) => Promise<Response> = (items) => Promise.resolve(json(items.map((v) => uniprot(v))))): FetchLike {
+  return (url, init) => {
+    const u = new URL(url);
+    if (init.method === 'POST' && u.searchParams.get('isoformOverrideSource') === 'uniprot') return reference(JSON.parse(String(init.body)) as string[], init);
+    if (u.pathname.startsWith('/ensembl/canonical-transcript/')) return Promise.resolve(json({ transcriptId: 'ENST1', proteinId: 'ENSP1', hugoSymbols: ['BRAF'] }));
+    if (decodeURIComponent(u.pathname).startsWith('/annotation/ENSP1:')) {
+      // A gene change: no HGVS-g from upstream (F16); I5 builds 7:g.9A>T and verifies it.
+      return Promise.resolve(json({ ...annotated('x'), hgvsg: null, annotation_summary: { ...annotated('x').annotation_summary, genomicLocation: { chromosome: '7', start: 9, end: 9, referenceAllele: 'A', variantAllele: 'T' } } }));
+    }
+    return fake((v) => annotated(v))(url, init);
+  };
+}
+const uniprot = (v: string) => ({
+  ...annotated(v),
+  annotation_summary: { ...annotated(v).annotation_summary, transcriptConsequenceSummary: { transcriptId: 'ENST2', hugoGeneSymbol: 'BRAF', hgvsp: 'p.Val640Glu', hgvspShort: 'p.V640E' } },
+});
+const NUMBERING = 'Protein numbering differs between isoforms: p.V600E on ENST1 (mskcc) is p.V640E on ENST2 (uniprot). Use the protein change that matches the transcript your source uses.';
+
+describe('annotate_variants_batch protein numbering (A8)', () => {
+  it('checks every row against one reference request, by HGVS-g, for batch and single rows alike', async () => {
+    const { fetch, calls } = logged(a8Fake());
+    const r = await batch({ variants: ['7:g.1A>T', 'BRAF V600E', '7:g.2A>T'], genome_build: 'GRCh37' }, {}, fetch);
+    expect(r.rows.map((row) => row.annotation?.warnings.at(-1))).toEqual([NUMBERING, NUMBERING, NUMBERING]);
+    const references = calls.filter((c) => new URL(c.url).searchParams.get('isoformOverrideSource') === 'uniprot');
+    expect(references.map((c) => [c.method, new URL(c.url).pathname, c.body])).toEqual([['POST', '/annotation', ['7:g.1A>T', '7:g.9A>T', '7:g.2A>T']]]);
+  });
+
+  it('annotates the rows with a warning when the reference request fails or is too late, and never fails them (A8, A13)', async () => {
+    const failing = a8Fake(() => Promise.resolve(new Response('', { status: 500 })));
+    let r = await batch({ variants: ['7:g.1A>T', '7:g.2A>T'], genome_build: 'GRCh37' }, {}, failing);
+    expect(r.rows.map((row) => [row.status, row.annotation?.warnings])).toEqual([
+      ['annotated', ["Protein numbering wasn't checked against the uniprot transcript (upstream's default): that request failed."]],
+      ['annotated', ["Protein numbering wasn't checked against the uniprot transcript (upstream's default): that request failed."]],
+    ]);
+    const hanging = a8Fake((_, init) => new Promise((_resolve, reject) => init.signal?.addEventListener('abort', () => reject(new Error('aborted')))));
+    r = await batch({ variants: ['7:g.1A>T'], genome_build: 'GRCh37' }, { GENOME_NEXUS_BATCH_TIMEOUT_MS: '100' }, hanging);
+    expect(r.rows.map((row) => [row.status, row.annotation?.warnings])).toEqual([
+      ['annotated', ["Protein numbering wasn't checked against the uniprot transcript (upstream's default): that request didn't finish in time."]],
+    ]);
+  });
+
+  it('marks a row unchecked, with no reference request, when upstream gives it no HGVS-g (A8)', async () => {
+    const { fetch, calls } = logged((url, init) =>
+      init.method === 'POST' && new URL(url).searchParams.get('isoformOverrideSource') === 'mskcc'
+        ? Promise.resolve(json((JSON.parse(String(init.body)) as string[]).map((v) => ({ ...annotated(v), hgvsg: null }))))
+        : a8Fake()(url, init),
+    );
+    const r = await batch({ variants: ['7:g.1A>T'], genome_build: 'GRCh37' }, {}, fetch);
+    expect(r.rows[0]?.annotation?.warnings).toEqual(["Protein numbering wasn't checked against the uniprot transcript (upstream's default): the variant has no genomic HGVS to look it up by."]);
+    expect(calls.filter((c) => new URL(c.url).searchParams.get('isoformOverrideSource') === 'uniprot')).toEqual([]);
+  });
+
+  it('marks the rows unchecked when the reference answer comes in an unexpected form (A8)', async () => {
+    const r = await batch({ variants: ['7:g.1A>T', '7:g.2A>T'], genome_build: 'GRCh37' }, {}, a8Fake(() => Promise.resolve(json([uniprot('7:g.2A>T')]))));
+    expect(r.rows.map((row) => row.annotation?.warnings[0])).toEqual([
+      "Protein numbering wasn't checked against the uniprot transcript (upstream's default): that request failed.",
+      "Protein numbering wasn't checked against the uniprot transcript (upstream's default): that request failed.",
+    ]);
+  });
+
+  it('checks rows annotated alone after the batch failed them, in the same one reference request (A8, E7)', async () => {
+    const { fetch, calls } = logged((url, init) =>
+      init.method === 'POST' && new URL(url).searchParams.get('isoformOverrideSource') === 'mskcc'
+        ? Promise.resolve(json((JSON.parse(String(init.body)) as string[]).map((v) => ({ originalVariantQuery: v, successfully_annotated: false, errorMessage: `Error from VEP for: ${v}` }))))
+        : a8Fake()(url, init),
+    );
+    const r = await batch({ variants: ['7:g.1A>T', '7:g.2A>T', '7:g.3A>T'], genome_build: 'GRCh37' }, { GENOME_NEXUS_UPSTREAM_CONCURRENCY: '1' }, fetch);
+    expect(r.rows.map((row) => [row.status, row.annotation?.warnings.at(-1)])).toEqual([
+      ['annotated', NUMBERING],
+      ['annotated', NUMBERING],
+      ['annotated', NUMBERING],
+    ]);
+    expect(calls.filter((c) => new URL(c.url).searchParams.get('isoformOverrideSource') === 'uniprot').map((c) => c.body)).toEqual([['7:g.1A>T', '7:g.2A>T', '7:g.3A>T']]);
+  });
+
+  it("takes A5's mskcc summary from the batch's reference request, with no single request per row (A5, A8, A12)", async () => {
+    const none = (v: string) => ({ ...annotated(v), hotspots: { annotation: [] } });
+    const { fetch, calls } = logged((url, init) => {
+      const u = new URL(url);
+      if (init.method === 'POST') return Promise.resolve(json((JSON.parse(String(init.body)) as string[]).map((v) => none(v))));
+      if (u.pathname === '/version') return Promise.resolve(json({}));
+      return Promise.resolve(json([]));
+    });
+    const r = await batch({ variants: ['7:g.1A>T', '7:g.2A>T'], genome_build: 'GRCh37', isoform_source: 'uniprot', include: ['hotspots'] }, {}, fetch);
+    expect(r.rows.map((row) => row.status)).toEqual(['annotated', 'annotated']);
+    expect(calls.filter((c) => c.method === 'POST').map((c) => [new URL(c.url).searchParams.get('isoformOverrideSource'), c.body])).toEqual([
+      ['uniprot', ['7:g.1A>T', '7:g.2A>T']],
+      ['mskcc', ['7:g.1A>T', '7:g.2A>T']],
+    ]);
+    expect(calls.filter((c) => c.method === 'GET' && decodeURIComponent(new URL(c.url).pathname).startsWith('/annotation/7:g.'))).toEqual([]);
+  });
 });

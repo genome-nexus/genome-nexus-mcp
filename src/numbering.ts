@@ -1,6 +1,5 @@
 // A8's protein-numbering check: the reference transcript's protein change, compared with the selected one's.
-import type { Deadline, GenomeNexusClient, UpstreamPath } from './client.js';
-import type { Build, IsoformSource } from './config.js';
+import type { IsoformSource } from './config.js';
 import { GnError } from './errors.js';
 import { record, text } from './fields.js';
 
@@ -24,18 +23,16 @@ export function proteinChangeOf(summary: Record<string, unknown>): string | null
  * With no selected protein change, the request is only for A5's mskcc numbering, and gives no note.
  */
 export async function numberingWarning(
-  client: GenomeNexusClient,
-  build: Build,
-  target: UpstreamPath,
+  /** Sends the reference request with the given isoform source. */
+  fetchReference: (source: IsoformSource) => Promise<unknown>,
   isoform: IsoformSource,
-  selected: { readonly transcriptId: string | null; readonly proteinChange: string | null; readonly gene: string | null },
-  deadline: Deadline,
+  selected: ReferenceIds,
 ): Promise<{ readonly note: string | null; readonly other: Reference | null }> {
   const reference: IsoformSource = isoform === 'uniprot' ? 'mskcc' : 'uniprot';
   const named = reference === 'uniprot' ? "the uniprot transcript (upstream's default)" : 'the mskcc transcript';
   let body: Record<string, unknown>;
   try {
-    body = record(await client.request(build, { path: target, query: { isoformOverrideSource: reference, fields: 'annotation_summary' } }, deadline));
+    body = record(await fetchReference(reference));
   } catch (e) {
     if (!(e instanceof GnError)) throw e;
     const why = e.code === 'UPSTREAM_TIMEOUT' ? "that request didn't finish in time" : 'that request failed';
@@ -46,6 +43,31 @@ export async function numberingWarning(
   const otherChange = proteinChangeOf(other);
   const found: Reference = { transcriptId: text(other['transcriptId']), proteinChange: otherChange, gene: text(other['hugoGeneSymbol']), summary: other };
   return { note: selected.proteinChange === null ? null : numberingNote({ ...selected, proteinChange: selected.proteinChange }, found, isoform, reference), other: found };
+}
+
+/** The selected transcript's facts A8 compares; `proteinChange` is null when the request is only for A5. */
+export interface ReferenceIds {
+  readonly transcriptId: string | null;
+  readonly proteinChange: string | null;
+  readonly gene: string | null;
+}
+
+/**
+ * A8 for a batch row: its reference comes from the batch's reference request, by the row's HGVS-g. With
+ * no HGVS-g to send (I5a), the numbering isn't checked, with a warning when there is a protein change.
+ */
+export function batchReference(
+  fetch: (hgvsg: string, source: IsoformSource) => Promise<unknown>,
+  selected: ReferenceIds | null,
+  hgvsg: string | null,
+  isoform: IsoformSource,
+): Promise<{ readonly note: string | null; readonly other: Reference | null }> | null {
+  if (selected === null) return null;
+  if (hgvsg === null) {
+    const named = isoform === 'uniprot' ? 'the mskcc transcript' : "the uniprot transcript (upstream's default)";
+    return Promise.resolve({ note: selected.proteinChange === null ? null : `Protein numbering wasn't checked against ${named}: the variant has no genomic HGVS to look it up by.`, other: null });
+  }
+  return numberingWarning((source) => fetch(hgvsg, source), isoform, selected);
 }
 
 /** The reference transcript's change, for A8's note and A5's mskcc numbering. */

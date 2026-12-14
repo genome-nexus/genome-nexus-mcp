@@ -14,7 +14,7 @@ import { geneTranscript, threeLetter, type GeneTranscript } from './resolve.js';
 import { REF_MISMATCH, TRANSCRIPT_MISMATCH, otherTranscript, transcriptError, transcriptVariant } from './genomic.js';
 import { fromSearch, substitution } from './search.js';
 import { fromRsid } from './rsid.js';
-import { numberingWarning, proteinChangeOf } from './numbering.js';
+import { batchReference, numberingWarning, proteinChangeOf, type ReferenceIds } from './numbering.js';
 import { ALPHAMISSENSE_NOTE, GRCH38_NOTE, upstreamHost, version, versionOf } from './provenance.js';
 
 export interface AnnotateArgs {
@@ -124,8 +124,10 @@ export type GeneInput = Extract<VariantInput, { kind: 'gene_protein' | 'gene_cdn
 
 /** How annotate_variants_batch runs a row through the same steps as annotate_variant. */
 export interface AnnotateOptions {
-  /** False for rows A8 doesn't check here: I4's candidates, and batch rows, whose reference comes from the batch (A8). */
+  /** False for I4's candidates: A8 doesn't apply to a needs_disambiguation row (A5 does). */
   readonly checkNumbering?: boolean;
+  /** A batch row's reference annotation, by HGVS-g, from the batch's one reference request (A8). */
+  readonly reference?: ((hgvsg: string, source: IsoformSource) => Promise<unknown>) | undefined;
   /** A batch row's item from a `POST /annotation` (A12), sent with the same query; the row's own main request isn't sent. */
   readonly body?: unknown;
   /** False for batch rows: no diagnostic call to the other build on a reference mismatch (B6). */
@@ -184,18 +186,26 @@ async function annotate(
   const target = annotationPath(input, resolved);
 
   const main = options.body === undefined ? client.request(build, { path: target, query }, deadline) : Promise.resolve(options.body);
-  // A8's reference request (A5's mskcc summary too) starts as soon as the main one is back, alongside /version.
   const mskccForA5 = isoform === 'uniprot' && includes.includes('hotspots');
-  const numbering = main.then((r) => {
+  // What a successful answer needs a reference for: A8 with a protein change, else A5's mskcc summary, or nothing.
+  const referenceFor = (r: unknown): ReferenceIds | null => {
     if (record(r)['successfully_annotated'] !== true) return null;
     const s = record(record(record(r)['annotation_summary'])['transcriptConsequenceSummary']);
     const change = checkNumbering ? proteinChangeOf(s) : null;
     if (change === null && !(mskccForA5 && mayCrossCheck(record(r), text(s['hugoGeneSymbol'])))) return null;
-    // For a gene and change too: with the other isoform source, upstream annotates the same input on that source's transcript.
-    const ids = { transcriptId: text(s['transcriptId']), proteinChange: change, gene: text(s['hugoGeneSymbol']) };
-    return numberingWarning(client, build, target, isoform, ids, deadline);
-  });
-  numbering.catch(() => undefined); // the main request's own failure is handled below
+    return { transcriptId: text(s['transcriptId']), proteinChange: change, gene: text(s['hugoGeneSymbol']) };
+  };
+  // A8's reference request (A5's mskcc summary too) starts as soon as the main one is back, alongside /version.
+  // For a gene and change too: with the other isoform source, upstream annotates the same input on that source's transcript.
+  // A batch row's waits for its HGVS-g, and goes in the batch's reference request.
+  const single =
+    options.reference === undefined
+      ? main.then((r) => {
+          const ids = referenceFor(r);
+          return ids === null ? null : numberingWarning((source) => client.request(build, { path: target, query: { isoformOverrideSource: source, fields: 'annotation_summary' } }, deadline), isoform, ids);
+        })
+      : null;
+  single?.catch(() => undefined); // the main request's own failure is handled below
   const [raw, versionBody] = await Promise.all([main, options.version ?? version(client, build, deadline)]);
   const body = record(raw);
   if (body['successfully_annotated'] !== true) {
@@ -255,7 +265,7 @@ async function annotate(
   // A5 starts before A8's reference request is awaited, so a late reference request doesn't hold it up.
   const facts = { variantType: text(summary['variantType']), ref: text(location['referenceAllele']), alt: text(location['variantAllele']) };
   const crossChecking = enriched === null ? null : startCrossCheck(client, build, enriched, { gene, selected, facts }, mskccForA5, deadline);
-  const reference = await numbering;
+  const reference = await (options.reference === undefined ? single : batchReference(options.reference, referenceFor(body), genomic !== null ? genomic.hgvsg : text(body['hgvsg']), isoform));
   if (reference?.note != null) warnings.push(reference.note);
   if (enriched !== null) {
     enriched = await withCrossCheck(build, enriched, { gene, selected, facts, mskcc: mskccForA5 ? mskccSummary(reference?.other ?? null, gene) : null }, crossChecking, warnings);

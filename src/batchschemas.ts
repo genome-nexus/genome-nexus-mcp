@@ -2,11 +2,13 @@
 import * as z from 'zod';
 import { BUILDS, ISOFORMS } from './config.js';
 import { ERROR_CODES } from './errors.js';
+import { RESEARCH_USE, WRONG_BUILD } from './meta.js';
 import { annotateVariantInput, annotateVariantOutput, nullableString, withoutDialect } from './schemas.js';
 
 export const ANNOTATE_VARIANTS_BATCH_DESCRIPTION = [
   'Annotate a list of human variants in one call: one row per variant, in the order given, each with its own status and error, so one bad variant does not fail the others. Each row holds what annotate_variant returns for it; provenance is given once for the call.',
-  'Takes the same inputs and options as annotate_variant, for every variant in the list. genome_build applies to the whole list and is needed for genomic HGVS, chromosome,start,end,ref,alt and rsID rows. A row that fails with REF_MISMATCH gets no check on the other build; a warning says when the batch may be on the wrong build.',
+  RESEARCH_USE,
+  `Takes the same inputs and options as annotate_variant, for every variant in the list. genome_build applies to the whole list and is needed for genomic HGVS, chromosome,start,end,ref,alt and rsID rows (${WRONG_BUILD}). A row that fails with REF_MISMATCH gets no check on the other build; a warning says when the batch may be on the wrong build.`,
   'Whole files (MAF, VCF) belong in the Genome Nexus annotation pipeline (genome-nexus-annotation-pipeline on GitHub), not this tool.',
   'Read warnings[] and each row\'s annotation.warnings before interpreting the result.',
 ].join(' ');

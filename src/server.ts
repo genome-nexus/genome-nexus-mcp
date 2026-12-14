@@ -6,7 +6,7 @@ import { annotateVariant, type Annotation } from './annotate.js';
 import { callDeadline, type Deadline, type GenomeNexusClient } from './client.js';
 import type { Build, Config } from './config.js';
 import { GnError } from './errors.js';
-import { SERVER_NAME, SERVER_VERSION } from './meta.js';
+import { RESEARCH_USE, SERVER_NAME, SERVER_VERSION, WRONG_BUILD } from './meta.js';
 import {
   annotateVariantAdvertisedInput,
   annotateVariantInput,
@@ -32,10 +32,7 @@ import { changeLabel } from './rsid.js';
 import { annotateBatch, summarizeBatch } from './batch.js';
 import { ANNOTATE_VARIANTS_BATCH_DESCRIPTION, annotateVariantsBatchAdvertisedInput, annotateVariantsBatchInput, annotateVariantsBatchOutput } from './batchschemas.js';
 
-export const RESEARCH_USE = 'For research use only; not a diagnostic device. Do not use its output for clinical decisions.';
-
-export const WRONG_BUILD =
-  'Coordinates mean different variants on GRCh37 and GRCh38, and a wrong build can annotate silently when the reference base happens to match, so confirm the build with the user when the variant\'s source does not state it.';
+export { RESEARCH_USE, WRONG_BUILD };
 
 /** Server instructions, naming the hosts this configuration uses and any build it turns off (B9). */
 export function serverInstructions(config: Config): string {

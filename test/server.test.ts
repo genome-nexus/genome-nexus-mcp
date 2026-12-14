@@ -539,6 +539,9 @@ describe('annotate_variants_batch tool (A10–A14)', () => {
     const tool = tools.find((t) => t.name === 'annotate_variants_batch');
     expect(tool?.description).toBe(ANNOTATE_VARIANTS_BATCH_DESCRIPTION);
     expect(tool?.description).toContain('Whole files (MAF, VCF) belong in the Genome Nexus annotation pipeline');
+    // B7: it takes coordinates; and research use, as annotate_variant states it (E8).
+    expect(tool?.description).toContain('a wrong build can annotate silently when the reference base happens to match');
+    expect(tool?.description).toContain('For research use only; not a diagnostic device.');
     expect(tool?.annotations).toMatchObject({ readOnlyHint: true, idempotentHint: true, destructiveHint: false });
     const withoutDialect = (schema: object) => Object.fromEntries(Object.entries(schema).filter(([key]) => key !== '$schema'));
     expect(withoutDialect(tool?.inputSchema ?? {})).toEqual(withoutDialect(z.toJSONSchema(annotateVariantsBatchInput, { io: 'input', target: 'draft-7' })));
