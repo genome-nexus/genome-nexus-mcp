@@ -10,6 +10,7 @@ import { INCLUDES, upstreamFields, type DataSource, type Include } from './enric
 import { GnError, type ErrorCode } from './errors.js';
 import { record, text } from './fields.js';
 import { isCoordinateInput, parseVariant, type VariantInput } from './input.js';
+import { logUnexpected } from './log.js';
 import { ALPHAMISSENSE_NOTE, GRCH38_NOTE, upstreamHost, version, versionOf } from './provenance.js';
 
 export interface BatchArgs {
@@ -286,7 +287,7 @@ function errorRow(index: number, input: string, err: unknown): BatchRow {
     err instanceof GnError
       ? { code: err.code, message: err.message, upstream_text: err.details.upstreamText ?? null }
       : // X5: an unexpected error's message could hold the variant, so only its type is logged.
-        (console.error(`genome-nexus-mcp: unexpected ${err instanceof Error ? err.name : typeof err} in a batch row`),
+        (logUnexpected(err instanceof Error ? err.name : typeof err),
         { code: 'UPSTREAM_ERROR', message: 'The server failed unexpectedly on this variant. Try it again; if it fails again, the server has a bug.', upstream_text: null });
   return { index, input, status: 'error', error, annotation: null, transcript_id: null, data_sources: [] };
 }

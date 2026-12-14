@@ -1,11 +1,12 @@
 // annotate_variants_batch (spec A10–A14, E7) on recorded upstream responses (re-record: npm run fixtures:record),
 // plus fakes for chunking, concurrency, the time budget and the wrong-build stop, which no recording shows.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { annotateBatch, CHUNK_SIZE, summarizeBatch, type BatchArgs } from '../src/batch.js';
 import { batchReference } from '../src/numbering.js';
 import { GenomeNexusClient, type FetchLike } from '../src/client.js';
 import { loadConfig } from '../src/config.js';
 import { GnError } from '../src/errors.js';
+import { logUnexpectedAsJson } from '../src/log.js';
 import { replayFetch } from './support/replay.js';
 
 function batch(args: BatchArgs, env: Record<string, string> = {}, fetch: FetchLike = replayFetch(), cancelled?: AbortSignal) {
@@ -494,5 +495,31 @@ describe('annotate_variants_batch protein numbering (A8)', () => {
       ['mskcc', ['7:g.1A>T', '7:g.2A>T']],
     ]);
     expect(calls.filter((c) => c.method === 'GET' && decodeURIComponent(new URL(c.url).pathname).startsWith('/annotation/7:g.'))).toEqual([]);
+  });
+});
+
+// Last in the file: logUnexpectedAsJson sends every later unexpected error to its writer.
+describe('an unexpected error in a batch row', () => {
+  it('is logged by its type only, through logUnexpected: on stderr over stdio, as JSON over HTTP (X5, H5)', async () => {
+    const config = loadConfig({});
+    const broken = { request: () => Promise.reject(new TypeError('7:g.140453136A>T broke')), version: () => Promise.resolve({}) } as unknown as GenomeNexusClient;
+    const run = () => annotateBatch(broken, config, { variants: ['7:g.140453136A>T', '7:g.140453137A>T'], genome_build: 'GRCh37' });
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const r = await run();
+      expect(r.rows.map((row) => row.error?.code)).toEqual(['UPSTREAM_ERROR', 'UPSTREAM_ERROR']);
+      expect(stderr.mock.calls).toEqual([['genome-nexus-mcp: unexpected TypeError in a tool call'], ['genome-nexus-mcp: unexpected TypeError in a tool call']]);
+      stderr.mockClear();
+      const lines: string[] = [];
+      logUnexpectedAsJson((l) => lines.push(l));
+      await run();
+      expect(lines.map((l) => JSON.parse(l) as unknown)).toEqual([
+        { tool: null, build: null, latency_ms: null, status: 'unexpected TypeError' },
+        { tool: null, build: null, latency_ms: null, status: 'unexpected TypeError' },
+      ]);
+      expect(stderr).not.toHaveBeenCalled();
+    } finally {
+      stderr.mockRestore();
+    }
   });
 });
