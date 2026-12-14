@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://www.genomenexus.org/annotation/dbsnp/rs999999999999?isoformOverrideSource=mskcc&fields=annotation_summary",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"variant\":\"rs999999999999\",\"errorMessage\":\"No variant found with ID 'rs999999999999'\",\"originalVariantQuery\":\"rs999999999999\",\"successfully_annotated\":false}"
+  }
+}

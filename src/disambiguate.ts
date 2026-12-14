@@ -46,12 +46,15 @@ export function disambiguation(rows: readonly Annotation[], found: readonly stri
     status: 'needs_disambiguation',
     candidates: rows.map((a, i) => ({
       hgvsg: found[i] ?? '',
+      input: found[i] ?? '',
       chromosome: a.variant.chromosome,
       start: a.variant.start,
       end: a.variant.end,
       ref: a.variant.ref,
       alt: a.variant.alt,
       hgvsc: a.transcript.hgvsc,
+      consequence: a.transcript.consequence,
+      protein_change: a.transcript.protein_change,
     })),
     variant: {
       hgvsg: null,

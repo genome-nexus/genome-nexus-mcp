@@ -303,12 +303,62 @@ describe('annotateVariant input and errors', () => {
     expect(urls).toEqual([]);
   });
 
-  it('says rsID input is not supported yet, without calling upstream', async () => {
-    const { fetch, urls } = fake(() => ({}));
+  const rsid = (fields: Record<string, unknown>) => ({ successfully_annotated: true, seq_region_name: '7', start: 140453136, end: 140453136, ...fields });
+
+  it.each([
+    ['an allele string that is not alleles', { allele_string: 'A/<DEL>' }],
+    ['no chromosome', { allele_string: 'A/T', seq_region_name: null }],
+    ['an SNV spanning two positions', { allele_string: 'A/T', end: 140453137 }],
+    ['an insertion with start equal to end', { allele_string: '-/G', end: 140453136 }],
+  ])('returns UPSTREAM_ERROR for an rsID with %s, and sends nothing further (I6)', async (_, fields) => {
+    const { fetch, urls } = fake(() => rsid(fields));
     const e = await failure(annotate({ variant: 'rs113488022', genome_build: 'GRCh37' }, {}, fetch));
-    expect(e.code).toBe('INVALID_INPUT');
-    expect(e.message).toContain('every input format but rsID, which comes in a later version');
-    expect(urls).toEqual([]);
+    expect(e.code).toBe('UPSTREAM_ERROR');
+    expect(e.message).toContain("gave rs113488022 a location or alleles that aren't a valid variant");
+    expect(e.message).toContain('Give the variant as genomic HGVS or chromosome,start,end,ref,alt instead.');
+    expect(urls.map((u) => new URL(u).pathname)).toEqual(['/annotation/dbsnp/rs113488022']);
+  });
+
+  it.each([
+    ['no allele string', {}],
+    ['no alternate allele', { allele_string: 'A' }],
+  ])('returns NOT_FOUND for an rsID with %s (I6)', async (_, fields) => {
+    const { fetch } = fake(() => rsid(fields));
+    const e = await failure(annotate({ variant: 'rs113488022', genome_build: 'GRCh37' }, {}, fetch));
+    expect(e.code).toBe('NOT_FOUND');
+    expect(e.message).toContain('lists no alternate allele for rs113488022');
+    expect(e.message).toContain('Give the variant as genomic HGVS or chromosome,start,end,ref,alt instead.');
+  });
+
+  it('quotes any other upstream failure for an rsID as UPSTREAM_ERROR (E7)', async () => {
+    const { fetch } = fake(() => ({ successfully_annotated: false, errorMessage: 'Error from VEP for: rs113488022' }));
+    const e = await failure(annotate({ variant: 'rs113488022', genome_build: 'GRCh38' }, {}, fetch));
+    expect(e.code).toBe('UPSTREAM_ERROR');
+    expect(e.details.upstreamText).toBe('Error from VEP for: rs113488022');
+  });
+
+  it('describes a candidate without HGVS p. by its c. change and consequence, or says upstream reported none (I6)', async () => {
+    const { fetch } = fake(() =>
+      rsid({
+        seq_region_name: 'chr7',
+        allele_string: 'A/C/G/T',
+        annotation_summary: { transcriptConsequenceSummary: { transcriptId: 'ENST00000288602', hugoGeneSymbol: 'BRAF' } },
+        transcript_consequences: [
+          { transcript_id: 'ENST00000288602', variant_allele: 'G', hgvsc: 'ENST00000288602.6:c.1799T>C', consequence_terms: ['splice_donor_variant'] },
+          { transcript_id: 'ENST00000288602', variant_allele: 'T', hgvsp: 'ENSP00000288602.6:p.Val600Glu', hgvsc: 'ENST00000288602.6:c.1799T>A', consequence_terms: ['missense_variant'] },
+        ],
+      }),
+    );
+    const a = await annotate({ variant: 'rs113488022', genome_build: 'GRCh37' }, {}, fetch);
+    // The chromosome as §4 reads it, without upstream's chr prefix.
+    expect(a.candidates?.map((c) => [c.input, c.chromosome, c.protein_change, c.consequence])).toEqual([
+      ['7,140453136,140453136,A,C', '7', null, null],
+      ['7,140453136,140453136,A,G', '7', null, 'splice_donor_variant'],
+      ['7,140453136,140453136,A,T', '7', 'p.V600E', 'missense_variant'],
+    ]);
+    expect(a.warnings[0]).toContain(
+      '7,140453136,140453136,A,C (no consequence reported), 7,140453136,140453136,A,G (c.1799T>C, splice_donor_variant), 7,140453136,140453136,A,T (p.V600E)',
+    );
   });
 
   const isCanonical = (url: string) => new URL(url).pathname.startsWith('/ensembl/canonical-transcript/');
@@ -1153,8 +1203,8 @@ describe('gene and change input on recorded responses (T3.1)', () => {
     const a = await annotate({ variant: 'KRAS Q61H', genome_build: build, include: ['clinvar', 'hotspots'], transcripts: 'all' });
     expect(a.status).toBe('needs_disambiguation');
     expect(a.candidates).toEqual([
-      { hgvsg: `12:g.${start}T>A`, chromosome: '12', start, end: start, ref: 'T', alt: 'A', hgvsc: `ENST00000311936${version}:c.183A>T` },
-      { hgvsg: `12:g.${start}T>G`, chromosome: '12', start, end: start, ref: 'T', alt: 'G', hgvsc: `ENST00000311936${version}:c.183A>C` },
+      { hgvsg: `12:g.${start}T>A`, input: `12:g.${start}T>A`, chromosome: '12', start, end: start, ref: 'T', alt: 'A', hgvsc: `ENST00000311936${version}:c.183A>T`, consequence: 'missense_variant', protein_change: 'p.Q61H' },
+      { hgvsg: `12:g.${start}T>G`, input: `12:g.${start}T>G`, chromosome: '12', start, end: start, ref: 'T', alt: 'G', hgvsc: `ENST00000311936${version}:c.183A>C`, consequence: 'missense_variant', protein_change: 'p.Q61H' },
     ]);
     // The fields both candidates share; HGVS c. and the alternate allele differ.
     expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000311936', protein_change: 'p.Q61H', consequence: 'missense_variant', exon: '3/5', hgvsc: null });
@@ -1357,5 +1407,72 @@ describe('transcript HGVS input on recorded responses (T3.2)', () => {
     const e = await failure(annotate({ variant: 'NM_000001.1:c.35G>A', genome_build: 'GRCh37' }, {}, fetch));
     expect(e.code).toBe('UPSTREAM_ERROR');
     expect(e.details.upstreamText).toBe("Could not get a Transcript object for 'NM_000001.1'");
+  });
+});
+
+describe('rsID input on recorded responses (T3.3)', () => {
+  it.each([
+    ['GRCh37', 140453136, 'ENST00000288602'],
+    ['GRCh38', 140753336, 'ENST00000646891'],
+  ] as const)('returns needs_disambiguation for rs113488022 on %s, one candidate per alternate allele, none annotated (q11: I6)', async (build, start, transcript) => {
+    const a = await annotate({ variant: 'rs113488022', genome_build: build });
+    expect(a.status).toBe('needs_disambiguation');
+    expect(a.candidates?.map((c) => [c.input, c.alt, c.protein_change, c.hgvsg])).toEqual([
+      [`7,${start},${start},A,C`, 'C', 'p.V600G', null],
+      [`7,${start},${start},A,G`, 'G', 'p.V600A', null],
+      [`7,${start},${start},A,T`, 'T', 'p.V600E', null],
+    ]);
+    expect(a.variant).toEqual({ hgvsg: null, chromosome: '7', start, end: start, ref: 'A', alt: null, type: null });
+    expect(a.gene).toEqual({ symbol: 'BRAF', entrez_id: '673' });
+    expect(a.transcript).toMatchObject({ transcript_id: transcript, protein_change: null, hgvsc: null });
+    expect(a.provenance).toMatchObject({ build, transcript_id: transcript, isoform_source: 'mskcc' });
+    expect(a.provenance.data_notes).toHaveLength(build === 'GRCh38' ? 2 : 0);
+    expect(a.warnings[0]).toContain(`rs113488022 has 3 alternate alleles on ${build} in BRAF: 7,${start},${start},A,C (p.V600G)`);
+  });
+
+  it('leaves enrichments and transcript rows out of an rsID with several alleles, saying why (I6)', async () => {
+    const a = await annotate({ variant: 'rs113488022', genome_build: 'GRCh37', include: ['clinvar', 'hotspots'], transcripts: 'all' });
+    expect(a.enrichments).toEqual({ clinvar: { status: 'unavailable' }, hotspots: { status: 'unavailable' } });
+    expect(a.transcripts).toBeUndefined();
+    expect(a.warnings.join(' ')).toContain('clinvar, hotspots are unavailable here');
+    expect(a.warnings.join(' ')).toContain('transcripts "all" is not given');
+  });
+
+  it('annotates an rsID with one alternate allele as coordinates, saying so (I6)', async () => {
+    const a = await annotate({ variant: 'rs397507444', genome_build: 'GRCh37' });
+    expect(a.status).toBe('annotated');
+    expect(a.variant).toMatchObject({ hgvsg: '1:g.11854464T>G', chromosome: '1', start: 11854464, ref: 'T', alt: 'G' });
+    expect(a.gene.symbol).toBe('MTHFR');
+    expect(a.transcript.protein_change).toBe('p.E433A');
+    expect(a.warnings[0]).toBe('rs397507444 has one alternate allele on GRCh37, so it is annotated as 1,11854464,11854464,T,G.');
+  });
+
+  it("converts an rsID insertion's positions from VEP's convention to the flanking positions (I6, #60)", async () => {
+    const a = await annotate({ variant: 'rs80357906', genome_build: 'GRCh37' });
+    expect(a.variant).toMatchObject({ hgvsg: '17:g.41209082_41209083insG', start: 41209082, end: 41209083, ref: '-', alt: 'G' });
+    expect(a.transcript.protein_change).toBe('p.Q1756Pfs*74');
+    expect(a.warnings[0]).toContain('annotated as 17,41209082,41209083,-,G');
+  });
+
+  it('annotates an rsID deletion with its positions as given (I6)', async () => {
+    const a = await annotate({ variant: 'rs80359550', genome_build: 'GRCh37' });
+    expect(a.variant).toMatchObject({ hgvsg: '13:g.32914438del', start: 32914438, end: 32914438, ref: 'T', alt: '-' });
+    expect(a.warnings[0]).toContain('annotated as 13,32914438,32914438,T,-');
+  });
+
+  it('lists a multi-allelic indel site as upstream gives it, each candidate in the coordinate format (I6)', async () => {
+    const a = await annotate({ variant: 'rs113993960', genome_build: 'GRCh37' });
+    // CFTR F508del and F508dup: upstream's alleles aren't trimmed to the changed bases, and need not be.
+    expect(a.candidates?.map((c) => [c.input, c.protein_change])).toEqual([
+      ['7,117199645,117199648,TCTT,T', 'p.F508del'],
+      ['7,117199645,117199648,TCTT,TCTTCTT', 'p.F508dup'],
+    ]);
+  });
+
+  it('returns NOT_FOUND for an rsID upstream does not know (I6)', async () => {
+    const e = await failure(annotate({ variant: 'rs999999999999', genome_build: 'GRCh37' }));
+    expect(e.code).toBe('NOT_FOUND');
+    expect(e.message).toBe('Genome Nexus on GRCh37 has no variant rs999999999999. Check the rsID and the build.');
+    expect(e.details.upstreamText).toContain("No variant found with ID 'rs999999999999'");
   });
 });
