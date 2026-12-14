@@ -574,3 +574,86 @@ test('the real gh calls of own-post checks stop at the budget (#101)', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('local git calls share the command budget and are read once per command (#107)', () => {
+  let branches = 0;
+  let lists = 0;
+  const c = { ...ctx, currentBranch: () => { branches++; return 'claude/topic'; }, listWorktrees: () => { lists++; return []; } };
+  assert.equal(d('git push origin; git push origin; git push origin HEAD; git push -u origin HEAD', c), 'pass');
+  assert.equal(branches, 1);
+  assert.equal(d('rm -rf build; rm -rf dist; find out -delete', c), 'pass');
+  assert.equal(lists, 1);
+  // Once the budget is spent: a push that needs the branch denies without calling git; an explicit refspec needs none.
+  branches = 0;
+  lists = 0;
+  const spent = { ...c, lookups: { ...newLookups(), deadline: Date.now() - 1 } };
+  for (const cmd of ['git push origin', 'git push origin HEAD', 'git push origin @']) assert.equal(d(cmd, spent), 'deny', cmd);
+  assert.equal(d('git push origin claude/topic', spent), 'pass');
+  assert.equal(d('git push origin HEAD:claude/topic', spent), 'pass');
+  assert.equal(branches, 0);
+  // A branch that can't be read denies, with a reason that says so.
+  const unread = decide('git push origin', { ...ctx, currentBranch: () => '' });
+  assert.equal(unread?.decision, 'deny');
+  assert.match(unread.reason, /could not read the current branch/);
+  // Recursive removal and find -delete need the worktrees: they deny when those can't be listed in time.
+  assert.equal(d('rm -rf build', spent), 'deny');
+  assert.equal(d('find out -delete', spent), 'deny');
+  assert.equal(lists, 0);
+  assert.equal(d('rm -rf build', { ...ctx, listWorktrees: () => null }), 'deny');
+  // A plain rm needs no worktrees.
+  assert.equal(d('rm notes.txt', spent), 'pass');
+  // MCP file writes need the origin: denied once the budget is spent.
+  let origins = 0;
+  const m = decideMcp('mcp__github__push_files', { owner: 'o', repo: 'r', branch: 'claude/x', message: 'm' }, { ...spent, originRepo: () => { origins++; return 'o/r'; } });
+  assert.equal(m?.decision, 'deny');
+  assert.equal(origins, 0);
+  // A SHA marked as this repository's is still checked when the origin couldn't be read in time.
+  const own = `gh api -X POST repos/o/r/issues/1/comments -f body="o/r@${'b'.repeat(40)}"`;
+  assert.equal(d(own, { ...spent, commitExists: () => true }), 'deny');
+  const slow = Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' });
+  assert.equal(d(own, { ...ctx, originRepo: () => { throw slow; }, commitExists: () => false }), 'deny');
+  const why = decide(own, { ...ctx, originRepo: () => { throw slow; }, commitExists: () => false });
+  assert.match(why.reason, /origin repository couldn't be read in time/);
+  // With no origin remote, a marked SHA still counts as another repository's, as before.
+  assert.equal(d(own, { ...ctx, originRepo: () => { throw new Error('no remote'); }, commitExists: () => false }), 'pass');
+});
+
+test('every subprocess the guard runs takes its timeout from the lookup budget (#101, #107)', () => {
+  const src = readFileSync(new URL('./guard.mjs', import.meta.url), 'utf8');
+  const calls = src.split(/execFileSync\(/).slice(1).filter((c) => !c.startsWith(' }')); // skip the import
+  assert.ok(calls.length >= 6, `found ${calls.length} calls`);
+  for (const call of calls) {
+    const head = call.slice(0, 300);
+    assert.match(head, /timeout: within\(\d+, deadline\), killSignal: 'SIGKILL'/, `execFileSync(${head.split('\n')[0]}`);
+  }
+  assert.doesNotMatch(src, /\b(execSync|spawnSync|execFile|spawn|exec)\(/);
+});
+
+test('the real local git calls stop at the budget (#107)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'guard-git-'));
+  writeFileSync(join(dir, 'git'), '#!/bin/sh\nsleep 5\necho claude/x\n', { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = `${dir}:${path}`;
+  try {
+    const real = defaultContext(process.cwd());
+    const soon = () => ({ deadline: Date.now() + 500 });
+    let start = Date.now();
+    assert.equal(real.currentBranch('.', soon()), '');
+    assert.ok(Date.now() - start < 3000, `currentBranch took ${Date.now() - start} ms`);
+    start = Date.now();
+    assert.throws(() => real.originRepo(soon()));
+    assert.ok(Date.now() - start < 3000, `originRepo took ${Date.now() - start} ms`);
+    // The worktree listing times out at the budget, and the removal is denied.
+    start = Date.now();
+    assert.equal(decide('rm -rf build', { ...real, lookups: { ...newLookups(), ...soon() } })?.decision, 'deny');
+    assert.ok(Date.now() - start < 3000, `rm check took ${Date.now() - start} ms`);
+    // A git that ignores SIGTERM is still stopped at the budget.
+    writeFileSync(join(dir, 'git'), "#!/bin/sh\ntrap '' TERM\nsleep 5\necho claude/x\n", { mode: 0o755 });
+    start = Date.now();
+    assert.equal(real.currentBranch('.', soon()), '');
+    assert.ok(Date.now() - start < 3000, `currentBranch ignoring SIGTERM took ${Date.now() - start} ms`);
+  } finally {
+    process.env.PATH = path;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
