@@ -177,6 +177,13 @@ describe("A5: when the mskcc transcript can't be compared", () => {
     ]);
   });
 
+  it('makes hotspots unavailable when a request failed, without the mskcc note', async () => {
+    const warnings: string[] = [];
+    const out = await withCrossCheck('GRCh37', none, { gene: 'BRAF', selected: V600E, facts: SNV, mskcc: { missing: 'why' } }, Promise.resolve({ failed: 'failed' }), warnings);
+    expect(out.hotspots).toEqual({ status: 'unavailable' });
+    expect(warnings).toEqual(["Upstream's hotspot annotation found none, and the cross-check across BRAF's transcripts failed, so hotspots are unavailable for this call."]);
+  });
+
   it('leaves none found alone when neither transcript compares', async () => {
     const warnings: string[] = [];
     const out = await withCrossCheck('GRCh37', none, { gene: 'BRAF', selected: intronic, facts: SNV, mskcc: intronic }, Promise.resolve([]), warnings);

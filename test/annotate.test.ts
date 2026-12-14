@@ -2,6 +2,7 @@
 // fakes for paths a recording can't produce on demand. Assertions use fields that shouldn't drift.
 import { describe, expect, it } from 'vitest';
 import { annotateVariant, type AnnotateArgs } from '../src/annotate.js';
+import { disambiguation } from '../src/disambiguate.js';
 import { GenomeNexusClient, callDeadline, type FetchLike } from '../src/client.js';
 import { loadConfig } from '../src/config.js';
 import { GnError } from '../src/errors.js';
@@ -1648,16 +1649,25 @@ describe('the hotspot cross-check (A5, T3.4)', () => {
     expect(a.warnings.join(' ')).not.toContain('known to miss hotspots');
   });
 
-  it('fails the call as E5 and E5a say when a cross-check request fails (A5 has no exception)', async () => {
+  it("makes hotspots unavailable, listing no hotspot source, when a cross-check request fails; the call doesn't fail (A5, E2)", async () => {
     const args: AnnotateArgs = { variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['hotspots'] };
-    for (const [status, code] of [[429, 'RATE_LIMITED'], [503, 'UPSTREAM_ERROR'], [500, 'UPSTREAM_ERROR']] as const) {
+    for (const status of [429, 503, 500]) {
       for (const failing of ['/ensembl/transcript', '/cancer_hotspots/transcript']) {
         const { fetch } = upstream([], { status: (p) => (p === failing ? status : null) });
-        const e = await failure(annotate(args, {}, fetch));
-        expect([failing, e.code]).toEqual([failing, code]);
-        if (status === 429) expect(e.details).toMatchObject({ retryAfterSeconds: 7 });
+        const a = await annotate(args, {}, fetch);
+        expect([failing, status, a.enrichments?.hotspots]).toEqual([failing, status, { status: 'unavailable' }]);
+        expect(a.warnings).toEqual(["Upstream's hotspot annotation found none, and the cross-check across BRAF's transcripts failed, so hotspots are unavailable for this call."]);
+        expect(a.provenance.data_sources.map((d) => d.source)).not.toContain('Cancer Hotspots');
+        expect(a.provenance.data_sources.map((d) => d.source)).not.toContain('3D Hotspots');
       }
     }
+  });
+
+  it("drops A3's GRCh38 warning when a failed cross-check makes hotspots unavailable (A5, A3)", async () => {
+    const { fetch } = upstream([], { status: (p) => (p === '/cancer_hotspots/transcript' ? 500 : null) });
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh38', include: ['hotspots'] }, {}, fetch);
+    expect(a.enrichments?.hotspots).toEqual({ status: 'unavailable' });
+    expect(a.warnings.join(' ')).not.toContain('known to miss hotspots');
   });
 
   it("says the mskcc transcript wasn't compared when A8's reference request fails (A5)", async () => {
@@ -1706,10 +1716,23 @@ describe('the hotspot cross-check (A5, T3.4)', () => {
     expect(a.warnings).toEqual([]);
   });
 
-  it('fails the call when the deadline passes during the cross-check (A5, E5b)', async () => {
+  it('returns the annotation with hotspots unavailable when the deadline passes during the cross-check (A5, E5b)', async () => {
     const { fetch } = upstream([], { hang: (p) => p === '/cancer_hotspots/transcript' });
-    const e = await failure(annotateBy(100, { variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['hotspots'] }, fetch));
-    expect(e.code).toBe('UPSTREAM_TIMEOUT');
+    const a = await annotateBy(100, { variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['hotspots'] }, fetch);
+    expect(a.transcript.protein_change).toBe('p.V600E');
+    expect(a.enrichments?.hotspots).toEqual({ status: 'unavailable' });
+    expect(a.warnings).toEqual(["Upstream's hotspot annotation found none, and the cross-check across BRAF's transcripts didn't finish in time, so hotspots are unavailable for this call."]);
+  });
+
+  it("leaves out the candidates' cross-check warnings when their hotspots differ (A5, I4, E3)", async () => {
+    const found = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['hotspots'] }, {}, upstream([{ transcriptId: 'ENST1', hotspots: [v600('ENST1')] }]).fetch);
+    const none = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['hotspots'] }, {}, upstream([]).fetch);
+    expect(found.warnings).toHaveLength(1);
+    const row = disambiguation([found, none], ['7:g.1A>T', '7:g.1A>C'], ['hotspots'], []);
+    expect(row.enrichments?.hotspots).toEqual({ status: 'unavailable' });
+    expect(row.warnings).toEqual(["The candidates' hotspots results differ, so they are unavailable here; annotate one candidate for them."]);
+    // When they agree, the shared warning stays.
+    expect(disambiguation([found, found], ['a', 'b'], ['hotspots'], []).warnings).toEqual(found.warnings);
   });
 
   it("doesn't wait for A8's reference request: a late one leaves the cross-check to finish and the call to succeed (A5, A8, E5b)", async () => {

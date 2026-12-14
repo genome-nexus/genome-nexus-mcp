@@ -5,6 +5,7 @@
 import { path, type Deadline, type GenomeNexusClient } from './client.js';
 import type { Build } from './config.js';
 import { GRCH38_HOTSPOTS_MISSED, hotspots, type Enrichments, type HotspotHit, type HotspotsEnrichment } from './enrich.js';
+import { GnError } from './errors.js';
 import { num, record, text } from './fields.js';
 
 type Kind = 'missense' | 'splice' | 'inframe';
@@ -113,18 +114,30 @@ export interface CrossCheck {
   readonly warnings: readonly string[];
 }
 
+/** The gene's hotspots, or why a request for them failed. */
+export type GeneHotspots = readonly HotspotHit[] | { readonly failed: string };
+
 /**
- * Every hotspot keyed to any of the gene's transcripts, each listed once. A failed request fails the
- * call, as E5, E5a and E6 say for any upstream request (A5 has no exception, unlike A8 and A16).
+ * Every hotspot keyed to any of the gene's transcripts, each listed once. A failed request, or one not
+ * finished by the call's deadline, gives why instead of failing the call (A5, E5b).
  */
-async function geneHotspots(client: GenomeNexusClient, build: Build, gene: string, deadline: Deadline): Promise<readonly HotspotHit[]> {
-  const listed = await client.request(build, { path: path`/ensembl/transcript`, query: { hugoSymbol: gene } }, deadline);
-  const ids = [...new Set((Array.isArray(listed) ? listed : []).map((t) => text(record(t)['transcriptId'])).filter((id): id is string => id !== null))];
-  if (ids.length === 0) return [];
-  const body = await client.request(build, { method: 'POST', path: path`/cancer_hotspots/transcript`, body: ids }, deadline);
-  const found = hotspots((Array.isArray(body) ? body : []).map((entry) => record(entry)['hotspots']));
-  return found.status === 'found' ? [...found.hits] : [];
+async function geneHotspots(client: GenomeNexusClient, build: Build, gene: string, deadline: Deadline): Promise<GeneHotspots> {
+  try {
+    const listed = await client.request(build, { path: path`/ensembl/transcript`, query: { hugoSymbol: gene } }, deadline);
+    const ids = [...new Set((Array.isArray(listed) ? listed : []).map((t) => text(record(t)['transcriptId'])).filter((id): id is string => id !== null))];
+    if (ids.length === 0) return [];
+    const body = await client.request(build, { method: 'POST', path: path`/cancer_hotspots/transcript`, body: ids }, deadline);
+    const found = hotspots((Array.isArray(body) ? body : []).map((entry) => record(entry)['hotspots']));
+    return found.status === 'found' ? [...found.hits] : [];
+  } catch (e) {
+    if (!(e instanceof GnError)) throw e;
+    return { failed: e.code === 'UPSTREAM_TIMEOUT' ? "didn't finish in time" : 'failed' };
+  }
 }
+
+/** The warnings A5 adds, so I4 can leave them out when its candidates' hotspots differ. */
+const CROSS_CHECK_WARNING = /^(Upstream's hotspot annotation found none|Possible hotspot|The hotspot cross-check compared)/;
+export const isCrossCheckWarning = (warning: string): boolean => CROSS_CHECK_WARNING.test(warning);
 
 const unversioned = (id: string | null): string | null => id?.replace(/\.\d+$/, '') ?? null;
 
@@ -132,7 +145,13 @@ const unversioned = (id: string | null): string | null => id?.replace(/\.\d+$/, 
  * A5. A match is confirmed only on GRCh37, keyed to the transcript the variant was annotated on, in
  * that transcript's own numbering; any other match is possible.
  */
-export function crossCheck(build: Build, gene: string, variants: readonly Compared[], hits: readonly HotspotHit[]): CrossCheck {
+export function crossCheck(build: Build, gene: string, variants: readonly Compared[], hits: GeneHotspots): CrossCheck {
+  if ('failed' in hits) {
+    return {
+      hotspots: { status: 'unavailable' },
+      warnings: [`Upstream's hotspot annotation found none, and the cross-check across ${gene}'s transcripts ${hits.failed}, so hotspots are unavailable for this call.`],
+    };
+  }
   const selected = variants.find((v) => v.isoform === 'selected');
   const confirmed: HotspotHit[] = [];
   const possible: { hit: HotspotHit; by: Compared }[] = [];
@@ -185,7 +204,7 @@ export function startCrossCheck(
   variant: CrossCheckVariant,
   mskccToCome: boolean,
   deadline: Deadline,
-): Promise<readonly HotspotHit[]> | null {
+): Promise<GeneHotspots> | null {
   if (enriched.hotspots?.status !== 'none_found' || variant.gene === null) return null;
   if (!mskccToCome && compared(variant.selected, 'selected', variant.facts) === null) return null;
   const fetching = geneHotspots(client, build, variant.gene, deadline);
@@ -216,7 +235,7 @@ export async function withCrossCheck(
   build: Build,
   enriched: Enrichments,
   variant: CrossCheckVariant & { readonly mskcc: MskccSummary },
-  fetching: Promise<readonly HotspotHit[]> | null,
+  fetching: Promise<GeneHotspots> | null,
   warnings: string[],
 ): Promise<Enrichments> {
   const { facts, mskcc, gene } = variant;
@@ -229,7 +248,7 @@ export async function withCrossCheck(
   let checked: CrossCheck;
   if (variants.length > 0) {
     checked = crossCheck(build, gene, variants, hits);
-    if (missing !== null) checked = { ...checked, warnings: [...checked.warnings, `The hotspot cross-check compared this variant on ${on} only, not on the mskcc transcript: ${missing}.`] };
+    if (missing !== null && checked.hotspots.status !== 'unavailable') checked = { ...checked, warnings: [...checked.warnings, `The hotspot cross-check compared this variant on ${on} only, not on the mskcc transcript: ${missing}.`] };
   } else if (missing !== null) {
     const why = `Upstream's hotspot annotation found none, and the cross-check could compare this variant only on the mskcc transcript, which wasn't available (${missing}), so hotspots are unavailable for this call.`;
     checked = { hotspots: { status: 'unavailable' }, warnings: [why] };
