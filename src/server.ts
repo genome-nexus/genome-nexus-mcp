@@ -50,7 +50,7 @@ export function serverInstructions(config: Config): string {
     RESEARCH_USE,
     `Pass genome_build for genomic coordinates. ${WRONG_BUILD} ${
       off.length === 0
-        ? 'On a reference-allele mismatch for genomic coordinates the server checks the other build once and says whether the variant matches there; it never switches builds by itself.'
+        ? 'On a reference-allele mismatch for genomic coordinates annotate_variant checks the other build once and says whether the variant matches there (rows of annotate_variants_batch get no such check); the server never switches builds by itself.'
         : 'On a reference-allele mismatch for genomic coordinates the server cannot check the other build, which is turned off here, and it never switches builds by itself.'
     }`,
     ...GUIDANCE,
@@ -58,7 +58,7 @@ export function serverInstructions(config: Config): string {
 }
 
 const GUIDANCE = [
-  'Protein numbering depends on the isoform source (mskcc by default, or uniprot): the same variant can be BRAF V600E on one transcript and V640E on another. Report the transcript with the protein change.',
+  'Protein numbering depends on the isoform source (mskcc by default, or uniprot): the same variant can be BRAF V600E on one transcript and V640E on another. Report the transcript with the protein change. Short protein notation is one-letter (p.G12D), as annotate_variant\'s protein_change gives it.',
   'Every result has warnings[] and provenance (build, whether it was defaulted, transcript, isoform source, data notes). Pass the warnings on to the user. GRCh38 results come from older server software and live Ensembl VEP, so they can change.',
 ];
 
