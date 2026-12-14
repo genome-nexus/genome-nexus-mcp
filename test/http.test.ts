@@ -279,6 +279,15 @@ describe('stopping', () => {
     expect(signals.listenerCount('SIGTERM') + signals.listenerCount('SIGINT')).toBe(0);
   });
 
+  it('removes its signal listeners when the server closes without a signal', async () => {
+    const config = loadConfig({});
+    const signals = new EventEmitter();
+    const server = await serveHttp(config, new GenomeNexusClient(config, { fetch: noUpstream }), { host: '127.0.0.1', port: 0, allowedOrigins: [], allowedHosts: null }, () => {}, { signals, exit: () => expect.fail('must not exit') });
+    expect(signals.listenerCount('SIGTERM') + signals.listenerCount('SIGINT')).toBe(2);
+    await new Promise((resolve) => server.close(resolve));
+    expect(signals.listenerCount('SIGTERM') + signals.listenerCount('SIGINT')).toBe(0);
+  });
+
   it('drops idle and half-sent connections on SIGTERM instead of waiting for them', async () => {
     const config = loadConfig({});
     const signals = new EventEmitter();

@@ -56,7 +56,8 @@ try {
   check(refused.status === 403, 'refuses a disallowed Origin (H3)');
 
   check(docker('exec', id, 'id', '-u') !== '0', 'runs as a non-root user');
-  const tools = docker('exec', id, 'sh', '-c', 'for t in npm npx corepack yarn gcc cc make python3; do command -v $t; done; true');
+  // On the PATH, and npm or corepack left in Node's global modules without a link on the PATH.
+  const tools = docker('exec', id, 'sh', '-c', 'for t in npm npx corepack yarn gcc cc make python3; do command -v $t; done; ls -A /usr/local/lib/node_modules 2>/dev/null; true');
   check(tools === '', `has no npm, npx, corepack, yarn or compiler${tools ? ` (found ${tools.replace(/\n/g, ', ')})` : ''}`);
   const dev = docker('exec', id, 'node', '-e', "const fs = require('fs'); const p = require('/app/package.json'); console.log(Object.keys(p.devDependencies ?? {}).filter((d) => fs.existsSync('/app/node_modules/' + d)).join(', '))");
   check(dev === '', `has no dev dependencies such as TypeScript${dev ? ` (found ${dev})` : ''}`);
