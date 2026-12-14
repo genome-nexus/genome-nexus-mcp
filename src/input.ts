@@ -82,6 +82,15 @@ export const UPSTREAM_PROTEIN_ID = /^ENSP[0-9]{1,20}(\.[0-9]+)?$/;
  * canonical-gene gives "NaN" for LINC00473 (recorded, #132).
  */
 export const UPSTREAM_GENE_ID = /^ENSG[0-9]{1,20}(\.[0-9]+)?$/;
+/** An Entrez gene ID is all digits; in a gene tool's input, anything else is a symbol (X1 has checked the characters). */
+export const ENTREZ_ID = /^[0-9]{1,10}$/;
+/**
+ * An Entrez gene ID as upstream gives it, or null when it isn't one, so that nothing else is reported as an ID (A1, A16, I6);
+ * it goes into no request. Every recorded entrezGeneId is digits; this follows UPSTREAM_GENE_ID (#136).
+ */
+export function upstreamEntrezId(value: string | null): string | null {
+  return value !== null && ENTREZ_ID.test(value) ? value : null;
+}
 /** A gene symbol on its own, as the gene tools take it (X1): the same symbols as in a gene and change. */
 export const GENE_SYMBOL = new RegExp(String.raw`^${GENE}$`);
 // The change may be in parentheses, as predicted changes are written: p.(V600E).

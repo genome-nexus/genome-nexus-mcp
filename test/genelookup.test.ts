@@ -171,6 +171,16 @@ describe('lookup_gene failures', () => {
     expect(r.transcript.transcript_id).toBe('ENST00000288602');
   });
 
+  it("reports no Entrez gene ID when canonical-gene's entrezGeneId isn't one (A16, #136)", async () => {
+    // Faked: a search of every recorded fixture found no entrezGeneId that isn't digits.
+    const fetch = faking((u) =>
+      u.pathname.startsWith('/ensembl/canonical-gene/') ? new Response(JSON.stringify({ geneId: 'ENSG00000157764', hugoSymbol: 'BRAF', entrezGeneId: 'NaN' }), { status: 200 }) : null,
+    );
+    const r = await lookup({ gene: 'BRAF', genome_build: 'GRCh37' }, {}, fetch);
+    expect(r.gene).toEqual({ symbol: 'BRAF', entrez_gene_id: null, ensembl_gene_id: 'ENSG00000157764' });
+    expect(r.transcript.transcript_id).toBe('ENST00000288602');
+  });
+
   it('sends on a clone-based name as upstream records them, such as AC000111.3 (X1)', async () => {
     const asked: string[] = [];
     const fetch = faking((u) => {
