@@ -40,7 +40,7 @@ describe('lookup_gene on recorded responses (A16)', () => {
     expect(r.transcript).toEqual({ transcript_id: 'ENST00000288602', protein_id: 'ENSP00000288602', refseq_mrna_id: 'NM_004333', protein_length: 766 });
     expect(r.reference_transcript).toBeNull();
     expect(r.warnings).toEqual([]);
-    expect(r.provenance).toMatchObject({ build: 'GRCh37', build_defaulted: false, upstream_host: 'www.genomenexus.org', isoform_source: 'mskcc', data_notes: [] });
+    expect(r.provenance).toMatchObject({ build: 'GRCh37', build_defaulted: false, upstream_host: 'www.genomenexus.org', transcript_id: 'ENST00000288602', isoform_source: 'mskcc', data_notes: [] });
     expect(r.provenance.data_sources).toEqual([
       { source: 'Ensembl', version: null, licence_url: 'https://www.ensembl.org/info/about/legal/disclaimer.html' },
       { source: 'HGNC', version: expect.stringMatching(/^hgnc_v/) as unknown as string, licence_url: 'https://www.genenames.org/about/license/' },

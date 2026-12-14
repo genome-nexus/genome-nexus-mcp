@@ -1388,7 +1388,7 @@
                 ]
               },
               "refseq_mrna_id": {
-                "description": "The RefSeq mRNA ID upstream maps the transcript to; on GRCh37 it often has no version.",
+                "description": "The RefSeq mRNA ID upstream maps the transcript to; upstream often gives it without a version, on both builds.",
                 "type": [
                   "string",
                   "null"
@@ -1426,7 +1426,7 @@
                     ]
                   },
                   "refseq_mrna_id": {
-                    "description": "The RefSeq mRNA ID upstream maps the transcript to; on GRCh37 it often has no version.",
+                    "description": "The RefSeq mRNA ID upstream maps the transcript to; upstream often gives it without a version, on both builds.",
                     "type": [
                       "string",
                       "null"
@@ -1495,6 +1495,10 @@
                   "null"
                 ]
               },
+              "transcript_id": {
+                "type": "string",
+                "description": "The selected isoform source's transcript for the gene."
+              },
               "isoform_source": {
                 "type": "string",
                 "enum": [
@@ -1541,6 +1545,7 @@
               "build_defaulted",
               "upstream_host",
               "genome_nexus_version",
+              "transcript_id",
               "isoform_source",
               "data_notes",
               "data_sources"

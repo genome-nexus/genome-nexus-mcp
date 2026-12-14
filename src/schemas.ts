@@ -352,7 +352,7 @@ export const lookupGeneAdvertisedInput = z.looseObject({}).meta(withoutDialect(z
 const transcriptInfo = {
   transcript_id: z.string(),
   protein_id: nullableString,
-  refseq_mrna_id: nullableString.describe('The RefSeq mRNA ID upstream maps the transcript to; on GRCh37 it often has no version.'),
+  refseq_mrna_id: nullableString.describe('The RefSeq mRNA ID upstream maps the transcript to; upstream often gives it without a version, on both builds.'),
   protein_length: z.number().nullable().describe('In amino acids.'),
 };
 
@@ -371,6 +371,7 @@ export const lookupGeneOutput = z.object({
     build_defaulted: z.boolean(),
     upstream_host: z.string(),
     genome_nexus_version: nullableString,
+    transcript_id: z.string().describe("The selected isoform source's transcript for the gene."),
     isoform_source: z.enum(ISOFORMS),
     data_notes: z.array(z.string()),
     data_sources: z

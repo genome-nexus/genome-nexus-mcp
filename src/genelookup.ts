@@ -35,6 +35,8 @@ export interface LookupGeneResult {
     readonly build_defaulted: boolean;
     readonly upstream_host: string;
     readonly genome_nexus_version: string | null;
+    /** E1: the selected transcript, as in `transcript`. */
+    readonly transcript_id: string;
     readonly isoform_source: IsoformSource;
     readonly data_notes: readonly string[];
     readonly data_sources: readonly DataSource[];
@@ -91,6 +93,7 @@ export async function lookupGene(client: GenomeNexusClient, config: Config, args
         build_defaulted: defaulted,
         upstream_host: upstreamHost(config, build),
         genome_nexus_version: versionOf(body),
+        transcript_id: selected.transcript_id,
         isoform_source: isoform,
         data_notes: build === 'GRCh38' ? [GRCH38_NOTE] : [],
         data_sources: geneSources(body),
