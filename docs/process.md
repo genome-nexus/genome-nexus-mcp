@@ -29,7 +29,7 @@ All of these live in the repo and change only through PRs.
 | `.claude/settings.json`, `.claude/hooks/` | PreToolUse guard (`guard.mjs`), SessionStart sentinel and dependency install (`install-deps.mjs`), and the Stop hook (`stop-check.mjs`); hooks with logic have tests (§5). |
 | `.claude/trusted-reviewers` | Maintainers' GitHub logins (§6). A file, because the collaborator API is not readable from cloud sessions. |
 | `.github/workflows/` | CI on every PR and the weekly live check (§5). |
-| `.github/pull_request_template.md` | Linked issue; what and why; criteria covered; commands run with their results; eval report (§8); evidence for any claimed improvement; snapshot changes; changed expected answers; instruction changes; reviewer findings; assumptions; lessons (§7). |
+| `.github/pull_request_template.md` | Linked issue, and for a bug fix the PR that introduced the bug; what and why; criteria covered; commands run with their results; eval report (§8); evidence for any claimed improvement; snapshot changes; changed expected answers; instruction changes; reviewer findings; assumptions; lessons (§7). |
 | `docs/learnings/` | One entry per milestone retro: the lessons kept, each linked to the PR or comment that motivated it, and the signals table (§9). |
 
 ## 3. Issues and pull requests
@@ -116,7 +116,7 @@ This section covers the development workflow. How the server itself handles untr
 **`eval-run`** — runs the eval comparison and writes the report for the PR (§8).
 
 **`retro`** — the "compound" step, run at the retro points in `AGENTS.md`. Retros at each merge and each session end catch feedback while it is fresh, including in-session corrections GitHub never sees; the earned-rules bar keeps them from bloating the instructions. The full retro's checklist:
-1. **Collect:** the milestone PRs' Lessons and Reviewer findings sections and retro comments, maintainers' comments, CI failures.
+1. **Collect:** the milestone PRs' Lessons and Reviewer findings sections and retro comments, maintainers' comments, CI failures, and outcomes: reverts, fix-forwards, PRs closed without merging.
 2. **Classify each:** one-off; automate it (test, lint rule, hook — preferred); or instruction (path-scoped rule first, then `AGENTS.md`, or `CLAUDE.md` if Claude-specific).
 3. **Write it up:** a PR with the `docs/learnings/` entry, plus small, itemized instruction edits with provenance links for earned rules only. Never rewrite a whole file.
 4. **Prune:** keep `AGENTS.md` and `CLAUDE.md` under 200 lines together; remove duplicates, contradictions and stale rules in them, the rules and the skills. Accretion in the product's prompts (server instructions, tool descriptions) is proposed as an implementation PR (§4).
@@ -148,6 +148,7 @@ Evals for `retro` itself are deferred; notes are in #1.
   - CI fix rounds per PR
   - repeated mistakes (a learning hit twice)
   - eval pass rate
+  - **outcomes**, since review comments are opinions and outcomes aren't: reverts and fix-forward PRs, PRs closed without merging, and reviewer recall (escaped bugs that review flagged on the PR that introduced them). Bug-fix PRs name that PR ("How work flows" in `AGENTS.md`) (https://claude.ai/code/session_01NZwWQwBRzfF8pdbaagCdzZ, #72, from jjgao/agent-workflow-template#8).
   - `AGENTS.md` + `CLAUDE.md` line count
 
 ## 10. Decisions
