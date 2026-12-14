@@ -404,7 +404,7 @@ describe('lookup_gene tool (A16)', () => {
   });
 
   it('returns INVALID_INPUT for a gene that is neither a symbol nor an Entrez ID, a bad build or isoform source, or an unknown argument, without calling upstream (X1)', async () => {
-    for (const args of [{ gene: 'BRAF V600E' }, { gene: '' }, { gene: '12345678901' }, { gene: '-1' }, { gene: 'BRAF', variant: 'x' }, {}, { gene: 'BRAF', genome_build: 'hg19' }, { gene: 'BRAF', isoform_source: 'ensembl' }]) {
+    for (const args of [{ gene: 'BRAF V600E' }, { gene: '' }, { gene: 'ENST00000288602' }, { gene: '12345678901' }, { gene: '-1' }, { gene: 'BRAF', variant: 'x' }, {}, { gene: 'BRAF', genome_build: 'hg19' }, { gene: 'BRAF', isoform_source: 'ensembl' }]) {
       const r = await call(args, noUpstream);
       expect([args, r.isError]).toEqual([args, true]);
       expect((r.content as { text: string }[])[0]?.text).toMatch(/^INVALID_INPUT: /);
