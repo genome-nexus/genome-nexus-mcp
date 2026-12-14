@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://grch38.genomenexus.org/annotation/17%3Ag.7673802G%3EA?isoformOverrideSource=mskcc&fields=annotation_summary%2Cmy_variant_info",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"variant\":\"17:g.7673802G>A\",\"errorMessage\":\"Unable to parse HGVS notation '17:g.7673802G>A': Reference allele extracted from 17:7673802-7673802 (C) does not match reference allele given by HGVS notation 17:g.7673802G>A (G)\",\"originalVariantQuery\":\"17:g.7673802G>A\",\"successfully_annotated\":false}"
+  }
+}

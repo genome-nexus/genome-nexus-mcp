@@ -303,27 +303,34 @@ describe('annotateVariant input and errors', () => {
     expect(urls).toEqual([]);
   });
 
-  it.each(['rs113488022', 'ENST00000288602:c.1799T>A'])('says %s is not supported yet, without calling upstream', async (variant) => {
+  it('says rsID input is not supported yet, without calling upstream', async () => {
     const { fetch, urls } = fake(() => ({}));
-    const e = await failure(annotate({ variant, genome_build: 'GRCh37' }, {}, fetch));
+    const e = await failure(annotate({ variant: 'rs113488022', genome_build: 'GRCh37' }, {}, fetch));
     expect(e.code).toBe('INVALID_INPUT');
-    expect(e.message).toContain('rsID and transcript input come in a later version');
+    expect(e.message).toContain('every input format but rsID, which comes in a later version');
     expect(urls).toEqual([]);
   });
 
   const isCanonical = (url: string) => new URL(url).pathname.startsWith('/ensembl/canonical-transcript/');
 
   it("resolves a gene and protein change on the selected isoform's protein, in three-letter codes (B3, I2)", async () => {
+    const genomicLocation = { chromosome: '1', start: 100, end: 100, referenceAllele: 'C', variantAllele: 'A' };
     const { fetch, urls } = fake((url) =>
       isCanonical(url)
         ? { transcriptId: 'ENST1', proteinId: 'ENSP1', hugoSymbols: ['G'] }
-        : { successfully_annotated: true, annotation_summary: { transcriptConsequenceSummary: { transcriptId: 'ENST1', hugoGeneSymbol: 'G', hgvspShort: 'p.V600E' } } },
+        : {
+            successfully_annotated: true,
+            annotation_summary: { genomicLocation, transcriptConsequenceSummary: { transcriptId: 'ENST1', hugoGeneSymbol: 'G', hgvspShort: 'p.V600E' } },
+          },
     );
     const a = await annotate({ variant: 'G V600E', isoform_source: 'mskcc' }, {}, fetch);
     expect(a.provenance).toMatchObject({ build: 'GRCh37', build_defaulted: true, transcript_id: 'ENST1' });
     const annotation = new URL(urls.find((u) => u.includes('/annotation/'))!);
     expect(decodeURIComponent(annotation.pathname)).toBe('/annotation/ENSP1:p.Val600Glu');
     expect(annotation.searchParams.get('isoformOverrideSource')).toBe('mskcc');
+    // I5: the HGVS-g built from the location is verified by annotating it.
+    expect(a.variant.hgvsg).toBe('1:g.100C>A');
+    expect(urls.map((u) => decodeURIComponent(new URL(u).pathname))).toContain('/annotation/1:g.100C>A');
     // A8: the reference request (same path, uniprot) gets the same change here, so there is no warning.
     expect(a.warnings).toEqual([]);
   });
@@ -1035,22 +1042,24 @@ describe('gene and change input on recorded responses (T3.1)', () => {
     expect(a.enrichments?.ptms).toEqual({ status: 'unavailable' });
     expect(a.warnings.join(' ')).toContain('PTMs to ENST00000269305.8');
     expect(a.enrichments?.mutation_assessor).toMatchObject({ status: 'found', protein_change: 'p.R273H' });
-    // Upstream sends no my_variant_info block for a change given on a transcript: unavailable, not none found.
-    expect(a.enrichments?.population_frequency).toEqual({ status: 'unavailable' });
+    // The transcript route sends no my_variant_info block; the verified genomic call gives it (I5, decided in session).
+    expect(a.enrichments?.population_frequency).toMatchObject({ status: 'found', gnomad_exome: { allele_count: 4 } });
   });
 
-  it('reports ClinVar as unavailable for a gene and change on GRCh38, where upstream looks it up on the transcript strand (A3, A4, F18)', async () => {
-    // Upstream answers {"clinvar":{"annotation":null}} here, though 7:g.140753336A>T has ClinVar 13961.
+  it('gives ClinVar for a gene and change on GRCh38 from the complemented HGVS-g, which upstream gave on the transcript strand (I5, A3, F18)', async () => {
+    // The transcript route answers {"clinvar":{"annotation":null}}: it looks ClinVar up by transcript-strand alleles.
     const a = await annotate({ variant: 'BRAF V600E', genome_build: 'GRCh38', include: ['clinvar'] });
-    expect(a.enrichments?.clinvar).toEqual({ status: 'unavailable' });
-    expect(a.warnings.join(' ')).toContain('ClinVar, which upstream looks up by those alleles, is unavailable');
-    expect(a.provenance.data_sources.map((d) => d.source)).not.toContain('ClinVar');
+    expect(a.enrichments?.clinvar).toMatchObject({ status: 'found', variation_id: '13961' });
+    expect(a.provenance.data_sources.map((d) => d.source)).toContain('ClinVar');
   });
 
-  it('resolves a gene and cDNA change on GRCh38 with the position only (I2, F18)', async () => {
+  it('verifies a gene and cDNA change on GRCh38, complementing transcript-strand alleles (I2, I5, F18)', async () => {
     const a = await annotate({ variant: 'BRAF c.1799T>A', genome_build: 'GRCh38' });
     expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000646891', protein_change: 'p.V600E' });
-    expect(a.variant).toMatchObject({ chromosome: '7', start: 140753336, ref: null, alt: null });
+    expect(a.variant).toMatchObject({ hgvsg: '7:g.140753336A>T', chromosome: '7', start: 140753336, ref: 'A', alt: 'T' });
+    expect(a.warnings).toContain(
+      "Upstream gave the alleles of BRAF c.1799T>A on the transcript strand (genome-nexus/genome-nexus#898): 7:g.140753336T>A doesn't match GRCh38's reference, so both alleles were complemented, and 7:g.140753336A>T is reported.",
+    );
   });
 
   it.each(['GRCh37', 'GRCh38'] as const)('returns REF_MISMATCH when the reference base is wrong for the transcript on %s (I2, E7)', async (build) => {
@@ -1059,10 +1068,10 @@ describe('gene and change input on recorded responses (T3.1)', () => {
     expect(e.details.upstreamText).toMatch(/Reference allele extracted from .* does not match/);
   });
 
-  it('resolves BRAF V600E on GRCh38 on the mskcc transcript, leaves out transcript-strand alleles, and shows the uniprot numbering (I2, F18, A8)', async () => {
+  it('resolves BRAF V600E on GRCh38 on the mskcc transcript, with genomic alleles, and shows the uniprot numbering (I2, I5, F18, A8)', async () => {
     const a = await annotate({ variant: 'BRAF V600E', genome_build: 'GRCh38' });
     expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000646891', protein_change: 'p.V600E' });
-    expect(a.variant).toMatchObject({ chromosome: '7', start: 140753336, ref: null, alt: null });
+    expect(a.variant).toMatchObject({ hgvsg: '7:g.140753336A>T', chromosome: '7', start: 140753336, ref: 'A', alt: 'T' });
     expect(a.warnings.join(' ')).toContain('genome-nexus/genome-nexus#898');
     // A8's own example: upstream annotates the same ENSP input on the uniprot transcript when asked for uniprot.
     expect(a.warnings).toContain(
@@ -1073,15 +1082,16 @@ describe('gene and change input on recorded responses (T3.1)', () => {
   it('keeps the alleles and ClinVar of a plus-strand gene on GRCh38, which upstream reports on the genomic strand (I2, F18, A3)', async () => {
     const a = await annotate({ variant: 'PIK3CA H1047R', genome_build: 'GRCh38', include: ['clinvar'] });
     expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000263967', protein_change: 'p.H1047R' });
-    expect(a.variant).toMatchObject({ chromosome: '3', start: 179234297, ref: 'A', alt: 'G' });
+    expect(a.variant).toMatchObject({ hgvsg: '3:g.179234297A>G', chromosome: '3', start: 179234297, ref: 'A', alt: 'G' });
     expect(a.enrichments?.clinvar).toMatchObject({ status: 'found', variation_id: '13652' });
     expect(a.warnings.join(' ')).not.toContain('genome-nexus/genome-nexus#898');
   });
 
-  it('resolves TP53 p.R273H on GRCh38 with the position only (I2, F18)', async () => {
-    const a = await annotate({ variant: 'TP53 p.R273H', genome_build: 'GRCh38' });
+  it('resolves TP53 p.R273H on GRCh38 with genomic alleles and ClinVar (I2, I5, F18, A3)', async () => {
+    const a = await annotate({ variant: 'TP53 p.R273H', genome_build: 'GRCh38', include: ['clinvar'] });
+    expect(a.enrichments?.clinvar?.status).toBe('found');
     expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000269305', protein_change: 'p.R273H' });
-    expect(a.variant).toMatchObject({ chromosome: '17', start: 7673802, ref: null, alt: null });
+    expect(a.variant).toMatchObject({ hgvsg: '17:g.7673802C>T', chromosome: '17', start: 7673802, ref: 'C', alt: 'T' });
   });
 
   it('reports the official symbol for a synonym (F23)', async () => {
@@ -1164,5 +1174,188 @@ describe('gene and change input on recorded responses (T3.1)', () => {
     expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000311936', protein_change: 'p.G12D' });
     // With uniprot, upstream annotates the same ENSP input on ENST00000256078, also p.G12D.
     expect(a.warnings).toEqual([]);
+  });
+});
+
+describe('transcript HGVS input on recorded responses (T3.2)', () => {
+  /** replayFetch, keeping the URLs it was asked for. */
+  function watched() {
+    const urls: string[] = [];
+    const replay = replayFetch();
+    const fetch: FetchLike = (url, init) => {
+      urls.push(url);
+      return replay(url, init);
+    };
+    return { fetch, urls };
+  }
+
+  it.each([
+    ['ENST00000288602:c.1799T>A', 'GRCh37', '7:g.140453136A>T'],
+    ['NM_004333:c.1799T>A', 'GRCh37', '7:g.140453136A>T'],
+    ['ENSP00000288602:p.Val600Glu', 'GRCh37', '7:g.140453136A>T'],
+    ['NP_004324:p.Val600Glu', 'GRCh37', '7:g.140453136A>T'],
+    ['ENST00000646891:c.1799T>A', 'GRCh38', '7:g.140753336A>T'],
+  ] as const)('annotates %s on %s with its verified HGVS-g (I5, F16)', async (variant, build, hgvsg) => {
+    const a = await annotate({ variant, genome_build: build });
+    expect(a.transcript.protein_change).toBe('p.V600E');
+    expect(a.variant).toMatchObject({ hgvsg, ref: hgvsg.slice(-3, -2), alt: hgvsg.slice(-1) });
+    // F18: on GRCh38 upstream gives BRAF's alleles on the transcript strand, so the first HGVS-g is complemented.
+    expect(a.warnings.some((w) => w.includes('both alleles were complemented'))).toBe(build === 'GRCh38');
+  });
+
+  it('uses the default build for transcript input (B3)', async () => {
+    const a = await annotate({ variant: 'ENST00000288602:c.1799T>A' });
+    expect(a.provenance).toMatchObject({ build: 'GRCh37', build_defaulted: true });
+  });
+
+  it.each([
+    ['GRCh37', 'NM_004985.4:c.35G>A', 'version 4 of NM_004985'],
+    ['GRCh38', 'NM_004333.4:c.1799T>A', 'version 4 of NM_004333'],
+    ['GRCh37', 'NP_004324.1:p.Val600Glu', 'version 1 of NP_004324'],
+  ] as const)('returns NOT_FOUND for a RefSeq version missing from %s (I8, F16)', async (build, variant, missing) => {
+    const e = await failure(annotate({ variant, genome_build: build }));
+    expect(e.code).toBe('NOT_FOUND');
+    expect(e.message).toContain(`Genome Nexus on ${build} doesn't have ${missing}`);
+  });
+
+  it('quotes upstream for an unknown RefSeq ID, which gives the same message without its version (I8, E7)', async () => {
+    const e = await failure(annotate({ variant: 'NM_999999.1:c.35G>A', genome_build: 'GRCh37' }));
+    expect(e.code).toBe('UPSTREAM_ERROR');
+    expect(e.details.upstreamText).toContain("Could not get a Transcript object for 'NM_999999.1'");
+  });
+
+  it('says a protein change on a transcript that several nucleotide changes cause needs the gene and change (I4a)', async () => {
+    // q23's variant: upstream answers "Could not uniquely determine nucleotide change".
+    const e = await failure(annotate({ variant: 'ENSP00000308495:p.Gln61His', genome_build: 'GRCh37' }));
+    expect(e.code).toBe('NOT_FOUND');
+    expect(e.message).toContain('More than one nucleotide change may cause ENSP00000308495:p.Gln61His');
+    expect(e.message).toContain('Give the gene symbol with the protein change, or one variant as genomic HGVS.');
+    expect(e.message).not.toContain('I4a');
+  });
+
+  it('quotes upstream, not REF_MISMATCH, for a position upstream reads as "-" whatever the base (E7)', async () => {
+    const e = await failure(annotate({ variant: 'ENST00000269305:c.-29+1G>A', genome_build: 'GRCh37' }));
+    expect(e.code).toBe('UPSTREAM_ERROR');
+    expect(e.details.upstreamText).toContain('Reference allele extracted from response (-)');
+  });
+
+  it('returns REF_MISMATCH for a wrong reference base, without checking the other build (E7, B6)', async () => {
+    const { fetch, urls } = watched();
+    const e = await failure(annotate({ variant: 'ENST00000288602:c.1799G>A', genome_build: 'GRCh37' }, {}, fetch));
+    expect(e.code).toBe('REF_MISMATCH');
+    expect(e.message).toContain("doesn't match the reference sequence of ENST00000288602 on GRCh37");
+    expect(urls.some((u) => new URL(u).host === 'grch38.genomenexus.org')).toBe(false);
+  });
+
+  it('warns when upstream reports the change on another transcript than the one it was given on', async () => {
+    // On GRCh38, ENST00000288602 numbers BRAF V600E as V640E; upstream reports the mskcc transcript.
+    const a = await annotate({ variant: 'ENST00000288602:c.1919T>A', genome_build: 'GRCh38' });
+    expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000646891', protein_change: 'p.V600E' });
+    expect(a.warnings.join(' ')).toContain('The change was given on ENST00000288602; upstream reports it on the mskcc transcript ENST00000646891');
+  });
+
+  it('warns when upstream reports a protein change given on a protein at another position', async () => {
+    // GRCh38's ENSP00000288602 numbers BRAF V600E as V640E; upstream reports the mskcc transcript.
+    const a = await annotate({ variant: 'ENSP00000288602:p.Val640Glu', genome_build: 'GRCh38' });
+    expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000646891', protein_change: 'p.V600E' });
+    expect(a.warnings.join(' ')).toContain(
+      'The change was given on ENSP00000288602 as p.Val640Glu; upstream reports it on the mskcc transcript ENST00000646891 as p.Val600Glu',
+    );
+  });
+
+  it('annotates a change other than an SNV as given, without HGVS-g or, on GRCh38, alleles (I5a, F18)', async () => {
+    const a = await annotate({ variant: 'ENST00000646891:c.1799_1800delinsAA', genome_build: 'GRCh38', include: ['clinvar'] });
+    expect(a.variant).toMatchObject({ hgvsg: null, chromosome: '7', start: 140753335, end: 140753336, ref: null, alt: null });
+    expect(a.enrichments?.clinvar).toEqual({ status: 'unavailable' });
+    expect(a.warnings.join(' ')).toContain("isn't a single-nucleotide change, so it is annotated as given and no genomic HGVS is built for it");
+    expect(a.warnings.join(' ')).toContain('genome-nexus/genome-nexus#898');
+  });
+
+  it('keeps the alleles of a change other than an SNV on GRCh37 (I5a)', async () => {
+    const a = await annotate({ variant: 'ENST00000275493:c.2235_2249del', genome_build: 'GRCh37' });
+    expect(a.variant).toMatchObject({ hgvsg: null, ref: 'GGAATTAAGAGAAGC', alt: '-' });
+    expect(a.warnings.join(' ')).toContain("isn't a single-nucleotide change");
+    expect(a.warnings.join(' ')).not.toContain('genome-nexus/genome-nexus#898');
+  });
+
+  /** A fake upstream for a transcript HGVS at 1:100 C>A, with per-HGVS-g answers for the verification. */
+  function verifyFake(genomic: Record<string, unknown>, location: unknown = { chromosome: '1', start: 100, end: 100, referenceAllele: 'C', variantAllele: 'A' }) {
+    return fake((url) => {
+      const id = decodeURIComponent(new URL(url).pathname.slice('/annotation/'.length));
+      if (id.includes(':g.')) return genomic[id] ?? { successfully_annotated: false, errorMessage: 'unexpected' };
+      const summary = { genomicLocation: location, transcriptConsequenceSummary: { transcriptId: 'ENST00000000001', hugoGeneSymbol: 'G', hgvspShort: 'p.Q61H' } };
+      return { successfully_annotated: true, annotation_summary: summary };
+    });
+  }
+  const mismatch = (at: string) => ({ successfully_annotated: false, errorMessage: `Reference allele extracted from ${at} (G) does not match given reference allele` });
+
+  it('returns UPSTREAM_ERROR naming the location when neither the HGVS-g nor its complement matches (I5)', async () => {
+    const { fetch } = verifyFake({ '1:g.100C>A': mismatch('1:100-100'), '1:g.100G>T': mismatch('1:100-100') });
+    const e = await failure(annotate({ variant: 'ENST00000000001:c.183A>T', genome_build: 'GRCh37' }, {}, fetch));
+    expect(e.code).toBe('UPSTREAM_ERROR');
+    expect(e.message).toContain('placed ENST00000000001:c.183A>T at 1:100 C>A, but neither 1:g.100C>A nor 1:g.100G>T');
+  });
+
+  it('returns UPSTREAM_ERROR when the verification fails otherwise, without a complement (I5)', async () => {
+    const { fetch, urls } = verifyFake({ '1:g.100C>A': { successfully_annotated: false, errorMessage: 'Error from VEP' } });
+    const e = await failure(annotate({ variant: 'ENST00000000001:c.183A>T', genome_build: 'GRCh37' }, {}, fetch));
+    expect(e.code).toBe('UPSTREAM_ERROR');
+    expect(e.message).toContain('annotating 1:g.100C>A to verify it failed');
+    expect(e.details.upstreamText).toBe('Error from VEP');
+    expect(urls.some((u) => u.includes('1%3Ag.100G%3ET'))).toBe(false);
+  });
+
+  it('returns UPSTREAM_ERROR when the verified HGVS-g gives another protein change (I5)', async () => {
+    const other = { successfully_annotated: true, annotation_summary: { transcriptConsequenceSummary: { transcriptId: 'ENST00000000001', hgvspShort: 'p.Q61K' } } };
+    const { fetch } = verifyFake({ '1:g.100C>A': other });
+    const e = await failure(annotate({ variant: 'ENST00000000001:c.183A>T', genome_build: 'GRCh37' }, {}, fetch));
+    expect(e.code).toBe('UPSTREAM_ERROR');
+    expect(e.message).toContain('but 1:g.100C>A annotates as p.Q61K, so the genomic variant is unknown');
+  });
+
+  it.each([{}, { chromosome: 'chrUn_1', start: 100, end: 100, referenceAllele: 'C', variantAllele: 'A' }])(
+    'builds no HGVS-g when upstream gives no usable location (%o)',
+    async (location) => {
+      const { fetch } = verifyFake({}, location);
+      const a = await annotate({ variant: 'ENST00000000001:c.183A>T', genome_build: 'GRCh37' }, {}, fetch);
+      expect(a.variant.hgvsg).toBeNull();
+      expect(a.warnings[0]).toBe(
+        'Upstream gave no location in the chromosome and position format for ENST00000000001:c.183A>T, so no genomic HGVS is built for it.',
+      );
+    },
+  );
+
+  it('leaves out the alleles of an unusable location on GRCh38, as for a change other than an SNV (I5a)', async () => {
+    const { fetch } = verifyFake({}, { chromosome: 'chrUn_1', start: 100, end: 100, referenceAllele: 'C', variantAllele: 'A' });
+    const a = await annotate({ variant: 'ENST00000000001:c.183A>T', genome_build: 'GRCh38' }, {}, fetch);
+    expect(a.variant).toMatchObject({ hgvsg: null, ref: null, alt: null });
+    expect(a.warnings[0]).toContain('genome-nexus/genome-nexus#898');
+  });
+
+  it("doesn't pass on upstream's HGVS-g for a change the server builds none for (I5a)", async () => {
+    const location = { chromosome: '1', start: 100, end: 101, referenceAllele: 'CG', variantAllele: 'TT' };
+    const inner = verifyFake({}, location);
+    const fetch: FetchLike = async (url, init) => {
+      const res = await inner.fetch(url, init);
+      const body = (await res.json()) as Record<string, unknown>;
+      return new Response(JSON.stringify(new URL(url).pathname === '/version' ? body : { ...body, hgvsg: '1:g.100_101delinsTT' }), { status: 200 });
+    };
+    const a = await annotate({ variant: 'ENST00000000001:c.183_184delinsAA', genome_build: 'GRCh37' }, {}, fetch);
+    expect(a.variant).toMatchObject({ hgvsg: null, ref: 'CG', alt: 'TT' });
+  });
+
+  it("quotes upstream's first message when I8's retry without the version fails (I8, E7)", async () => {
+    const fetch: FetchLike = (url) => {
+      const path = decodeURIComponent(new URL(url).pathname);
+      if (path === '/version') return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
+      if (path.includes('NM_000001.1')) {
+        const body = { successfully_annotated: false, errorMessage: "Could not get a Transcript object for 'NM_000001.1'" };
+        return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+      }
+      return Promise.resolve(new Response('', { status: 500 }));
+    };
+    const e = await failure(annotate({ variant: 'NM_000001.1:c.35G>A', genome_build: 'GRCh37' }, {}, fetch));
+    expect(e.code).toBe('UPSTREAM_ERROR');
+    expect(e.details.upstreamText).toBe("Could not get a Transcript object for 'NM_000001.1'");
   });
 });

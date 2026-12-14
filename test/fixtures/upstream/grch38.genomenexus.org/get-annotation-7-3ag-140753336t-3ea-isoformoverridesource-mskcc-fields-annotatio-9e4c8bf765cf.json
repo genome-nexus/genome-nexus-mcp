@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://grch38.genomenexus.org/annotation/7%3Ag.140753336T%3EA?isoformOverrideSource=mskcc&fields=annotation_summary%2Cclinvar",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"variant\":\"7:g.140753336T>A\",\"errorMessage\":\"Reference allele extracted from response (-) does not match given reference allele (T)\",\"originalVariantQuery\":\"7:g.140753336T>A\",\"successfully_annotated\":false}"
+  }
+}

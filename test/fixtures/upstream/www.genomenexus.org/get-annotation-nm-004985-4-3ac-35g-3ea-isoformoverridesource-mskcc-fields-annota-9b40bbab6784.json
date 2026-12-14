@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://www.genomenexus.org/annotation/NM_004985.4%3Ac.35G%3EA?isoformOverrideSource=mskcc&fields=annotation_summary",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"variant\":\"NM_004985.4:c.35G>A\",\"errorMessage\":\"Unable to parse HGVS notation 'NM_004985.4:c.35G>A': Could not get a Transcript object for 'NM_004985.4'\",\"originalVariantQuery\":\"NM_004985.4:c.35G>A\",\"successfully_annotated\":false}"
+  }
+}

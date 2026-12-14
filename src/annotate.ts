@@ -10,6 +10,7 @@ import { isCoordinateInput, parseVariant, type VariantInput } from './input.js';
 import { INCLUDES, dataSources, enrichments, sentBlocks, upstreamFields, type DataSource, type Enrichments, type Include } from './enrich.js';
 import { num, record, text } from './fields.js';
 import { geneTranscript, threeLetter, type GeneTranscript } from './resolve.js';
+import { REF_MISMATCH, TRANSCRIPT_MISMATCH, otherTranscript, transcriptError, transcriptVariant } from './genomic.js';
 import { fromSearch, substitution } from './search.js';
 
 export interface AnnotateArgs {
@@ -85,7 +86,6 @@ export interface Annotation {
 
 const GRCH38_NOTE =
   'GRCh38 results come from older Genome Nexus server software and data, with VEP taken live from Ensembl, so they can change without notice.';
-const REF_MISMATCH = /Reference allele extracted from .* does not match/i;
 const VERSION_WAIT_MS = 5_000;
 const ALPHAMISSENSE_NOTE = 'AlphaMissense is not available on GRCh38, so its fields are null there, which does not mean "no score".';
 
@@ -103,20 +103,20 @@ function annotationPath(input: VariantInput, gene: GeneTranscript | null): Upstr
   // I2: through the selected isoform's transcript, `ENSP…:p.` with three-letter codes or `ENST…:c.`.
   if (input.kind === 'gene_protein' && gene?.proteinId != null) return path`/annotation/${`${gene.proteinId}:${threeLetter(input.change)}`}`;
   if (input.kind === 'gene_cdna' && gene !== null) return path`/annotation/${`${gene.transcriptId}:${input.change}`}`;
-  throw new GnError('INVALID_INPUT', 'This server version annotates genomic HGVS, chromosome/start/end/ref/alt and gene input only.');
+  if (input.kind === 'transcript_hgvs') return path`/annotation/${input.hgvs}`;
+  throw new GnError('INVALID_INPUT', 'This server version does not annotate rsID input.');
 }
 
 function describe(input: VariantInput): string {
   if (input.kind === 'genomic_hgvs') return input.hgvsg;
   if (input.kind === 'coordinates') return `${input.chromosome},${input.start},${input.end},${input.ref},${input.alt}`;
   if (input.kind === 'gene_protein' || input.kind === 'gene_cdna') return `${input.gene} ${input.change}`;
+  if (input.kind === 'transcript_hgvs') return input.hgvs;
   return 'the variant';
 }
 
 type GeneInput = Extract<VariantInput, { kind: 'gene_protein' | 'gene_cdna' }>;
 const isGene = (input: VariantInput): input is GeneInput => input.kind === 'gene_protein' || input.kind === 'gene_cdna';
-// On the transcript route a mismatch is in the reference amino acid as well as the reference base.
-const TRANSCRIPT_MISMATCH = /Sequence translated from reference .* does not match input sequence|Reference allele extracted from .* does not match/i;
 
 export async function annotateVariant(
   client: GenomeNexusClient,
@@ -131,10 +131,10 @@ export async function annotateVariant(
       'genome_build is required for genomic HGVS, chromosome/start/end/ref/alt and rsID input: the same coordinates mean different variants on GRCh37 and GRCh38. Give "GRCh37" or "GRCh38".',
     );
   }
-  if (input.kind === 'rsid' || input.kind === 'transcript_hgvs') {
+  if (input.kind === 'rsid') {
     throw new GnError(
       'INVALID_INPUT',
-      'This server version annotates genomic HGVS, chromosome/start/end/ref/alt and gene plus protein or cDNA change input; rsID and transcript input come in a later version. Give the variant as genomic HGVS (e.g. 7:g.140453136A>T) or as a gene and change (e.g. BRAF V600E).',
+      'This server version annotates every input format but rsID, which comes in a later version. Give the variant as genomic HGVS (e.g. 7:g.140453136A>T), a transcript HGVS or a gene and change (e.g. BRAF V600E).',
     );
   }
   const build = args.genome_build ?? config.defaultBuild;
@@ -211,11 +211,11 @@ async function annotate(
       });
     }
     if (isGene(input) && resolved !== null) throw geneError(input, resolved, build, isoform, message);
+    if (input.kind === 'transcript_hgvs') throw await transcriptError(client, build, input.hgvs, query, message, deadline);
     throw await annotationError(client, config, build, target, query, input, text(body['errorMessage']), deadline);
   }
 
   const summary = record(body['annotation_summary']);
-  const location = record(summary['genomicLocation']);
   const selected = record(summary['transcriptConsequenceSummary']);
   const transcriptId = text(selected['transcriptId']);
   // I2: the reported transcript is the one the change was resolved on; upstream picks it by isoform source.
@@ -225,6 +225,9 @@ async function annotate(
       `Upstream annotated ${describe(input)} on ${transcriptId ?? 'no transcript'}, not on ${resolved.transcriptId}, the ${isoform} transcript it was resolved on, so the result is not reported.`,
     );
   }
+  // I5, I5a: transcript-based input gets no HGVS-g from upstream (F16); its variant-level fields come from genomic.ts.
+  const genomic = isGene(input) || input.kind === 'transcript_hgvs' ? await transcriptVariant(client, build, body, includes, isoform, describe(input), deadline) : null;
+  const location = genomic?.location ?? record(summary['genomicLocation']);
   const gene = text(selected['hugoGeneSymbol']);
   const proteinChange = proteinChangeOf(selected);
   const prediction = (score: unknown, label: unknown): Prediction => ({ score: num(score), prediction: text(label) });
@@ -232,28 +235,21 @@ async function annotate(
   const warnings: string[] = [];
   if (transcriptId === null) warnings.push('Upstream reports no transcript for this variant (e.g. an intergenic variant), so no transcript-level fields are given.');
   if (isGene(input) && resolved !== null) warnings.push(...synonym(input, resolved));
-  // F18, genome-nexus/genome-nexus#898: on GRCh38, transcript-based input on a minus-strand gene gets its alleles on the
-  // transcript strand; upstream then reports strand -1 (recorded: BRAF, TP53), and 1 with genomic alleles (PIK3CA).
-  const strandUnsure = isGene(input) && build === 'GRCh38' && body['strand'] !== 1;
-  // Upstream looks ClinVar up by those alleles, so on the transcript strand it finds no record (A3, A4).
-  const clinvarUnsure = strandUnsure && includes.includes('clinvar');
-  if (strandUnsure) {
-    warnings.push(
-      'On GRCh38, upstream may report the alleles of a change given on a transcript on the transcript strand, as it does for minus-strand genes (genome-nexus/genome-nexus#898), so ref and alt are left out' +
-        (clinvarUnsure ? ', and ClinVar, which upstream looks up by those alleles, is unavailable' : '') +
-        '; the position is given.',
-    );
-  }
-  const mapped = includes.length > 0 ? enrichments(body, build, includes, transcriptId, warnings) : null;
+  if (input.kind === 'transcript_hgvs') warnings.push(...otherTranscript(input.hgvs, transcriptId, text(selected['refSeq']), text(selected['hgvsp']), isoform));
+  if (genomic !== null) warnings.push(...genomic.warnings);
+  const strandUnsure = genomic?.allelesUnsure === true;
+  const clinvarUnsure = genomic?.clinvarUnsure === true;
+  const variantBody = genomic?.body ?? body;
+  const mapped = includes.length > 0 ? enrichments(variantBody, build, includes, transcriptId, warnings) : null;
   const enriched: Enrichments | null = mapped !== null && clinvarUnsure ? { ...mapped, clinvar: { status: 'unavailable' } } : mapped;
-  const sent = sentBlocks(body, includes).filter((i) => !(clinvarUnsure && i === 'clinvar'));
+  const sent = sentBlocks(variantBody, includes).filter((i) => !(clinvarUnsure && i === 'clinvar'));
   const numberingNote = await numbering;
   if (numberingNote !== null) warnings.push(numberingNote);
 
   return {
     status: 'annotated',
     variant: {
-      hgvsg: text(body['hgvsg']),
+      hgvsg: genomic !== null ? genomic.hgvsg : text(body['hgvsg']),
       chromosome: text(location['chromosome']),
       start: num(location['start']),
       end: num(location['end']),

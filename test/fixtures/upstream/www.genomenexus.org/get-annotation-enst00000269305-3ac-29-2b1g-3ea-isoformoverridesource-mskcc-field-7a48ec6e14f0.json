@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://www.genomenexus.org/annotation/ENST00000269305%3Ac.-29%2B1G%3EA?isoformOverrideSource=mskcc&fields=annotation_summary",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"variant\":\"ENST00000269305:c.-29+1G>A\",\"errorMessage\":\"Reference allele extracted from response (-) does not match given reference allele (G)\",\"originalVariantQuery\":\"ENST00000269305:c.-29+1G>A\",\"successfully_annotated\":false}"
+  }
+}

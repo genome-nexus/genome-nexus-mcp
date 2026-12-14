@@ -20,7 +20,7 @@ export const annotateVariantInput = z.strictObject(
     variant: z
       .string({ error: 'variant must be a string, e.g. "7:g.140453136A>T".' })
       .describe(
-        'One variant, as genomic HGVS (7:g.140453136A>T; a chr prefix is allowed), chromosome,start,end,ref,alt (7,140453136,140453136,A,T or 7:140453136 A>T; - for an empty allele), or a gene and a protein or cDNA change (BRAF V600E, TP53 p.R273H, KRAS c.35G>A).',
+        'One variant, as genomic HGVS (7:g.140453136A>T; a chr prefix is allowed), chromosome,start,end,ref,alt (7,140453136,140453136,A,T or 7:140453136 A>T; - for an empty allele), a gene and a protein or cDNA change (BRAF V600E, TP53 p.R273H, KRAS c.35G>A), or a change on a transcript (ENST00000288602:c.1799T>A, NM_004333:c.1799T>A, ENSP00000288602:p.Val600Glu).',
       ),
     genome_build: BUILD.optional(),
     isoform_source: ISOFORM.optional(),
@@ -83,7 +83,9 @@ export const annotateVariantOutput = z.object({
     .optional()
     .describe('With needs_disambiguation, each genomic variant that causes the change; annotate one by its hgvsg.'),
   variant: z.object({
-    hgvsg: nullableString.describe('Genomic HGVS, when upstream reports it.'),
+    hgvsg: nullableString.describe(
+      'Genomic HGVS. For a change given on a gene or transcript, built from the location and verified by annotating it; null when that change is not a single-nucleotide change, or upstream gives no location for it.',
+    ),
     chromosome: nullableString,
     start: z.number().int().nullable(),
     end: z.number().int().nullable(),
