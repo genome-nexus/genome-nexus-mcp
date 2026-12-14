@@ -336,7 +336,7 @@ const LOOKUP_BUDGET_MS = 20000;
 // One budget, origin, SHA cache and login per command (decide) or MCP call, shared by all its gh api segments (#99, #101).
 export const newLookups = () => ({ deadline: Date.now() + LOOKUP_BUDGET_MS, known: new Map(), origin: undefined, login: undefined });
 // A call's timeout: its own cap, cut to what is left of the budget.
-const within = (cap, deadline) => Math.max(1, Math.min(cap, (deadline ?? Infinity) - Date.now()));
+export const within = (cap, deadline) => Math.max(1, Math.min(cap, (deadline ?? Infinity) - Date.now()));
 // Who wrote a post, and who we are, within the budget; the login is read once per command (#101).
 function ownPost(endpoint, ctx) {
   const st = ctx.lookups ?? newLookups();
@@ -375,8 +375,11 @@ export function unresolvedShas(texts, ctx) {
 }
 function checkShas(texts, ctx) {
   const bad = unresolvedShas(texts, ctx);
-  return bad.length ? deny(`commit ${bad.join(', ')} not found in this repository, locally or on GitHub: copy SHAs from `
-    + 'git log or git rev-parse output (AGENTS.md), and mark another repository\'s as owner/repo@sha (#75)') : null;
+  if (!bad.length) return null;
+  // Past the budget a SHA may exist and just not have been looked up: say so, not that it's wrong.
+  if (Date.now() >= (ctx.lookups?.deadline ?? Infinity)) return deny(`could not check commit ${bad.join(', ')}: the lookup budget was spent (#101)`);
+  return deny(`commit ${bad.join(', ')} not found in this repository, locally or on GitHub: copy SHAs from `
+    + 'git log or git rev-parse output (AGENTS.md), and mark another repository\'s as owner/repo@sha (#75)');
 }
 // The files a gh api write reads: an absolute path, or relative to where the command may run (the latest cd first).
 // One not found yet is taken to be written by this command, whose text is checked anyway. Only regular files up to
