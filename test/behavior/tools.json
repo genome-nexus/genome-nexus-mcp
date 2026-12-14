@@ -1098,6 +1098,1233 @@
       }
     },
     {
+      "name": "annotate_variants_batch",
+      "title": "Annotate a list of variants",
+      "description": "Annotate a list of human variants in one call: one row per variant, in the order given, each with its own status and error, so one bad variant does not fail the others. Each row holds what annotate_variant returns for it; provenance is given once for the call. Takes the same inputs and options as annotate_variant, for every variant in the list. genome_build applies to the whole list and is needed for genomic HGVS, chromosome,start,end,ref,alt and rsID rows. A row that fails with REF_MISMATCH gets no check on the other build; a warning says when the batch may be on the wrong build. Whole files (MAF, VCF) belong in the Genome Nexus annotation pipeline (genome-nexus-annotation-pipeline on GitHub), not this tool. Read warnings[] and each row's annotation.warnings before interpreting the result.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "variants": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The variants, in any of annotate_variant's input formats, mixed as needed; at most the server's batch limit (200 unless configured otherwise)."
+          },
+          "genome_build": {
+            "type": "string",
+            "enum": [
+              "GRCh37",
+              "GRCh38"
+            ],
+            "description": "Genome build: \"GRCh37\" (hg19) or \"GRCh38\" (hg38). Required for genomic HGVS and chromosome,start,end,ref,alt input; confirm it with the user when the variant's source does not state it. For a gene and change it defaults to the server's default build."
+          },
+          "isoform_source": {
+            "type": "string",
+            "enum": [
+              "mskcc",
+              "uniprot"
+            ],
+            "description": "Which transcript defines the protein change: \"mskcc\" (default unless configured otherwise) or \"uniprot\". Protein numbering can differ between transcripts: on GRCh38, BRAF V600E on the mskcc transcript is V640E on ENST00000288602."
+          },
+          "transcripts": {
+            "description": "\"selected\" (default) returns the selected transcript only; \"all\" adds one row per transcript.",
+            "type": "string",
+            "enum": [
+              "selected",
+              "all"
+            ]
+          },
+          "include": {
+            "description": "Extra data to add, none by default. \"clinvar\": what clinical significance (e.g. pathogenic) has ClinVar recorded for it? (mostly germline classifications, not somatic oncogenicity; clinical significance, conflicting classifications, variation ID and a link to its ClinVar page). \"hotspots\": is it a cancer hotspot? (hotspot residue, type and tumour count). \"population_frequency\": how common is it in the general population? (gnomAD exome and genome allele frequencies). \"ptms\": does it hit a post-translational modification site? (PTMs at the affected residue). \"mutation_assessor\": how damaging is the protein change predicted to be? (Mutation Assessor score and impact).",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "clinvar",
+                "hotspots",
+                "population_frequency",
+                "ptms",
+                "mutation_assessor"
+              ]
+            }
+          }
+        },
+        "required": [
+          "variants"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "number",
+                  "description": "The variant's position in variants, from 0."
+                },
+                "input": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "annotated",
+                    "needs_disambiguation",
+                    "error"
+                  ]
+                },
+                "error": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "INVALID_INPUT",
+                            "REF_MISMATCH",
+                            "NOT_FOUND",
+                            "BUILD_UNAVAILABLE",
+                            "UPSTREAM_TIMEOUT",
+                            "UPSTREAM_ERROR",
+                            "UPSTREAM_NON_JSON",
+                            "RATE_LIMITED"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "upstream_text": {
+                          "description": "Upstream's own message, quoted as data; null when there is none.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "upstream_text"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Set when status is \"error\"."
+                },
+                "annotation": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "annotated",
+                            "needs_disambiguation"
+                          ],
+                          "description": "needs_disambiguation: the protein change is caused by several genomic variants, or the rsID has several alternate alleles, listed in candidates; the other fields are those they all share. Not an error."
+                        },
+                        "candidates": {
+                          "description": "With needs_disambiguation, each genomic variant that causes the change, or each alternate allele of the rsID; annotate one by its input.",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "hgvsg": {
+                                "description": "Null for an rsID's alleles, which are not annotated.",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "input": {
+                                "type": "string",
+                                "description": "Pass this as variant to annotate the candidate."
+                              },
+                              "chromosome": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "start": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "end": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "ref": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "alt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "hgvsc": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "consequence": {
+                                "description": "On the selected transcript.",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "protein_change": {
+                                "description": "On the selected transcript; null when upstream gives no HGVS p. for it (e.g. a splice-site or intronic change): see hgvsc and consequence.",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "hgvsg",
+                              "input",
+                              "chromosome",
+                              "start",
+                              "end",
+                              "ref",
+                              "alt",
+                              "hgvsc",
+                              "consequence",
+                              "protein_change"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "variant": {
+                          "type": "object",
+                          "properties": {
+                            "hgvsg": {
+                              "description": "Genomic HGVS. For a change given on a gene or transcript, built from the location and verified by annotating it; null when that change is not a single-nucleotide change, or upstream gives no location for it.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "chromosome": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "start": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "end": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "ref": {
+                              "description": "Reference allele; \"-\" when empty.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "alt": {
+                              "description": "Alternate allele; \"-\" when empty.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "type": {
+                              "description": "Variant type, e.g. SNP, DEL, INS.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "hgvsg",
+                            "chromosome",
+                            "start",
+                            "end",
+                            "ref",
+                            "alt",
+                            "type"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "gene": {
+                          "type": "object",
+                          "properties": {
+                            "symbol": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "entrez_id": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "symbol",
+                            "entrez_id"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "transcript": {
+                          "type": "object",
+                          "properties": {
+                            "transcript_id": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "refseq_id": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "hgvsc": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "hgvsp": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "protein_change": {
+                              "description": "Short protein change, e.g. p.V600E, on this transcript.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "consequence": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "variant_classification": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "exon": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "transcript_id",
+                            "refseq_id",
+                            "hgvsc",
+                            "hgvsp",
+                            "protein_change",
+                            "consequence",
+                            "variant_classification",
+                            "exon"
+                          ],
+                          "additionalProperties": false,
+                          "description": "The selected transcript, from the isoform source in provenance."
+                        },
+                        "predictions": {
+                          "type": "object",
+                          "properties": {
+                            "sift": {
+                              "type": "object",
+                              "properties": {
+                                "score": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "prediction": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "score",
+                                "prediction"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "polyphen": {
+                              "type": "object",
+                              "properties": {
+                                "score": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "prediction": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "score",
+                                "prediction"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "alphamissense": {
+                              "type": "object",
+                              "properties": {
+                                "score": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "prediction": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "score",
+                                "prediction"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "sift",
+                            "polyphen",
+                            "alphamissense"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "transcripts": {
+                          "description": "One row per transcript, when transcripts is \"all\".",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "transcript_id": {
+                                "type": "string"
+                              },
+                              "protein_change": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "consequence": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "selected": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "transcript_id",
+                              "protein_change",
+                              "consequence",
+                              "selected"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "oncokb_link": {
+                          "description": "External link to the alteration on oncokb.org; no OncoKB data is included.",
+                          "type": "object",
+                          "properties": {
+                            "url": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "url",
+                            "label"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "enrichments": {
+                          "description": "The data asked for with include.",
+                          "type": "object",
+                          "properties": {
+                            "clinvar": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "const": "found"
+                                    },
+                                    "clinical_significance": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "conflicting_classifications": {
+                                      "description": "Counts per classification, when ClinVar's submitters disagree.",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "variation_id": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "link": {
+                                      "description": "External link to the ClinVar variation page.",
+                                      "type": "object",
+                                      "properties": {
+                                        "url": {
+                                          "type": "string"
+                                        },
+                                        "label": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "url",
+                                        "label"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "note": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "clinical_significance",
+                                    "conflicting_classifications",
+                                    "variation_id",
+                                    "note"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "const": "none_found",
+                                      "description": "ClinVar has no record of this variant."
+                                    }
+                                  },
+                                  "required": [
+                                    "status"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "const": "unavailable",
+                                      "description": "This enrichment could not be checked for this call (see warnings); this does not mean no record."
+                                    }
+                                  },
+                                  "required": [
+                                    "status"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "hotspots": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "const": "found"
+                                    },
+                                    "hits": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "transcript_id": {
+                                            "description": "The transcript the hit is keyed to; its residue numbering can differ from the selected transcript's.",
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "residue": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "type": {
+                                            "description": "e.g. \"single residue\", \"in-frame indel\", or \"3d\" for a 3D Hotspots cluster.",
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "tumor_count": {
+                                            "type": [
+                                              "number",
+                                              "null"
+                                            ]
+                                          },
+                                          "version": {
+                                            "description": "Version of the hotspot data the hit comes from.",
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "transcript_id",
+                                          "residue",
+                                          "type",
+                                          "tumor_count",
+                                          "version"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "found_by": {
+                                      "description": "Present when upstream's own hotspot annotation found none and the cross-check across the gene's transcripts found it on the transcript this variant was annotated on (GRCh37 only).",
+                                      "type": "string",
+                                      "const": "cross_check"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "hits"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "const": "possible",
+                                      "description": "Upstream's own annotation found none, but the cross-check matched a hotspot keyed to another transcript, in another numbering, or on GRCh38: not confirmed; see the warning."
+                                    },
+                                    "hits": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "transcript_id": {
+                                            "description": "The transcript the hit is keyed to; its residue numbering can differ from the selected transcript's.",
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "residue": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "type": {
+                                            "description": "e.g. \"single residue\", \"in-frame indel\", or \"3d\" for a 3D Hotspots cluster.",
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "tumor_count": {
+                                            "type": [
+                                              "number",
+                                              "null"
+                                            ]
+                                          },
+                                          "version": {
+                                            "description": "Version of the hotspot data the hit comes from.",
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "transcript_id",
+                                          "residue",
+                                          "type",
+                                          "tumor_count",
+                                          "version"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "found_by": {
+                                      "type": "string",
+                                      "const": "cross_check"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "hits",
+                                    "found_by"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "const": "none_found"
+                                    }
+                                  },
+                                  "required": [
+                                    "status"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "const": "unavailable",
+                                      "description": "This enrichment could not be checked for this call (see warnings); this does not mean no record."
+                                    }
+                                  },
+                                  "required": [
+                                    "status"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "population_frequency": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "const": "found"
+                                    },
+                                    "gnomad_exome": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "allele_frequency": {
+                                              "type": [
+                                                "number",
+                                                "null"
+                                              ]
+                                            },
+                                            "allele_count": {
+                                              "type": [
+                                                "number",
+                                                "null"
+                                              ]
+                                            },
+                                            "allele_number": {
+                                              "type": [
+                                                "number",
+                                                "null"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "allele_frequency",
+                                            "allele_count",
+                                            "allele_number"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "gnomad_genome": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "allele_frequency": {
+                                              "type": [
+                                                "number",
+                                                "null"
+                                              ]
+                                            },
+                                            "allele_count": {
+                                              "type": [
+                                                "number",
+                                                "null"
+                                              ]
+                                            },
+                                            "allele_number": {
+                                              "type": [
+                                                "number",
+                                                "null"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "allele_frequency",
+                                            "allele_count",
+                                            "allele_number"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "gnomad_exome",
+                                    "gnomad_genome"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "const": "none_found",
+                                      "description": "gnomAD has no record of this variant."
+                                    }
+                                  },
+                                  "required": [
+                                    "status"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "const": "unavailable",
+                                      "description": "This enrichment could not be checked for this call (see warnings); this does not mean no record."
+                                    }
+                                  },
+                                  "required": [
+                                    "status"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "ptms": {
+                              "description": "Post-translational modifications at the affected residue only.",
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "const": "found"
+                                    },
+                                    "ptms": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "position": {
+                                            "description": "UniProt position of the modified residue.",
+                                            "type": [
+                                              "number",
+                                              "null"
+                                            ]
+                                          },
+                                          "uniprot_accession": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "pubmed_ids": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "position",
+                                          "uniprot_accession",
+                                          "pubmed_ids"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "ptms"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "const": "none_found"
+                                    }
+                                  },
+                                  "required": [
+                                    "status"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "const": "unavailable",
+                                      "description": "This enrichment could not be checked for this call (see warnings); this does not mean no record."
+                                    }
+                                  },
+                                  "required": [
+                                    "status"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "mutation_assessor": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "const": "found"
+                                    },
+                                    "score": {
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    },
+                                    "impact": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "protein_change": {
+                                      "description": "The protein change Mutation Assessor scored, in its UniProt numbering.",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "score",
+                                    "impact",
+                                    "protein_change"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "const": "none_found"
+                                    }
+                                  },
+                                  "required": [
+                                    "status"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "const": "unavailable",
+                                      "description": "This enrichment could not be checked for this call (see warnings); this does not mean no record."
+                                    }
+                                  },
+                                  "required": [
+                                    "status"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "warnings": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Read these before interpreting the result."
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "variant",
+                        "gene",
+                        "transcript",
+                        "predictions",
+                        "warnings"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "What annotate_variant returns for this variant, without provenance; null for an error."
+                },
+                "transcript_id": {
+                  "description": "The transcript this row was annotated on; null for an error.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "data_sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "source": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "licence_url": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "source",
+                      "version",
+                      "licence_url"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "The sources of this row's data."
+                }
+              },
+              "required": [
+                "index",
+                "input",
+                "status",
+                "error",
+                "annotation",
+                "transcript_id",
+                "data_sources"
+              ],
+              "additionalProperties": false
+            },
+            "description": "One row per variant, in input order."
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Warnings about the batch as a whole. Read these, and each row's annotation.warnings."
+          },
+          "provenance": {
+            "type": "object",
+            "properties": {
+              "build": {
+                "type": "string",
+                "enum": [
+                  "GRCh37",
+                  "GRCh38"
+                ]
+              },
+              "build_defaulted": {
+                "type": "boolean"
+              },
+              "upstream_host": {
+                "type": "string"
+              },
+              "genome_nexus_version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "isoform_source": {
+                "type": "string",
+                "enum": [
+                  "mskcc",
+                  "uniprot"
+                ]
+              },
+              "data_notes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "data_sources": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "licence_url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "version",
+                    "licence_url"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Each source of data in any row, with the version upstream reports (null when it reports none) and a URL for its licence."
+              }
+            },
+            "required": [
+              "build",
+              "build_defaulted",
+              "upstream_host",
+              "genome_nexus_version",
+              "isoform_source",
+              "data_notes",
+              "data_sources"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "rows",
+          "warnings",
+          "provenance"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
       "name": "find_variants",
       "title": "Find the variants that cause a change",
       "description": "Find the genomic variants that cause a gene's protein or cDNA change (BRAF V600E, KRAS c.35G>A) on the isoform source's transcript: each one's genomic HGVS, verified by annotating it, with its alleles and the transcript used. No annotation is returned; annotate a variant with annotate_variant. A protein change that several single-nucleotide changes cause (KRAS Q61H) gives every one; when any single-nucleotide change causes it, deletions, insertions and other longer changes are not listed. An empty list, with a note, means none was found. Uses the server's default build unless genome_build is given.",

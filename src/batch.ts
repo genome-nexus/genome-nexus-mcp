@@ -1,0 +1,282 @@
+// annotate_variants_batch (spec A10–A14, E7): one row per input, in input order (A11). Genomic HGVS and
+// chromosome/start/end/ref/alt rows go to upstream in batch requests, in chunks; rsID, gene and transcript rows
+// are resolved one at a time (A12). Each row then goes through annotate_variant's steps, with no B6 diagnostic
+// call. All of the call's upstream requests share one time budget (A13) and one concurrency limit (A12).
+import { annotateVariant, type AnnotateArgs, type Annotation, type AnnotateOptions } from './annotate.js';
+import { Limiter, path, type Deadline, type GenomeNexusClient } from './client.js';
+import type { Build, Config, IsoformSource } from './config.js';
+import { INCLUDES, upstreamFields, type DataSource, type Include } from './enrich.js';
+import { GnError, type ErrorCode } from './errors.js';
+import { record, text } from './fields.js';
+import { isCoordinateInput, parseVariant, type VariantInput } from './input.js';
+import { ALPHAMISSENSE_NOTE, GRCH38_NOTE, upstreamHost, version, versionOf } from './provenance.js';
+
+export interface BatchArgs {
+  readonly variants: readonly string[];
+  readonly genome_build?: Build | undefined;
+  readonly isoform_source?: IsoformSource | undefined;
+  readonly transcripts?: 'selected' | 'all' | undefined;
+  readonly include?: readonly Include[] | undefined;
+}
+
+export interface RowError {
+  readonly code: ErrorCode;
+  readonly message: string;
+  /** Upstream's own text, quoted as data (X4); null when there is none. */
+  readonly upstream_text: string | null;
+}
+
+export type RowAnnotation = Omit<Annotation, 'provenance'>;
+
+export interface BatchRow {
+  /** The input's position in `variants`, from 0. */
+  readonly index: number;
+  readonly input: string;
+  readonly status: 'annotated' | 'needs_disambiguation' | 'error';
+  readonly error: RowError | null;
+  /** annotate_variant's result for this input, without the provenance the batch gives once; null for an error. */
+  readonly annotation: RowAnnotation | null;
+  /** The transcript the row was annotated on, and the sources of its data (E1, E2); null for an error. */
+  readonly transcript_id: string | null;
+  readonly data_sources: readonly DataSource[];
+}
+
+export interface BatchResult {
+  readonly rows: readonly BatchRow[];
+  readonly warnings: readonly string[];
+  readonly provenance: {
+    readonly build: Build;
+    readonly build_defaulted: boolean;
+    readonly upstream_host: string;
+    readonly genome_nexus_version: string | null;
+    readonly isoform_source: IsoformSource;
+    readonly data_notes: readonly string[];
+    readonly data_sources: readonly DataSource[];
+  };
+}
+
+/** Items per batch request. Measured on 2026-12-14 (#88): 50 items on the wrong build took up to 21 s on GRCh37, against the 30 s per-request timeout. */
+export const CHUNK_SIZE = 25;
+/** E7: a batch item that fails with this message gives no cause, so it is annotated alone once. */
+const NO_CAUSE = /^Error from VEP for: /;
+/** E7: after this many single annotations give REF_MISMATCH, no more are started. */
+const MISMATCH_LIMIT = 3;
+
+type Bulk = { readonly index: number; readonly sent: string; readonly item: string; readonly kind: 'genomic_hgvs' | 'coordinates'; readonly body: unknown };
+
+export async function annotateBatch(client: GenomeNexusClient, config: Config, args: BatchArgs, cancelled?: AbortSignal): Promise<BatchResult> {
+  // A10: checked before anything goes upstream.
+  if (args.variants.length === 0 || args.variants.length > config.batchMax) {
+    throw new GnError('INVALID_INPUT', `variants must list 1 to ${config.batchMax} variants; it has ${args.variants.length}. Split a longer list into several calls.`);
+  }
+  const build = args.genome_build ?? config.defaultBuild;
+  const defaulted = args.genome_build === undefined;
+  const isoform = args.isoform_source ?? config.defaultIsoform;
+  if (config.baseUrls[build] === null) {
+    // B9, for the call as a whole, before any row is tried.
+    throw new GnError('BUILD_UNAVAILABLE', `${build} is turned off on this server. Use the other build only if the variants are on it.`, { build, buildDefaulted: defaulted });
+  }
+  // A13 and A12: one budget and one concurrency limit for every upstream request of the call.
+  const budget = AbortSignal.timeout(config.batchTimeoutMs);
+  const deadline: Deadline = {
+    signal: cancelled === undefined ? budget : AbortSignal.any([budget, cancelled]),
+    ms: config.batchTimeoutMs,
+    limit: new Limiter(config.upstreamConcurrency),
+  };
+  const rowArgs = (variant: string): AnnotateArgs => ({ variant, genome_build: build, isoform_source: isoform, transcripts: args.transcripts, include: args.include });
+  const versionBody = version(client, build, deadline);
+  const options: AnnotateOptions = { checkNumbering: false, diagnose: false, version: versionBody };
+
+  const rows: Promise<BatchRow>[] = new Array<Promise<BatchRow>>(args.variants.length);
+  const bulk: Bulk[] = [];
+  args.variants.forEach((item, index) => {
+    let input: VariantInput;
+    try {
+      input = parseVariant(item);
+    } catch (err) {
+      rows[index] = Promise.resolve(errorRow(index, item, err));
+      return;
+    }
+    if (isCoordinateInput(input) && args.genome_build === undefined) {
+      rows[index] = Promise.resolve(
+        errorRow(index, item, new GnError('INVALID_INPUT', 'genome_build is required for genomic HGVS, chromosome/start/end/ref/alt and rsID input. Give "GRCh37" or "GRCh38" for the batch.')),
+      );
+      return;
+    }
+    if (input.kind === 'genomic_hgvs' || input.kind === 'coordinates') {
+      const sent = input.kind === 'genomic_hgvs' ? input.hgvsg : [input.chromosome, input.start, input.end, input.ref, input.alt].join(',');
+      bulk.push({ index, item, sent, kind: input.kind, body: input });
+      return;
+    }
+    // A12: rsID, gene and transcript rows are resolved one at a time.
+    rows[index] = settle(index, item, annotateVariant(client, config, rowArgs(item), deadline, options), deadline);
+  });
+
+  const includes = INCLUDES.filter((i) => args.include?.includes(i));
+  const query = { isoformOverrideSource: isoform, fields: upstreamFields(includes) };
+  const requery: Bulk[] = [];
+  const bulkRows = chunks(bulk).map(async (chunk) => {
+    let items: unknown[];
+    try {
+      items = await sendChunk(client, build, chunk, query, deadline);
+    } catch (err) {
+      return chunk.map((b) => ({ b, row: Promise.resolve(errorRow(b.index, b.item, timedOut(err, deadline))) }));
+    }
+    return chunk.map((b, i) => {
+      const item = record(items[i]);
+      const message = text(item['errorMessage']);
+      if (item['successfully_annotated'] !== true && message !== null && NO_CAUSE.test(message)) {
+        requery.push({ ...b, body: item });
+        return { b, row: null };
+      }
+      // A successful item is mapped as annotate_variant would; a failed one gets E7's code, with no B6 call.
+      return { b, row: settle(b.index, b.item, annotateVariant(client, config, rowArgs(b.item), deadline, { ...options, body: item }), deadline) };
+    });
+  });
+  for (const chunk of await Promise.all(bulkRows)) for (const { b, row } of chunk) if (row !== null) rows[b.index] = row;
+
+  // E7: items upstream failed without a cause are annotated alone, until three of those give REF_MISMATCH.
+  const warnings: string[] = [];
+  const single = await reQuery(requery, config.upstreamConcurrency, (b) => settle(b.index, b.item, annotateVariant(client, config, rowArgs(b.item), deadline, options), deadline));
+  for (const [b, row] of single.done) rows[b.index] = Promise.resolve(row);
+  for (const b of single.skipped) {
+    const message = text(record(b.body)['errorMessage']);
+    rows[b.index] = Promise.resolve(
+      errorRow(
+        b.index,
+        b.item,
+        new GnError('UPSTREAM_ERROR', `Genome Nexus (${build}) could not annotate ${b.item}, and it wasn't annotated alone to find out why.`, message === null ? {} : { upstreamText: message }),
+      ),
+    );
+  }
+  if (single.skipped.length > 0) {
+    warnings.push(
+      `${MISMATCH_LIMIT} variants of this batch gave REF_MISMATCH when annotated alone, so the batch may be on the wrong build: is it ${build === 'GRCh37' ? 'GRCh38' : 'GRCh37'}? ` +
+        `${single.skipped.length} more that upstream failed without a cause weren't annotated alone. The server doesn't switch builds by itself.`,
+    );
+  }
+
+  const done = await Promise.all(rows);
+  const versions = await versionBody;
+  return {
+    rows: done,
+    warnings,
+    provenance: {
+      build,
+      build_defaulted: defaulted,
+      upstream_host: upstreamHost(config, build),
+      genome_nexus_version: versionOf(versions),
+      isoform_source: isoform,
+      data_notes: build === 'GRCh38' ? [GRCH38_NOTE, ALPHAMISSENSE_NOTE] : [],
+      data_sources: union(done.flatMap((r) => r.data_sources)),
+    },
+  };
+}
+
+/** The bulk rows in chunks of at most CHUNK_SIZE, genomic HGVS and chromosome/start/end/ref/alt apart, since they go to different endpoints. */
+function chunks(bulk: readonly Bulk[]): Bulk[][] {
+  const out: Bulk[][] = [];
+  for (const kind of ['genomic_hgvs', 'coordinates'] as const) {
+    const of = bulk.filter((b) => b.kind === kind);
+    for (let i = 0; i < of.length; i += CHUNK_SIZE) out.push(of.slice(i, i + CHUNK_SIZE));
+  }
+  return out;
+}
+
+/** One batch request; upstream answers each item in the order sent, echoing it as `originalVariantQuery`. */
+async function sendChunk(client: GenomeNexusClient, build: Build, chunk: readonly Bulk[], query: Readonly<Record<string, string>>, deadline: Deadline): Promise<unknown[]> {
+  const coordinates = chunk[0]?.kind === 'coordinates';
+  const body = coordinates
+    ? chunk.map((b) => {
+        const [chromosome, start, end, referenceAllele, variantAllele] = b.sent.split(',');
+        return { chromosome, start: Number(start), end: Number(end), referenceAllele, variantAllele };
+      })
+    : chunk.map((b) => b.sent);
+  const answer = await client.request(build, { method: 'POST', path: coordinates ? path`/annotation/genomic` : path`/annotation`, query, body }, deadline);
+  if (!Array.isArray(answer) || answer.length !== chunk.length || answer.some((a, i) => text(record(a)['originalVariantQuery']) !== chunk[i]?.sent)) {
+    throw new GnError('UPSTREAM_ERROR', `Genome Nexus (${build}) answered a batch request in an unexpected form, so its variants weren't annotated. Try again later.`);
+  }
+  return answer;
+}
+
+/**
+ * E7's single annotations, at most `concurrency` at once. None is started once MISMATCH_LIMIT have given
+ * REF_MISMATCH; those already started keep their results.
+ */
+async function reQuery(items: readonly Bulk[], concurrency: number, run: (b: Bulk) => Promise<BatchRow>): Promise<{ done: [Bulk, BatchRow][]; skipped: Bulk[] }> {
+  const queue = [...items].sort((a, b) => a.index - b.index);
+  const done: [Bulk, BatchRow][] = [];
+  const skipped: Bulk[] = [];
+  let mismatches = 0;
+  const worker = async (): Promise<void> => {
+    for (let b = queue.shift(); b !== undefined; b = queue.shift()) {
+      if (mismatches >= MISMATCH_LIMIT) {
+        skipped.push(b);
+        continue;
+      }
+      const row = await run(b);
+      if (row.error?.code === 'REF_MISMATCH') mismatches++;
+      done.push([b, row]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker));
+  return { done, skipped };
+}
+
+/** A row from one input's annotation; any failure is the row's own error (A11). */
+async function settle(index: number, input: string, work: Promise<Annotation>, deadline: Deadline): Promise<BatchRow> {
+  try {
+    const a = await work;
+    const { provenance, ...annotation } = a;
+    return { index, input, status: a.status, error: null, annotation, transcript_id: provenance.transcript_id, data_sources: provenance.data_sources };
+  } catch (err) {
+    return errorRow(index, input, timedOut(err, deadline));
+  }
+}
+
+/** A13: a row still waiting when the budget runs out is UPSTREAM_TIMEOUT, saying so. */
+function timedOut(err: unknown, deadline: Deadline): unknown {
+  if (deadline.signal.aborted && err instanceof GnError && err.code === 'UPSTREAM_TIMEOUT') {
+    return new GnError('UPSTREAM_TIMEOUT', `The batch's time budget of ${deadline.ms / 1000} s ran out before this variant was annotated. Annotate it again, or send fewer variants per call.`);
+  }
+  return err;
+}
+
+function errorRow(index: number, input: string, err: unknown): BatchRow {
+  const error: RowError =
+    err instanceof GnError
+      ? { code: err.code, message: err.message, upstream_text: err.details.upstreamText ?? null }
+      : // X5: an unexpected error's message could hold the variant, so only its type is logged.
+        (console.error(`genome-nexus-mcp: unexpected ${err instanceof Error ? err.name : typeof err} in a batch row`),
+        { code: 'UPSTREAM_ERROR', message: 'The server failed unexpectedly on this variant. Try it again; if it fails again, the server has a bug.', upstream_text: null });
+  return { index, input, status: 'error', error, annotation: null, transcript_id: null, data_sources: [] };
+}
+
+/** Each source once, in first-seen order. */
+function union(sources: readonly DataSource[]): DataSource[] {
+  const seen = new Map<string, DataSource>();
+  for (const s of sources) {
+    const key = JSON.stringify(s);
+    if (!seen.has(key)) seen.set(key, s);
+  }
+  return [...seen.values()];
+}
+
+/** The text summary: one line per row, then the batch's warnings. */
+export function summarizeBatch(r: BatchResult): string {
+  const p = r.provenance;
+  const counts = (['annotated', 'needs_disambiguation', 'error'] as const).map((s) => `${r.rows.filter((row) => row.status === s).length} ${s}`).join(', ');
+  const lines = [`${r.rows.length} variants on ${p.build}${p.build_defaulted ? ', the configured default' : ''} (${p.isoform_source} isoforms): ${counts}.`];
+  for (const row of r.rows) {
+    const a = row.annotation;
+    if (row.error !== null) lines.push(`${row.index}. ${row.input}: ${row.error.code}: ${row.error.message}`);
+    else if (a !== null && row.status === 'needs_disambiguation') lines.push(`${row.index}. ${row.input}: needs disambiguation, ${a.candidates?.length ?? 0} candidates (see its annotation).`);
+    else if (a !== null) {
+      const gene = a.gene.symbol === null ? '' : `${a.gene.symbol} `;
+      const change = a.transcript.protein_change ?? a.transcript.hgvsc ?? 'no protein change';
+      lines.push(`${row.index}. ${row.input}: ${gene}${change}, ${a.transcript.consequence ?? 'consequence unknown'}, on ${row.transcript_id ?? 'no transcript'}${a.warnings.length > 0 ? ` (${a.warnings.length} warnings)` : ''}.`);
+    }
+  }
+  for (const warning of r.warnings) lines.push(`Warning: ${warning}`);
+  return lines.join('\n');
+}

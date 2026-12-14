@@ -10,7 +10,7 @@ const VERSION_WAIT_MS = 5_000;
 
 /** Upstream's /version, which must not hold up a finished annotation for long (E5b): 5 s at most, else null. */
 export function version(client: GenomeNexusClient, build: Build, deadline: Deadline): Promise<unknown> {
-  return client.version(build, { signal: AbortSignal.any([deadline.signal, AbortSignal.timeout(VERSION_WAIT_MS)]), ms: deadline.ms }).then(
+  return client.version(build, { signal: AbortSignal.any([deadline.signal, AbortSignal.timeout(VERSION_WAIT_MS)]), ms: deadline.ms, limit: deadline.limit }).then(
     (v) => v,
     () => null,
   );

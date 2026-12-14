@@ -1,7 +1,8 @@
 // find_variants (spec A15): the genomic variants that cause a gene's protein or cDNA change, without annotating
 // them. Resolution is annotate_variant's (I2, else I3): the change on the selected isoform's transcript, then, for
 // a protein substitution that route can't resolve, Genome Nexus search with each candidate checked on that transcript.
-import { geneError, proteinChangeOf, synonym, type GeneInput } from './annotate.js';
+import { geneError, synonym, type GeneInput } from './annotate.js';
+import { proteinChangeOf } from './numbering.js';
 import { path, type Deadline, type GenomeNexusClient } from './client.js';
 import type { Build, Config, IsoformSource } from './config.js';
 import { upstreamFields, variantSources, type DataSource } from './enrich.js';

@@ -14,6 +14,7 @@ import { geneTranscript, threeLetter, type GeneTranscript } from './resolve.js';
 import { REF_MISMATCH, TRANSCRIPT_MISMATCH, otherTranscript, transcriptError, transcriptVariant } from './genomic.js';
 import { fromSearch, substitution } from './search.js';
 import { fromRsid } from './rsid.js';
+import { numberingWarning, proteinChangeOf } from './numbering.js';
 import { ALPHAMISSENSE_NOTE, GRCH38_NOTE, upstreamHost, version, versionOf } from './provenance.js';
 
 export interface AnnotateArgs {
@@ -120,6 +121,18 @@ function describe(input: VariantInput): string {
 }
 
 export type GeneInput = Extract<VariantInput, { kind: 'gene_protein' | 'gene_cdna' }>;
+
+/** How annotate_variants_batch runs a row through the same steps as annotate_variant. */
+export interface AnnotateOptions {
+  /** False for rows A8 doesn't check here: I4's candidates, and batch rows, whose reference comes from the batch (A8). */
+  readonly checkNumbering?: boolean;
+  /** A batch row's item from a `POST /annotation` (A12), sent with the same query; the row's own main request isn't sent. */
+  readonly body?: unknown;
+  /** False for batch rows: no diagnostic call to the other build on a reference mismatch (B6). */
+  readonly diagnose?: boolean;
+  /** The batch's one `/version` answer, so its rows don't each ask for it. */
+  readonly version?: Promise<unknown>;
+}
 const isGene = (input: VariantInput): input is GeneInput => input.kind === 'gene_protein' || input.kind === 'gene_cdna';
 
 export async function annotateVariant(
@@ -127,6 +140,7 @@ export async function annotateVariant(
   config: Config,
   args: AnnotateArgs,
   deadline: Deadline,
+  options: AnnotateOptions = {},
 ): Promise<Annotation> {
   const input = parseVariant(args.variant);
   if (isCoordinateInput(input) && args.genome_build === undefined) {
@@ -138,8 +152,8 @@ export async function annotateVariant(
   const build = args.genome_build ?? config.defaultBuild;
   const defaulted = args.genome_build === undefined;
   try {
-    if (input.kind === 'rsid') return await fromRsid(client, config, args, input.rsid, build, defaulted, deadline, (v) => annotate(client, config, args, v, build, defaulted, deadline));
-    return await annotate(client, config, args, input, build, defaulted, deadline);
+    if (input.kind === 'rsid') return await fromRsid(client, config, args, input.rsid, build, defaulted, deadline, (v) => annotate(client, config, args, v, build, defaulted, deadline, { ...options, body: undefined }));
+    return await annotate(client, config, args, input, build, defaulted, deadline, options);
   } catch (err) {
     // B4: every error after the build was chosen says which build, and whether it was defaulted.
     if (err instanceof GnError) throw new GnError(err.code, err.message, { ...err.details, build, buildDefaulted: defaulted });
@@ -155,9 +169,9 @@ async function annotate(
   build: Build,
   defaulted: boolean,
   deadline: Deadline,
-  // False for I4's candidates: A8 doesn't apply to a needs_disambiguation row (A5 does).
-  checkNumbering = true,
+  options: AnnotateOptions = {},
 ): Promise<Annotation> {
+  const checkNumbering = options.checkNumbering !== false;
   const isoform = args.isoform_source ?? config.defaultIsoform;
   // In INCLUDES order, so the upstream request and data_sources don't depend on the caller's order.
   const includes = INCLUDES.filter((i) => args.include?.includes(i));
@@ -169,7 +183,7 @@ async function annotate(
   }
   const target = annotationPath(input, resolved);
 
-  const main = client.request(build, { path: target, query }, deadline);
+  const main = options.body === undefined ? client.request(build, { path: target, query }, deadline) : Promise.resolve(options.body);
   // A8's reference request (A5's mskcc summary too) starts as soon as the main one is back, alongside /version.
   const mskccForA5 = isoform === 'uniprot' && includes.includes('hotspots');
   const numbering = main.then((r) => {
@@ -182,7 +196,7 @@ async function annotate(
     return numberingWarning(client, build, target, isoform, ids, deadline);
   });
   numbering.catch(() => undefined); // the main request's own failure is handled below
-  const [raw, versionBody] = await Promise.all([main, version(client, build, deadline)]);
+  const [raw, versionBody] = await Promise.all([main, options.version ?? version(client, build, deadline)]);
   const body = record(raw);
   if (body['successfully_annotated'] !== true) {
     const message = text(body['errorMessage']);
@@ -200,12 +214,14 @@ async function annotate(
         message,
         lead: synonym(input, resolved),
         deadline,
-        annotate: (hgvsg, rowArgs, checkNumbering) => annotate(client, config, rowArgs, parseVariant(hgvsg), build, defaulted, deadline, checkNumbering),
+        // False for I4's candidates: A8 doesn't apply to a needs_disambiguation row (A5 does).
+        annotate: (hgvsg, rowArgs, candidateNumbering) =>
+          annotate(client, config, rowArgs, parseVariant(hgvsg), build, defaulted, deadline, { ...options, body: undefined, checkNumbering: checkNumbering && candidateNumbering }),
       });
     }
     if (isGene(input) && resolved !== null) throw geneError(input, resolved, build, isoform, message);
     if (input.kind === 'transcript_hgvs') throw await transcriptError(client, build, input.hgvs, query, message, deadline);
-    throw await annotationError(client, config, build, target, query, input, text(body['errorMessage']), deadline);
+    throw await annotationError(client, config, build, target, query, input, text(body['errorMessage']), deadline, options.diagnose !== false);
   }
 
   const summary = record(body['annotation_summary']);
@@ -303,71 +319,6 @@ async function annotate(
   };
 }
 
-/**
- * A8: compare the selected transcript's protein change with the reference transcript's, which is the
- * one upstream selects by default (`uniprot`), or the `mskcc` one when `uniprot` is selected. A failed
- * or late reference request gives a warning and never fails the call (A8 takes precedence over E5b).
- * With no selected protein change, the request is only for A5's mskcc numbering, and gives no note.
- */
-async function numberingWarning(
-  client: GenomeNexusClient,
-  build: Build,
-  target: UpstreamPath,
-  isoform: IsoformSource,
-  selected: { readonly transcriptId: string | null; readonly proteinChange: string | null; readonly gene: string | null },
-  deadline: Deadline,
-): Promise<{ readonly note: string | null; readonly other: Reference | null }> {
-  const reference: IsoformSource = isoform === 'uniprot' ? 'mskcc' : 'uniprot';
-  const named = reference === 'uniprot' ? "the uniprot transcript (upstream's default)" : 'the mskcc transcript';
-  let body: Record<string, unknown>;
-  try {
-    body = record(await client.request(build, { path: target, query: { isoformOverrideSource: reference, fields: 'annotation_summary' } }, deadline));
-  } catch (e) {
-    if (!(e instanceof GnError)) throw e;
-    const why = e.code === 'UPSTREAM_TIMEOUT' ? "that request didn't finish in time" : 'that request failed';
-    return { note: selected.proteinChange === null ? null : `Protein numbering wasn't checked against ${named}: ${why}.`, other: null };
-  }
-  if (body['successfully_annotated'] !== true) return { note: selected.proteinChange === null ? null : `Protein numbering wasn't checked against ${named}: that request failed.`, other: null };
-  const other = record(record(body['annotation_summary'])['transcriptConsequenceSummary']);
-  const otherChange = proteinChangeOf(other);
-  const found: Reference = { transcriptId: text(other['transcriptId']), proteinChange: otherChange, gene: text(other['hugoGeneSymbol']), summary: other };
-  return { note: selected.proteinChange === null ? null : numberingNote({ ...selected, proteinChange: selected.proteinChange }, found, isoform, reference), other: found };
-}
-
-/** The reference transcript's change, for A8's note and A5's mskcc numbering. */
-interface Reference {
-  readonly transcriptId: string | null;
-  readonly proteinChange: string | null;
-  readonly gene: string | null;
-  readonly summary: Record<string, unknown>;
-}
-
-function numberingNote(
-  selected: { readonly transcriptId: string | null; readonly proteinChange: string; readonly gene: string | null },
-  found: Reference,
-  isoform: IsoformSource,
-  reference: IsoformSource,
-): string | null {
-  const otherChange = found.proteinChange;
-  if (otherChange === null || otherChange === selected.proteinChange) return null;
-  const otherId = found.transcriptId ?? 'its transcript';
-  const here = `${selected.proteinChange} on ${selected.transcriptId ?? 'the selected transcript'} (${isoform})`;
-  // Overlapping genes: the reference transcript is in another gene, so its change is not the same one.
-  const otherGene = found.gene;
-  if (selected.gene !== null && otherGene !== null && otherGene !== selected.gene) {
-    return (
-      `Protein change differs between isoform sources: ${here} is ${otherChange} on ${otherId}, in gene ${otherGene} (${reference}). ` +
-      `The two isoform sources pick transcripts in different genes; use the gene and protein change that match your source.`
-    );
-  }
-  // The same amino acids at another position is a numbering difference; anything else is a different change.
-  const numberingOnly = selected.proteinChange.replace(/\d+/g, '#') === otherChange.replace(/\d+/g, '#');
-  return (
-    `${numberingOnly ? NUMBERING_DIFFERS : 'Protein change differs between isoforms'}: ${here} is ${otherChange} on ${otherId} (${reference}). ` +
-    'Use the protein change that matches the transcript your source uses.'
-  );
-}
-
 /** F23: the note that upstream resolved a synonym to the official symbol. */
 export function synonym(input: GeneInput, gene: GeneTranscript): string[] {
   return gene.symbol !== null && gene.symbol.toUpperCase() !== input.gene.toUpperCase() ? [`Genome Nexus resolved the gene symbol ${input.gene} to ${gene.symbol}.`] : [];
@@ -390,9 +341,6 @@ export function geneError(input: GeneInput, gene: GeneTranscript, build: Build, 
 
 const unversioned = (id: string | null): string | null => id?.replace(/\.\d+$/, '') ?? null;
 
-/** Starts A8's warning when only the position differs; other warnings key off it. */
-const NUMBERING_DIFFERS = 'Protein numbering differs between isoforms';
-
 /** A7: one row per transcript, marking the selected one. */
 function transcriptRows(value: unknown, selectedId: string | null): TranscriptRow[] {
   const rows = Array.isArray(value) ? value : [];
@@ -404,15 +352,6 @@ function transcriptRows(value: unknown, selectedId: string | null): TranscriptRo
   });
 }
 
-/**
- * The short protein change, or null. Upstream fills `hgvspShort` with a placeholder such as
- * `p.*126*` for intronic and other non-coding variants, with `hgvsp` null; only a splice-site
- * change (`p.X126_splice`) is real without `hgvsp`.
- */
-export function proteinChangeOf(summary: Record<string, unknown>): string | null {
-  const short = text(summary['hgvspShort']);
-  return text(summary['hgvsp']) !== null || summary['variantClassification'] === 'Splice_Site' ? short : null;
-}
 
 /** A9: a link only, labelled as external, with no OncoKB data. */
 function oncokbLink(gene: string, proteinChange: string): { url: string; label: string } {
@@ -433,6 +372,7 @@ async function annotationError(
   input: VariantInput,
   message: string | null,
   deadline: Deadline,
+  diagnose: boolean,
 ): Promise<GnError> {
   const upstream = message === null ? {} : { upstreamText: message };
   if (message === null || !REF_MISMATCH.test(message)) {
@@ -444,7 +384,10 @@ async function annotationError(
   }
   const other: Build = build === 'GRCh37' ? 'GRCh38' : 'GRCh37';
   let diagnosis: string;
-  if (config.baseUrls[other] === null) {
+  if (!diagnose) {
+    // B6: a batch row gets no diagnostic call; E7 warns when the batch may be on the wrong build.
+    diagnosis = 'Check the variant and the build.';
+  } else if (config.baseUrls[other] === null) {
     diagnosis = `${other} is turned off on this server, so it was not checked.`;
   } else {
     // B6: the one request sent to the other build's URL. A failure here is reported, not thrown.

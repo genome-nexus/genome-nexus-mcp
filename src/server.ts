@@ -29,6 +29,8 @@ import { getProteinDomainsAdvertisedInput, getProteinDomainsInput, getProteinDom
 import { findVariants, type FindVariantsResult } from './findvariants.js';
 import { findVariantsAdvertisedInput, findVariantsInput, findVariantsOutput } from './variantschemas.js';
 import { changeLabel } from './rsid.js';
+import { annotateBatch, summarizeBatch } from './batch.js';
+import { ANNOTATE_VARIANTS_BATCH_DESCRIPTION, annotateVariantsBatchAdvertisedInput, annotateVariantsBatchInput, annotateVariantsBatchOutput } from './batchschemas.js';
 
 export const RESEARCH_USE = 'For research use only; not a diagnostic device. Do not use its output for clinical decisions.';
 
@@ -124,6 +126,28 @@ export function createServer(config: Config, client: GenomeNexusClient): McpServ
       try {
         const result = await annotateVariant(client, config, args, deadlineFor(config, extra.signal));
         return success(summarize(result), annotateVariantOutput.parse(result));
+      } catch (err) {
+        return failure(err, chosen);
+      }
+    },
+  );
+  server.registerTool(
+    'annotate_variants_batch',
+    {
+      title: 'Annotate a list of variants',
+      description: ANNOTATE_VARIANTS_BATCH_DESCRIPTION,
+      inputSchema: annotateVariantsBatchAdvertisedInput,
+      outputSchema: annotateVariantsBatchOutput,
+      annotations: READ_ONLY,
+    },
+    async (raw, extra) => {
+      const parsed = annotateVariantsBatchInput.safeParse(raw);
+      if (!parsed.success) return failure(new GnError('INVALID_INPUT', parsed.error.issues.map((i) => i.message).join(' ')));
+      const chosen = parsed.data.genome_build === undefined ? null : { build: parsed.data.genome_build, buildDefaulted: false };
+      try {
+        // A13: the batch's own budget, not E5b's, and ended when the client cancels the call.
+        const result = await annotateBatch(client, config, parsed.data, extra.signal);
+        return success(summarizeBatch(result), annotateVariantsBatchOutput.parse(result));
       } catch (err) {
         return failure(err, chosen);
       }
