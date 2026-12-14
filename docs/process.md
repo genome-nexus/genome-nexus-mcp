@@ -148,7 +148,7 @@ Evals for `retro` itself are deferred; notes are in #1.
   - CI fix rounds per PR
   - repeated mistakes (a learning hit twice)
   - eval pass rate
-  - **outcomes**, since review comments are opinions and outcomes aren't: reverts and fix-forward PRs, PRs closed without merging, and reviewer recall (escaped bugs that review flagged on the PR that introduced them). Bug-fix PRs name that PR so recall can be counted (#72, from jjgao/agent-workflow-template#8).
+  - **outcomes**, since review comments are opinions and outcomes aren't: reverts and fix-forward PRs, PRs closed without merging, and reviewer recall (escaped bugs that review flagged on the PR that introduced them). Bug-fix PRs name that PR so recall can be counted (https://claude.ai/code/session_01NZwWQwBRzfF8pdbaagCdzZ, #72, from jjgao/agent-workflow-template#8).
   - `AGENTS.md` + `CLAUDE.md` line count
 
 ## 10. Decisions
