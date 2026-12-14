@@ -33,7 +33,7 @@ Closes #  <!-- or "Part of #N" -->
 
 ## Instruction changes
 
-<!-- Edits to AGENTS.md, CLAUDE.md or .claude/**, each with the PR, comment or session it came from. Other check changes go here too, though they aren't instruction changes: .github/workflows/, the scripts, tools and config behind npm run check, smoke and CI (devDependencies, engines and a lockfile change to a devDependency's version included), and any test deleted, skipped or loosened. -->
+<!-- Edits to AGENTS.md, CLAUDE.md or .claude/**, each with the PR, comment or session it came from. Other check changes go here too, though they aren't instruction changes: .github/workflows/, the scripts, tools and config behind npm run check, smoke and CI (devDependencies, engines and the lockfile entries of the packages they install included), and any test deleted, skipped or loosened. -->
 
 ## Reviewer findings
 
