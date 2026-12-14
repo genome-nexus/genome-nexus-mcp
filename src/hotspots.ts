@@ -118,17 +118,31 @@ export interface CrossCheck {
 export type GeneHotspots = readonly HotspotHit[] | { readonly failed: string };
 
 /**
- * Every hotspot keyed to any of the gene's transcripts, each listed once. A failed request, or one not
- * finished by the call's deadline, gives why instead of failing the call (A5, E5b).
+ * Every hotspot keyed to any of the gene's transcripts, each listed once (A5, A18). Failures are thrown, and so is
+ * an answer of another shape: upstream gives each transcript with no hotspots an empty list, so a missing list is
+ * "unavailable", not "none found".
+ */
+export async function hotspotsOfGene(client: GenomeNexusClient, build: Build, gene: string, deadline: Deadline): Promise<HotspotHit[]> {
+  const unexpected = (what: string) =>
+    new GnError('UPSTREAM_ERROR', `Genome Nexus for ${build} answered ${what} in an unexpected form, so ${gene}'s hotspots are unavailable. Try again later.`, {});
+  const listed = await client.request(build, { path: path`/ensembl/transcript`, query: { hugoSymbol: gene } }, deadline);
+  if (!Array.isArray(listed)) throw unexpected("the request for the gene's transcripts");
+  const ids = [...new Set(listed.map((t) => text(record(t)['transcriptId'])).filter((id): id is string => id !== null))];
+  if (ids.length === 0) return [];
+  const body = await client.request(build, { method: 'POST', path: path`/cancer_hotspots/transcript`, body: ids }, deadline);
+  const lists = Array.isArray(body) ? body.map((entry) => record(entry)['hotspots']) : null;
+  if (lists === null || lists.some((l) => !Array.isArray(l))) throw unexpected('the hotspot request');
+  const found = hotspots(lists);
+  return found.status === 'found' ? [...found.hits] : [];
+}
+
+/**
+ * A5's gene hotspots. A failed request, or one not finished by the call's deadline, gives why instead of
+ * failing the call (A5, E5b).
  */
 async function geneHotspots(client: GenomeNexusClient, build: Build, gene: string, deadline: Deadline): Promise<GeneHotspots> {
   try {
-    const listed = await client.request(build, { path: path`/ensembl/transcript`, query: { hugoSymbol: gene } }, deadline);
-    const ids = [...new Set((Array.isArray(listed) ? listed : []).map((t) => text(record(t)['transcriptId'])).filter((id): id is string => id !== null))];
-    if (ids.length === 0) return [];
-    const body = await client.request(build, { method: 'POST', path: path`/cancer_hotspots/transcript`, body: ids }, deadline);
-    const found = hotspots((Array.isArray(body) ? body : []).map((entry) => record(entry)['hotspots']));
-    return found.status === 'found' ? [...found.hits] : [];
+    return await hotspotsOfGene(client, build, gene, deadline);
   } catch (e) {
     if (!(e instanceof GnError)) throw e;
     return { failed: e.code === 'UPSTREAM_TIMEOUT' ? "didn't finish in time" : 'failed' };

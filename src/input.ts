@@ -66,6 +66,8 @@ const TRANSCRIPT = new RegExp(
 // A symbol starts with a letter and isn't another identifier (ENST…, NM_…, rs…). Only lowercase
 // rs is excluded: HGNC symbols are uppercase, and RS1 is a gene.
 const GENE = String.raw`((?!ENS[TPG][0-9]|N[MP]_|rs[0-9])[A-Za-z][A-Za-z0-9-]{0,19})`;
+/** A gene symbol on its own, as the gene tools take it (X1): the same characters as in a gene and change. */
+export const GENE_SYMBOL = /^[A-Za-z][A-Za-z0-9-]{0,19}$/;
 // The change may be in parentheses, as predicted changes are written: p.(V600E).
 const GENE_PROTEIN = new RegExp(String.raw`^${GENE} +(?:p\.)?(?:\((${P_CHANGE})\)|(${P_CHANGE}))$`);
 const GENE_CDNA = new RegExp(String.raw`^${GENE} +(${C_CHANGE})$`);

@@ -1663,6 +1663,16 @@ describe('the hotspot cross-check (A5, T3.4)', () => {
     }
   });
 
+  it('makes hotspots unavailable, not none found, when a cross-check answer has no hotspot list (A5)', async () => {
+    const args: AnnotateArgs = { variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['hotspots'] };
+    for (const [hotspots, transcripts] of [[{}, undefined], [[{ transcriptId: 'ENST1' }], undefined], [[], {}]] as const) {
+      const { fetch } = upstream(hotspots, transcripts === undefined ? {} : { transcripts });
+      const a = await annotate(args, {}, fetch);
+      expect(a.enrichments?.hotspots).toEqual({ status: 'unavailable' });
+      expect(a.warnings).toEqual(["Upstream's hotspot annotation found none, and the cross-check across BRAF's transcripts failed, so hotspots are unavailable for this call."]);
+    }
+  });
+
   it("drops A3's GRCh38 warning when a failed cross-check makes hotspots unavailable (A5, A3)", async () => {
     const { fetch } = upstream([], { status: (p) => (p === '/cancer_hotspots/transcript' ? 500 : null) });
     const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh38', include: ['hotspots'] }, {}, fetch);

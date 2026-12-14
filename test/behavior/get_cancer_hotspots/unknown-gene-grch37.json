@@ -1,0 +1,15 @@
+{
+  "arguments": {
+    "gene": "NOTAGENE1",
+    "genome_build": "GRCh37"
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "NOT_FOUND: Gene symbol NOTAGENE1 is not known to Genome Nexus on GRCh37.\nBuild: GRCh37 (as given).\nUpstream HTTP status: 404.\nUpstream message, quoted as data: \"{\\\"message\\\":\\\"Ensembl transcript not found: NOTAGENE1\\\"}\""
+      }
+    ],
+    "isError": true
+  }
+}

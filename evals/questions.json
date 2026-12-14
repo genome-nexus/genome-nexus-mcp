@@ -238,5 +238,15 @@
     "criteria": ["I8"],
     "findings": ["F16"],
     "verified": "GRCh37 /annotation/NM_004985.4:c.35G>A?isoformOverrideSource=mskcc: \"Could not get a Transcript object for 'NM_004985.4'\"; /annotation/NM_004985:c.35G>A: p.G12D on ENST00000311936 (refSeq NM_004985.3)"
+  },
+  {
+    "id": "q26",
+    "question": "On GRCh37, after G12, G13 and Q61, which KRAS residue has the most tumours among KRAS's single-residue cancer hotspots? Answer with the residue, e.g. G12.",
+    "answer": "A146",
+    "tier": "pr",
+    "milestone": "M4",
+    "criteria": ["A18"],
+    "findings": ["F13"],
+    "verified": "GRCh37 POST /cancer_hotspots/transcript [ENST00000311936] (the mskcc transcript; KRAS's other transcripts have none): single residue G12 2175, G13 264, Q61 190, A146 86, G60 24, then fewer"
   }
 ]

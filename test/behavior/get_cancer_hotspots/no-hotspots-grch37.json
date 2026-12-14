@@ -1,0 +1,45 @@
+{
+  "arguments": {
+    "gene": "TTN",
+    "genome_build": "GRCh37"
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "TTN on GRCh37: No cancer hotspots are keyed to any of TTN's transcripts on GRCh37."
+      },
+      {
+        "type": "text",
+        "text": "{\"gene\":\"TTN\",\"hotspots\":[],\"note\":\"No cancer hotspots are keyed to any of TTN's transcripts on GRCh37.\",\"warnings\":[],\"provenance\":{\"build\":\"GRCh37\",\"build_defaulted\":false,\"upstream_host\":\"www.genomenexus.org\",\"genome_nexus_version\":\"2.2.3\",\"transcript_id\":\"ENST00000589042\",\"isoform_source\":\"mskcc\",\"data_notes\":[],\"data_sources\":[{\"source\":\"Cancer Hotspots\",\"version\":\"v3\",\"licence_url\":\"https://opendatacommons.org/licenses/odbl/1-0/\"},{\"source\":\"3D Hotspots\",\"version\":\"v3\",\"licence_url\":\"https://opendatacommons.org/licenses/odbl/1-0/\"}]}}"
+      }
+    ],
+    "structuredContent": {
+      "gene": "TTN",
+      "hotspots": [],
+      "note": "No cancer hotspots are keyed to any of TTN's transcripts on GRCh37.",
+      "warnings": [],
+      "provenance": {
+        "build": "GRCh37",
+        "build_defaulted": false,
+        "upstream_host": "www.genomenexus.org",
+        "genome_nexus_version": "2.2.3",
+        "transcript_id": "ENST00000589042",
+        "isoform_source": "mskcc",
+        "data_notes": [],
+        "data_sources": [
+          {
+            "source": "Cancer Hotspots",
+            "version": "v3",
+            "licence_url": "https://opendatacommons.org/licenses/odbl/1-0/"
+          },
+          {
+            "source": "3D Hotspots",
+            "version": "v3",
+            "licence_url": "https://opendatacommons.org/licenses/odbl/1-0/"
+          }
+        ]
+      }
+    }
+  }
+}
