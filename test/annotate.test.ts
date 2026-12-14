@@ -1634,6 +1634,18 @@ describe('the hotspot cross-check (A5, T3.4)', () => {
     expect(a.provenance.data_sources.find((d) => d.source === 'Cancer Hotspots')?.version).toBe('v2');
   });
 
+  it('names every version the matched hits carry in E2, and none from a hit without one (A5, E2)', async () => {
+    for (const [versions, expected] of [
+      [['v2', 'v3'], 'v2, v3'],
+      [['v2', null], 'v2'],
+    ] as const) {
+      const hits = versions.map((version, i) => ({ ...v600('ENST1'), tumorCount: 897 + i, version }));
+      const { fetch } = upstream([{ transcriptId: 'ENST1', hotspots: hits }]);
+      const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['hotspots'] }, {}, fetch);
+      expect([versions, a.provenance.data_sources.find((d) => d.source === 'Cancer Hotspots')?.version]).toEqual([versions, expected]);
+    }
+  });
+
   it('reports a match keyed to another transcript only as possible, naming it (A5, F13)', async () => {
     const { fetch } = upstream([{ transcriptId: 'ENST2', hotspots: [v600('ENST2')] }]);
     const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['hotspots'] }, {}, fetch);

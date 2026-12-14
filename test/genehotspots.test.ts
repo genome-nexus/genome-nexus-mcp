@@ -167,8 +167,11 @@ describe('get_cancer_hotspots failures', () => {
       const body = (await r.json()) as Record<string, unknown>;
       return new Response(JSON.stringify({ ...body, hugoSymbols: ['BRAF/../x'] }), { status: 200 });
     };
-    await hotspots({ gene: 'BRAF', genome_build: 'GRCh37' }, {}, fetch);
+    const r = await hotspots({ gene: 'BRAF', genome_build: 'GRCh37' }, {}, fetch);
     expect(asked).toEqual(['BRAF']);
+    // The symbol used is the caller's, so nothing was resolved.
+    expect(r.gene).toBe('BRAF');
+    expect(r.warnings.join(' ')).not.toContain('resolved');
   });
 
   it("fails the call when the gene's transcript list isn't a list", async () => {

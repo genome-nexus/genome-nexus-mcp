@@ -55,7 +55,7 @@ export async function geneHotspots(client: GenomeNexusClient, config: Config, ar
     const hits = await hotspotsOfGene(client, build, symbol, deadline, [selected.transcriptId]);
     const hotspots = hits.map((hit): GeneHotspot => ({ ...hit, numbering_note: numberingNote(build, hit, selected.transcriptId, isoform) }));
     const warnings: string[] = [];
-    if (selected.symbol !== null && selected.symbol.toUpperCase() !== args.gene.toUpperCase()) warnings.push(`Genome Nexus resolved the gene symbol ${args.gene} to ${selected.symbol}.`);
+    if (symbol.toUpperCase() !== args.gene.toUpperCase()) warnings.push(`Genome Nexus resolved the gene symbol ${args.gene} to ${symbol}.`);
     const others = [...new Set(hotspots.filter((h) => h.numbering_note !== null).map((h) => h.transcript_id ?? 'an unnamed transcript'))];
     // E3: numbering that may differ affects how the residues are read.
     if (others.length > 0) {
