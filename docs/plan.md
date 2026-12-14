@@ -25,15 +25,15 @@ Evals answerable after M2 (the first milestone whose tools are meant to answer t
 | T3.2 Transcript HGVS and HGVS-g verification | B3, I4a, I5, I5a, I8 | The complement retry for the minus-strand bug (F18). |
 | T3.3 rsID | I6 | Alleles from `allele_string` of `/annotation/dbsnp`; ambiguous when there are several (F22); an insertion's positions converted from VEP's convention (#60). |
 | T3.4 Hotspot cross-check | A5 | Possible vs confirmed hotspots (F13, F17), matched by position and mutation type as upstream's annotation does (#67). |
-| T3.5 Unknown gene or transcript | I7 | No suggestions (spec Q5, answered at G2). Detect not-found only on the endpoints I7 lists, by the response it lists for each, from recorded fixtures, and look up transcript IDs without their version (F23, F24). |
+| T3.5 Unknown gene or transcript | I7 | No suggestions (spec Q5, answered at G2). Detect not-found only on the endpoints I7 lists, by the response it lists for each, from recorded fixtures, and look up transcript IDs without their version (F23, F24). Unknown gene symbols are already found through `/ensembl/canonical-transcript` (T3.1); the canonical-gene endpoints are first called by `lookup_gene`, so their part of I7 is in T4.1. |
 
-Evals answerable after M3: add `pr` q05, q06, q07, q08, q11, q15, q16, q22, q23, q24; `weekly` q09, q17.
+Evals answerable after M3: add `pr` q05, q06, q07, q08, q11, q15, q16, q22, q23, q24, q25; `weekly` q09, q17.
 
 ### M4 — the other tools and batch
 
 | Task | Criteria | Notes |
 |---|---|---|
-| T4.1 `lookup_gene`, `get_protein_domains`, `get_cancer_hotspots` | B3, A16, A17, A18, E9 | |
+| T4.1 `lookup_gene`, `get_protein_domains`, `get_cancer_hotspots` | B3, A16, A17, A18, E9, I7 | I7 for `/ensembl/canonical-gene/hgnc/{symbol}` and `/entrez/{id}`, which `lookup_gene` is the first to call (#76). |
 | T4.2 `find_variants` | A15, E9 | Reuses M3's resolution. |
 | T4.3 `annotate_variants_batch` | A8 (batch rows), A10–A14, E7 | Measure 200-item batches on both builds against the spec's defaults for `GENOME_NEXUS_BATCH_TIMEOUT_MS`, `GENOME_NEXUS_CALL_TIMEOUT_MS` and `GENOME_NEXUS_UPSTREAM_CONCURRENCY`; propose any change as a spec amendment. Re-query items that fail with no cause singly, with a test for a batch that is all on the wrong build (E7, F24). |
 | T4.4 `get_server_info` | A19 | |

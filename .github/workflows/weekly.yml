@@ -1,0 +1,74 @@
+name: weekly live check
+
+# docs/process.md §5: calls the tools against the live API with no model and no Anthropic key, and
+# opens an issue on drift (scripts/live-check.mjs says what counts). Scheduled runs use main.
+on:
+  schedule:
+    - cron: '17 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-live-check
+  cancel-in-progress: false
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Live check (I7 routes, fixtures re-recorded, snapshots, unit tests)
+        id: check
+        continue-on-error: true
+        # Below the job's limit, so a hung run still fails this step and the issue is opened.
+        timeout-minutes: 35
+        run: node scripts/live-check.mjs --out live/report.md
+      - name: Keep the report and the full snapshot diff
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-check
+          path: live/
+          if-no-files-found: ignore
+      - name: Open or update the drift issue
+        # Also when a step before the check failed (npm ci, say), but not when only a later step did.
+        if: steps.check.outcome == 'failure' || (failure() && steps.check.outcome != 'success')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          title='Weekly live check: upstream drift'
+          if [ -s live/report.md.issue.md ]; then cp live/report.md.issue.md body.md; else
+            printf 'The weekly live check failed before writing its report.\n\nRun: %s\n' "$RUN_URL" > body.md
+          fi
+          printf '\n---\n_Opened by the weekly live check (.github/workflows/weekly.yml)._\n' >> body.md
+          printf 'The weekly live check found drift, but its report could not be posted; see the run.\n\nRun: %s\n' "$RUN_URL" > short.md
+          numbers=$(gh api --paginate "repos/$REPO/issues?state=open&per_page=100" \
+            --jq ".[] | select(.pull_request == null and .user.login == \"github-actions[bot]\" and .title == \"$title\") | .number")
+          number=$(printf '%s\n' "$numbers" | head -n 1)
+          if [ -n "$number" ]; then
+            gh api "repos/$REPO/issues/$number/comments" -F body=@body.md --jq .html_url ||
+              gh api "repos/$REPO/issues/$number/comments" -F body=@short.md --jq .html_url
+          else
+            gh api "repos/$REPO/issues" -f title="$title" -F body=@body.md --jq .html_url ||
+              gh api "repos/$REPO/issues" -f title="$title" -F body=@short.md --jq .html_url
+          fi
+      - name: Fail the run on drift
+        if: steps.check.outcome == 'failure'
+        run: exit 1

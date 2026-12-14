@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://grch38.genomenexus.org/annotation/ENST99999999999.3%3Ac.1799T%3EA?isoformOverrideSource=mskcc&fields=annotation_summary",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"variant\":\"ENST99999999999.3:c.1799T>A\",\"errorMessage\":\"Unable to parse HGVS notation 'ENST99999999999.3:c.1799T>A': Could not get a Transcript object for 'ENST99999999999'\",\"originalVariantQuery\":\"ENST99999999999.3:c.1799T>A\",\"successfully_annotated\":false}"
+  }
+}
