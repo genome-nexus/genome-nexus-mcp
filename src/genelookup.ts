@@ -6,7 +6,7 @@ import { path, type Deadline, type GenomeNexusClient } from './client.js';
 import type { Build, Config, IsoformSource } from './config.js';
 import { geneSources, type DataSource } from './enrich.js';
 import { GnError } from './errors.js';
-import { UPSTREAM_SYMBOL } from './input.js';
+import { UPSTREAM_GENE_ID, UPSTREAM_SYMBOL } from './input.js';
 import { num, record, text } from './fields.js';
 import { GRCH38_NOTE, upstreamHost, version, versionOf } from './provenance.js';
 import { canonicalTranscript } from './resolve.js';
@@ -121,7 +121,9 @@ async function canonicalGene(client: GenomeNexusClient, build: Build, gene: stri
   const symbol = text(body['hugoSymbol']);
   // X1: upstream's symbol goes into the next requests, so it must be a valid symbol.
   if (symbol === null || !UPSTREAM_SYMBOL.test(symbol)) throw new GnError('UPSTREAM_ERROR', `Genome Nexus for ${build} gave no usable gene symbol for ${gene}. Try again later.`);
-  return { symbol, entrez: text(body['entrezGeneId']), ensembl: text(body['geneId']) };
+  // A geneId that isn't an Ensembl gene ID (GRCh38 gives "NaN" for LINC00473) is reported as none, not passed on.
+  const ensembl = text(body['geneId']);
+  return { symbol, entrez: text(body['entrezGeneId']), ensembl: ensembl !== null && UPSTREAM_GENE_ID.test(ensembl) ? ensembl : null };
 }
 
 /** An isoform source's transcript for a known symbol. */

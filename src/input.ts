@@ -77,6 +77,11 @@ export const UPSTREAM_SYMBOL = /^[A-Za-z][A-Za-z0-9._-]{0,39}$/;
  */
 export const UPSTREAM_TRANSCRIPT_ID = /^ENST[0-9]{1,20}(\.[0-9]+)?$/;
 export const UPSTREAM_PROTEIN_ID = /^ENSP[0-9]{1,20}(\.[0-9]+)?$/;
+/**
+ * An Ensembl gene ID as upstream gives it, checked before it is reported (A16); it goes into no request. GRCh38's
+ * canonical-gene gives "NaN" for LINC00473 (recorded, #132).
+ */
+export const UPSTREAM_GENE_ID = /^ENSG[0-9]{1,20}(\.[0-9]+)?$/;
 /** A gene symbol on its own, as the gene tools take it (X1): the same symbols as in a gene and change. */
 export const GENE_SYMBOL = new RegExp(String.raw`^${GENE}$`);
 // The change may be in parentheses, as predicted changes are written: p.(V600E).
