@@ -100,12 +100,15 @@ export class GenomeNexusClient {
     this.retryDelayMs = options.retryDelayMs ?? 250;
   }
 
-  /** `GET /version` for a build, cached for at most one hour (U2). */
-  async version(build: Build, deadline: Deadline): Promise<unknown> {
+  /**
+   * `GET /version` for a build, cached for at most one hour (U2). `fresh` skips the cache, for a check
+   * that upstream answers now (A19), and refreshes it.
+   */
+  async version(build: Build, deadline: Deadline, options: { readonly fresh?: boolean } = {}): Promise<unknown> {
     // `now` is monotonic by default, so setting the clock back cannot stretch the hour.
     const cached = this.versionCache.get(build);
     // Copies, so a caller that changes its result can't change the cache.
-    if (cached && this.now() - cached.at < VERSION_TTL_MS) return structuredClone(cached.value);
+    if (options.fresh !== true && cached && this.now() - cached.at < VERSION_TTL_MS) return structuredClone(cached.value);
     const value = await this.request(build, { path: path`/version` }, deadline);
     this.versionCache.set(build, { at: this.now(), value });
     return structuredClone(value);

@@ -40,6 +40,13 @@ const CALLS: Readonly<Record<string, Record<string, unknown>>> = {
   'rsid-insertion-grch37': { variant: 'rs80357906', genome_build: 'GRCh37' },
 };
 
+/** Fixed get_server_info calls, with the environment each runs in. */
+const INFO_CALLS: Readonly<Record<string, { args: Record<string, unknown>; env: Record<string, string> }>> = {
+  'both-builds': { args: {}, env: {} },
+  'grch38-disabled': { args: {}, env: { GENOME_NEXUS_BASE_URL_GRCH38: 'disabled' } },
+  'unknown-argument': { args: { build: 'GRCh37' }, env: {} },
+};
+
 describe('behaviour snapshots', () => {
   it('server instructions and tools', async () => {
     const client = await connect();
@@ -58,13 +65,24 @@ describe('behaviour snapshots', () => {
     await expect(json({ arguments: args, result })).toMatchFileSnapshot(snapshot(`annotate_variant/${name}`));
   });
 
+  it.each(Object.entries(INFO_CALLS))('get_server_info: %s', async (name, { args, env }) => {
+    const client = await connect(env);
+    const result = await client.callTool({ name: 'get_server_info', arguments: args });
+    await expect(json({ arguments: args, env, result })).toMatchFileSnapshot(snapshot(`get_server_info/${name}`));
+  });
+
   it('has no snapshot file that no test writes', () => {
     const dir = fileURLToPath(new URL('./behavior', import.meta.url));
     const files = readdirSync(dir, { recursive: true, withFileTypes: true })
       .filter((e) => e.isFile())
       .map((e) => relative(dir, join(e.parentPath, e.name)))
       .sort();
-    const expected = ['tools.json', 'instructions-grch38-disabled.json', ...Object.keys(CALLS).map((name) => join('annotate_variant', `${name}.json`))];
+    const expected = [
+      'tools.json',
+      'instructions-grch38-disabled.json',
+      ...Object.keys(CALLS).map((name) => join('annotate_variant', `${name}.json`)),
+      ...Object.keys(INFO_CALLS).map((name) => join('get_server_info', `${name}.json`)),
+    ];
     expect(files).toEqual(expected.sort());
   });
 });

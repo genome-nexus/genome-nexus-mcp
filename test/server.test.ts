@@ -11,8 +11,8 @@ import { loadConfig } from '../src/config.js';
 import { GnError } from '../src/errors.js';
 import { start } from '../src/main.js';
 import { INCLUDES } from '../src/enrich.js';
-import { annotateVariantInput, annotateVariantOutput } from '../src/schemas.js';
-import { ANNOTATE_VARIANT_DESCRIPTION, createServer, failure, serverInstructions } from '../src/server.js';
+import { annotateVariantInput, annotateVariantOutput, getServerInfoInput, getServerInfoOutput } from '../src/schemas.js';
+import { ANNOTATE_VARIANT_DESCRIPTION, GET_SERVER_INFO_DESCRIPTION, createServer, failure, serverInstructions } from '../src/server.js';
 import { replayFetch } from './support/replay.js';
 
 async function connect(env: Record<string, string> = {}, fetch: FetchLike = replayFetch()) {
@@ -57,7 +57,7 @@ describe('server', () => {
     expect(client.getInstructions()).toBe(instructions);
     expect(instructions).toMatch(/^genome-nexus-mcp annotates human variants with the Genome Nexus API, on GRCh37 \(www\.genomenexus\.org\) and GRCh38 \(grch38\.genomenexus\.org\)\.\n/);
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(['annotate_variant']);
+    expect(tools.map((t) => t.name)).toEqual(['annotate_variant', 'get_server_info']);
     const tool = tools[0];
     expect(tool?.description).toBe(ANNOTATE_VARIANT_DESCRIPTION);
     for (const text of [instructions, ANNOTATE_VARIANT_DESCRIPTION]) {
@@ -284,5 +284,56 @@ describe('output schema', () => {
     const client = new GenomeNexusClient(config, { fetch: replayFetch(), retryDelayMs: 0 });
     const a = await annotateVariant(client, config, args, callDeadline(60_000));
     expect(asAnnotation(annotateVariantOutput.parse(a))).toEqual(a);
+  });
+});
+
+describe('get_server_info tool (A19)', () => {
+  const call = async (args: Record<string, unknown>, env: Record<string, string> = {}, fetch?: FetchLike) =>
+    (await (await connect(env, fetch)).callTool({ name: 'get_server_info', arguments: args })) as CallToolResult;
+
+  it('is read-only and advertises the schema it validates with', async () => {
+    const { tools } = await (await connect({}, noUpstream)).listTools();
+    const tool = tools.find((t) => t.name === 'get_server_info');
+    expect(tool?.description).toBe(GET_SERVER_INFO_DESCRIPTION);
+    expect(tool?.annotations).toMatchObject({ readOnlyHint: true, idempotentHint: true, destructiveHint: false });
+    const withoutDialect = (schema: object) => Object.fromEntries(Object.entries(schema).filter(([key]) => key !== '$schema'));
+    expect(withoutDialect(tool?.inputSchema ?? {})).toEqual(withoutDialect(z.toJSONSchema(getServerInfoInput, { io: 'input', target: 'draft-7' })));
+  });
+
+  it('returns structured content that fits its output schema, a summary and the same JSON', async () => {
+    const r = await call({});
+    expect(r.isError).toBeUndefined();
+    expect(getServerInfoOutput.parse(r.structuredContent)).toEqual(r.structuredContent);
+    const [summary, copy] = r.content as { text: string }[];
+    expect(summary?.text).toMatch(/^GRCh37 \(www\.genomenexus\.org\): reachable; Genome Nexus \d+\.\d+[^;]*; VEP cache 116; data sources: /);
+    expect(summary?.text).toContain('\nGRCh38 (grch38.genomenexus.org): reachable;');
+    expect(summary?.text).toContain('Note (GRCh38): GRCh38 results come from older');
+    expect(JSON.parse(copy?.text ?? '')).toEqual(r.structuredContent);
+  });
+
+  it('summarizes a turned-off build and an unreachable one', async () => {
+    const off = await call({}, { GENOME_NEXUS_BASE_URL_GRCH38: 'disabled' });
+    expect((off.content as { text: string }[])[0]?.text).toContain('\nGRCh38: turned off on this server.');
+    const down: FetchLike = (url, init) => (new URL(url).host === 'www.genomenexus.org' ? Promise.resolve(new Response('', { status: 500 })) : replayFetch()(url, init));
+    const r = await call({}, {}, down);
+    const text = (r.content as { text: string }[])[0]?.text ?? '';
+    expect(text).toMatch(/^GRCh37 \(www\.genomenexus\.org\): not reachable \(UPSTREAM_ERROR\)\.\n/);
+    expect(text).toContain('Warning: Genome Nexus for GRCh37 (www.genomenexus.org) could not be reached: UPSTREAM_ERROR.');
+  });
+
+  it('returns INVALID_INPUT for an unknown argument or build, without calling upstream (X1)', async () => {
+    for (const args of [{ build: 'GRCh37' }, { genome_build: 'hg19' }]) {
+      const r = await call(args, {}, noUpstream);
+      expect(r.isError).toBe(true);
+      expect((r.content as { text: string }[])[0]?.text).toMatch(/^INVALID_INPUT: /);
+    }
+  });
+
+  it('names the build in an error for a named build (B4, B9)', async () => {
+    const r = await call({ genome_build: 'GRCh38' }, { GENOME_NEXUS_BASE_URL_GRCH38: 'disabled' }, noUpstream);
+    expect(r.isError).toBe(true);
+    const text = (r.content as { text: string }[])[0]?.text ?? '';
+    expect(text).toMatch(/^BUILD_UNAVAILABLE: /);
+    expect(text).toContain('Build: GRCh38 (as given).');
   });
 });
