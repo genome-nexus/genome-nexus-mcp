@@ -127,7 +127,7 @@ async function transcriptRecord(client: GenomeNexusClient, build: Build, id: str
     const versionNote =
       has === null
         ? ` Genome Nexus on ${build} reports no version for ${bare}, so it can't be confirmed to be version ${asked}; residue numbers can differ between versions.`
-        : has === asked
+        : Number(has) === Number(asked)
           ? ''
           : ` Genome Nexus on ${build} has version ${has} of ${bare}, not ${asked}; residue numbers can differ between versions.`;
     warnings.push(`${id} was looked up as ${bare}, without its version, because Genome Nexus's transcript lookup answers every versioned ID as unknown.${versionNote}`);
@@ -165,7 +165,7 @@ async function named(client: GenomeNexusClient, build: Build, transcriptId: stri
     if (accession !== null) names.set(accession, { name: text(e['name']), description: text(e['description']) });
   }
   const missing = accessions.filter((a) => !names.has(a));
-  // Seen live on both builds (2026-12-14): the Pfam endpoint leaves out an accession it doesn't know (PF99999).
+  // Recorded on both builds: the Pfam endpoint leaves out an accession it doesn't know (PF99999).
   if (missing.length > 0) warnings.push(`Genome Nexus's Pfam data has no entry for ${missing.join(', ')}, so ${missing.length === 1 ? 'its name is' : 'their names are'} unknown.`);
   return parsed
     .map((d) => ({ accession: d.accession, name: names.get(d.accession)?.name ?? null, description: names.get(d.accession)?.description ?? null, start: d.start, end: d.end }))
