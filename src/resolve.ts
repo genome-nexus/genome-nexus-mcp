@@ -1,0 +1,60 @@
+// Gene plus protein or cDNA change (spec §4): resolved through the selected isoform's transcript
+// (I2), found with /ensembl/canonical-transcript/hgnc/{symbol}, which also resolves synonyms to the
+// official symbol (F23) and answers an unknown symbol with HTTP 404 and a JSON message (I7).
+import { path, type Deadline, type GenomeNexusClient } from './client.js';
+import type { Build, IsoformSource } from './config.js';
+import { GnError } from './errors.js';
+import { record, text } from './fields.js';
+
+export interface GeneTranscript {
+  /** The official symbol upstream gives, which may differ from the one asked for. */
+  readonly symbol: string | null;
+  readonly transcriptId: string;
+  readonly proteinId: string | null;
+}
+
+const THREE: Readonly<Record<string, string>> = {
+  A: 'Ala', R: 'Arg', N: 'Asn', D: 'Asp', C: 'Cys', Q: 'Gln', E: 'Glu', G: 'Gly', H: 'His', I: 'Ile',
+  L: 'Leu', K: 'Lys', M: 'Met', F: 'Phe', P: 'Pro', S: 'Ser', T: 'Thr', W: 'Trp', Y: 'Tyr', V: 'Val',
+};
+const TOKEN = /Ala|Arg|Asn|Asp|Cys|Gln|Glu|Gly|His|Ile|Leu|Lys|Met|Phe|Pro|Ser|Thr|Trp|Tyr|Val|Ter|delins|del|ins|dup|fs|[A-Z]|[0-9]+|[*=_()]/g;
+
+/** A protein change with three-letter amino acids (I2): `p.V600E` → `p.Val600Glu`; `*`, `=`, `fs` and the like are kept. */
+export function threeLetter(change: string): string {
+  const body = change.startsWith('p.') ? change.slice(2) : change;
+  return `p.${body.replace(TOKEN, (t) => THREE[t] ?? t)}`;
+}
+
+/** The selected isoform source's transcript for a gene symbol; `NOT_FOUND` for an unknown symbol (I7). */
+export async function geneTranscript(
+  client: GenomeNexusClient,
+  build: Build,
+  gene: string,
+  isoform: IsoformSource,
+  deadline: Deadline,
+): Promise<GeneTranscript> {
+  let body: Record<string, unknown>;
+  try {
+    body = record(await client.request(build, { path: path`/ensembl/canonical-transcript/hgnc/${gene}`, query: { isoformOverrideSource: isoform } }, deadline));
+  } catch (err) {
+    const upstreamText = err instanceof GnError ? err.details.upstreamText : undefined;
+    if (err instanceof GnError && err.details.status === 404 && upstreamText !== undefined && unknownSymbol(upstreamText, gene)) {
+      throw new GnError('NOT_FOUND', `Gene symbol ${gene} is not known to Genome Nexus on ${build}.`, { status: 404, upstreamText });
+    }
+    throw err;
+  }
+  const transcriptId = text(body['transcriptId']);
+  if (transcriptId === null) throw new GnError('UPSTREAM_ERROR', `Genome Nexus (${build}) gave no ${isoform} transcript for gene ${gene}.`);
+  const symbols = body['hugoSymbols'];
+  return { symbol: Array.isArray(symbols) ? text(symbols[0]) : null, transcriptId, proteinId: text(body['proteinId']) };
+}
+
+/** I7: only a JSON `message` ending `not found: {symbol}` says the symbol is unknown. */
+function unknownSymbol(upstreamText: string, gene: string): boolean {
+  try {
+    const message = text(record(JSON.parse(upstreamText))['message']);
+    return message !== null && message.toLowerCase().endsWith(`not found: ${gene.toLowerCase()}`);
+  } catch {
+    return false;
+  }
+}

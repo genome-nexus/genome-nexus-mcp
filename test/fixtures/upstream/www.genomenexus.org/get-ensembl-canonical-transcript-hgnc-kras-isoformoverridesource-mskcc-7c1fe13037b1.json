@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://www.genomenexus.org/ensembl/canonical-transcript/hgnc/KRAS?isoformOverrideSource=mskcc",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"transcriptId\":\"ENST00000311936\",\"transcriptIdVersion\":\"3\",\"geneId\":\"ENSG00000133703\",\"refseqMrnaId\":\"NM_004985\",\"ccdsId\":\"CCDS8702\",\"hugoSymbols\":[\"KRAS\"],\"proteinId\":\"ENSP00000308495\",\"proteinLength\":188,\"pfamDomains\":[{\"pfamDomainId\":\"PF00071\",\"pfamDomainStart\":5,\"pfamDomainEnd\":164}],\"exons\":[{\"exonId\":\"ENSE00002456976\",\"exonStart\":25357723,\"exonEnd\":25362845,\"rank\":5,\"strand\":-1,\"version\":1},{\"exonId\":\"ENSE00001644818\",\"exonStart\":25378548,\"exonEnd\":25378707,\"rank\":4,\"strand\":-1,\"version\":1},{\"exonId\":\"ENSE00001719809\",\"exonStart\":25380168,\"exonEnd\":25380346,\"rank\":3,\"strand\":-1,\"version\":1},{\"exonId\":\"ENSE00000936617\",\"exonStart\":25398208,\"exonEnd\":25398329,\"rank\":2,\"strand\":-1,\"version\":1},{\"exonId\":\"ENSE00001189804\",\"exonStart\":25403685,\"exonEnd\":25403865,\"rank\":1,\"strand\":-1,\"version\":4}],\"utrs\":[{\"type\":\"three_prime_UTR\",\"start\":25357723,\"end\":25362728,\"strand\":-1},{\"type\":\"five_prime_UTR\",\"start\":25398319,\"end\":25398329,\"strand\":-1},{\"type\":\"five_prime_UTR\",\"start\":25403685,\"end\":25403865,\"strand\":-1}],\"uniprotId\":\"P01116-2\"}"
+  }
+}

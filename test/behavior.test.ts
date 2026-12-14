@@ -29,6 +29,9 @@ const CALLS: Readonly<Record<string, Record<string, unknown>>> = {
   'include-grch38': { variant: '7:g.140753336A>T', genome_build: 'GRCh38', include: ['clinvar', 'hotspots'] },
   'include-more-grch37': { variant: '7:g.140453139G>A', genome_build: 'GRCh37', include: ['population_frequency', 'ptms', 'mutation_assessor'] },
   'unparseable-variant': { variant: 'BRAF is mutated', genome_build: 'GRCh37' },
+  'gene-protein-default-build': { variant: 'BRAF V600E' },
+  'gene-protein-grch38': { variant: 'BRAF V600E', genome_build: 'GRCh38', include: ['clinvar'] },
+  'gene-cdna-grch37': { variant: 'BRAF c.1799T>A', genome_build: 'GRCh37' },
 };
 
 describe('behaviour snapshots', () => {
