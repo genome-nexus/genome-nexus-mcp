@@ -11,7 +11,7 @@
 // edits to .git/config made without git config (shell redirection, or the Write and Edit tools, which this
 // hook doesn't see),
 // and shell syntax this tokenizer doesn't model.
-// The SHA check (#75) reads text in the command and in the files named by -F key=@file and --input; it doesn't see a body
+// The SHA check (#75) reads text in the command and in the files named by -F key=@file, --input, $(cat file) and $(< file); it doesn't see a body
 // read from stdin through a redirect or a pipe from a file (cat f | gh api --input -), held in a variable, or in a file
 // it can't find (written earlier in a directory it can't track), and it checks only full 40-character SHAs, not short
 // ones or those in commit messages. Four review rounds kept finding new forms; the ruleset on
@@ -325,22 +325,27 @@ export function parseGhApi(args) {
 // memory and got them wrong (AGENTS.md, "Description matches the diff"; #58, #64, #65, #74).
 const FULL_SHA = /(?<![0-9A-Za-z])[0-9a-fA-F]{40}(?![0-9A-Za-z])/g;
 // A SHA marked as another repository's: owner/repo@sha, a github.com commit, tree or blob URL, or an API path.
-const OTHER_REPO = /(?:([\w.-]+\/[\w.-]+)@|github\.com\/([\w.-]+\/[\w.-]+)\/(?:commits?|tree|blob|pull\/\d+\/commits)\/|repos\/([\w.-]+\/[\w.-]+)\/(?:commits|git\/(?:commits|trees|blobs))\/)$/;
+const OTHER_REPO = /(?:(?<![\w.\/-])([\w.-]+\/[\w.-]+)@|github\.com\/([\w.-]+\/[\w.-]+)\/(?:commits?|tree|blob|pull\/\d+\/commits|compare\/(?:[0-9a-fA-F]{40}\.{2,3})?)\/?|repos\/([\w.-]+\/[\w.-]+)\/(?:commits|git\/(?:commits|trees|blobs))\/)$/;
+// owner/repo@ looks like a branch (origin/main@sha, claude/topic@sha), which is no mark of another repository.
+const BRANCH_OWNER = /^(origin|upstream|claude|refs|heads|remotes|feature|fix)$/i;
+// Total time for GitHub lookups in one decision; past it, a SHA counts as unresolved, so the hook stays within its timeout.
+const SHA_LOOKUP_BUDGET_MS = 20000;
 export function unresolvedShas(texts, ctx) {
   let origin = '';
   try { origin = ctx.originRepo(); } catch { /* every marked SHA then counts as another repository's */ }
   const known = new Map();
   const bad = [];
+  const deadline = Date.now() + SHA_LOOKUP_BUDGET_MS;
   for (const text of texts) {
     const t = String(text ?? '');
     for (const m of t.matchAll(FULL_SHA)) {
       const mark = t.slice(Math.max(0, m.index - 200), m.index).match(OTHER_REPO);
       const repo = (mark?.[1] ?? mark?.[2] ?? mark?.[3] ?? '').toLowerCase();
-      if (repo && repo !== origin) continue;
+      if (repo && repo !== origin && !(mark[1] && BRANCH_OWNER.test(repo.split('/')[0]))) continue;
       const sha = m[0].toLowerCase();
       if (!known.has(sha)) {
         let ok = false;
-        try { ok = Boolean(ctx.commitExists(sha)); } catch { /* unresolved */ }
+        try { ok = Date.now() < deadline && Boolean(ctx.commitExists(sha)); } catch { /* unresolved */ }
         known.set(sha, ok);
         if (!ok) bad.push(sha);
       }
@@ -357,13 +362,16 @@ function checkShas(texts, ctx) {
 // One not found yet is taken to be written by this command, whose text is checked anyway.
 function readPostFiles(files, ctx) {
   const dirs = [...(ctx.cwds ?? []).filter(Boolean).reverse(), ctx.cwd].filter(Boolean);
-  return files.map((f) => {
-    for (const p of isAbsolute(f) ? [f] : dirs.map((d) => resolve(d, f))) {
-      try { if (existsSync(p)) return readFileSync(p, 'utf8'); } catch { /* try the next */ }
-    }
-    return '';
+  const home = ctx.home ?? homedir();
+  return files.flatMap((f) => {
+    const g = f.replace(/^(~|\$HOME|\$\{HOME\})(?=\/|$)/, home);
+    return [...new Set(isAbsolute(g) ? [g] : dirs.map((d) => resolve(d, g)))].map((p) => {
+      try { return existsSync(p) ? readFileSync(p, 'utf8') : ''; } catch { return ''; }
+    });
   });
 }
+// Files a command reads into its text by substitution: $(cat path) and $(< path), quoted or not.
+export const substitutedFiles = (command) => [...String(command ?? '').matchAll(/\$\(\s*(?:cat\s+(?:--\s+)?|<\s*)(["']?)([^"'()\s]+)\1\s*\)/g)].map((m) => m[2]);
 
 const R = 'repos/[^/]+/[^/]+';
 const re = (s) => new RegExp(`^${R}/${s}$`);
@@ -396,7 +404,8 @@ function checkGhApi(args, ctx) {
   const r = checkGhApiAccess(args, ctx);
   const { method, files } = parseGhApi(args);
   if (r?.decision === 'deny' || method === 'GET' || method === 'HEAD') return r;
-  return checkShas([ctx.command ?? args.join(' '), ...readPostFiles(files, ctx)], ctx) ?? r;
+  const command = ctx.command ?? args.join(' ');
+  return checkShas([command, ...readPostFiles([...files, ...substitutedFiles(command)], ctx)], ctx) ?? r;
 }
 
 function checkGhApiAccess(args, ctx) {
@@ -859,7 +868,7 @@ function defaultContext(cwd) {
       } catch { /* ask GitHub */ }
       const repo = this.originRepo();
       return Boolean(repo) && execFileSync('gh', ['api', `repos/${repo}/commits/${sha}`, '--jq', '.sha'],
-        { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] }).trim() === sha;
+        { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim() === sha;
     },
   };
 }

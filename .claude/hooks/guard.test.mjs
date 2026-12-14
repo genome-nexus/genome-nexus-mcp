@@ -418,8 +418,8 @@ test('commit SHAs in posted text must resolve (#75)', async () => {
   const { tmpdir } = await import('node:os');
   const GOOD = '7f15c54ce88bb5d08315a348bca09ea4898cad5f';
   const BAD = 'c5e14246bb76e5d1d1c8b88b2ad2b4bd889d16fa';
-  const c = { ...ctx, commitExists: (sha) => sha === GOOD };
   const tmp = mkdtempSync(join(tmpdir(), 'guard-sha-'));
+  const c = { ...ctx, home: tmp, commitExists: (sha) => sha === GOOD };
   try {
     writeFileSync(join(tmp, 'good.md'), `Round 1, head ${GOOD}.`);
     writeFileSync(join(tmp, 'bad.md'), `Round 1, head ${BAD}.`);
@@ -430,6 +430,8 @@ test('commit SHAs in posted text must resolve (#75)', async () => {
       `cd ${tmp} && ${post} -F body=@good.md`,
       `${post} -f body="ported from jjgao/agent-workflow-template@${BAD}"`,
       `${post} -f body="see https://github.com/other/repo/commit/${BAD}"`,
+      `${post} -f body="https://github.com/other/repo/compare/${BAD}...${BAD}"`,
+      `${post} -f body="$(cat ${join(tmp, 'good.md')})"`,
       `${post} -f body="digest ${BAD}${BAD.slice(0, 24)}"`, `${post} -f body="x${BAD}"`,
       `gh api repos/o/r/commits/${BAD}`, `git show ${BAD}`,
       `${post} -F body=@- <<'X'\nhead ${GOOD}\nX`,
@@ -448,6 +450,10 @@ test('commit SHAs in posted text must resolve (#75)', async () => {
       `gh api -X POST repos/o/r/pulls -f title=t -f head=claude/x -f base=main -f body="head ${BAD}"`,
       `gh api -X PATCH repos/o/r/pulls/3 -f body="head ${BAD}"`,
       `gh api -X PUT repos/o/r/pulls/3/merge -f merge_method=squash -f sha=${BAD}`,
+      `${post} -f body="$(cat ${join(tmp, 'bad.md')})"`, `${post} -f body="$(< ${join(tmp, 'bad.md')})"`,
+      `cd ${tmp} && ${post} -f body="$(cat bad.md)"`, `${post} -f body="$(cat '${join(tmp, 'bad.md')}')"`,
+      `${post} -f body="reviewed claude/topic@${BAD}"`, `${post} -f body="origin/main@${BAD}"`,
+      `${post} -F body=@~/bad.md`,
     ];
     for (const cmd of denied) assert.equal(d(cmd, c), 'deny', cmd);
     assert.equal(decide(`gh api -X PUT repos/o/r/pulls/3/merge -f sha=${GOOD}`, c)?.decision, 'ask');
