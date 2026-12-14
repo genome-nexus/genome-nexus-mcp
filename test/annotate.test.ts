@@ -39,6 +39,16 @@ function fake(body: (url: string) => unknown) {
   return { fetch, urls };
 }
 
+/** Recorded responses with every entrezGeneId replaced by `value`, since every recorded one is digits (#136). */
+function entrezAs(value: string): FetchLike {
+  const replay = replayFetch();
+  return async (url, init) => {
+    const res = await replay(url, init);
+    const text = (await res.text()).replace(/"entrezGeneId":"[0-9]+"/g, `"entrezGeneId":${JSON.stringify(value)}`);
+    return new Response(text, { status: res.status, headers: res.headers });
+  };
+}
+
 describe('annotateVariant on recorded responses', () => {
   it('annotates genomic HGVS on GRCh37 with the default fields and provenance (q01: A1, B4, B5, E1, A9)', async () => {
     const a = await annotate({ variant: '7:g.140453136A>T', genome_build: 'GRCh37' });
@@ -660,6 +670,13 @@ describe('annotateVariant input and errors', () => {
     const e = await failure(annotateVariant(client, config, { variant: '7:g.1A>T', genome_build: 'GRCh37' }, callDeadline(100)));
     expect(e.code).toBe('UPSTREAM_TIMEOUT');
     expect(e.details).toMatchObject({ build: 'GRCh37', buildDefaulted: false });
+  });
+
+  it("reports no Entrez gene ID when the annotation's entrezGeneId isn't one (#136)", async () => {
+    // Faked: every recorded entrezGeneId is digits, so BRAF's recording is given "NaN".
+    const a = await annotate({ variant: '7:g.140453136A>T', genome_build: 'GRCh37' }, {}, entrezAs('NaN'));
+    expect(a.gene).toEqual({ symbol: 'BRAF', entrez_id: null });
+    expect(a.transcript.transcript_id).toBe('ENST00000288602');
   });
 
   it('drops fields it does not declare and gives nulls for missing ones (X2)', async () => {
@@ -1569,6 +1586,13 @@ describe('rsID input on recorded responses (T3.3)', () => {
     expect(a.provenance).toMatchObject({ build, transcript_id: transcript, isoform_source: 'mskcc' });
     expect(a.provenance.data_notes).toHaveLength(build === 'GRCh38' ? 2 : 0);
     expect(a.warnings[0]).toContain(`rs113488022 has 3 alternate alleles on ${build} in BRAF: 7,${start},${start},A,C (p.V600G)`);
+  });
+
+  it("reports no Entrez gene ID when the dbSNP summary's entrezGeneId isn't one (I6, #136)", async () => {
+    // Faked: every recorded entrezGeneId is digits, so rs113488022's recording is given "NaN".
+    const a = await annotate({ variant: 'rs113488022', genome_build: 'GRCh37' }, {}, entrezAs('NaN'));
+    expect(a.status).toBe('needs_disambiguation');
+    expect(a.gene).toEqual({ symbol: 'BRAF', entrez_id: null });
   });
 
   it('leaves enrichments and transcript rows out of an rsID with several alleles, saying why (I6)', async () => {

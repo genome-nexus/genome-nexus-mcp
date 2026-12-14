@@ -9,7 +9,7 @@ import type { Build, Config, IsoformSource } from './config.js';
 import { INCLUDES, dataSources, type Enrichments, type Include } from './enrich.js';
 import { GnError } from './errors.js';
 import { num, record, text } from './fields.js';
-import { parseVariant, type VariantInput } from './input.js';
+import { parseVariant, upstreamEntrezId, type VariantInput } from './input.js';
 import { THREE } from './resolve.js';
 import { ALPHAMISSENSE_NOTE, GRCH38_NOTE, upstreamHost, version, versionOf } from './provenance.js';
 
@@ -101,7 +101,7 @@ async function rsidSite(client: GenomeNexusClient, build: Build, rsid: string, i
       };
     }),
     gene: text(summary['hugoGeneSymbol']),
-    entrezId: text(summary['entrezGeneId']),
+    entrezId: upstreamEntrezId(text(summary['entrezGeneId'])),
     transcriptId,
     refseqId: text(summary['refSeq']),
   };

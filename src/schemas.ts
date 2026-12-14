@@ -3,8 +3,7 @@ import * as z from 'zod';
 import { BUILDS, ISOFORMS } from './config.js';
 import { ERROR_CODES } from './errors.js';
 import { INCLUDES } from './enrich.js';
-import { ENTREZ_ID } from './genelookup.js';
-import { GENE_SYMBOL } from './input.js';
+import { ENTREZ_ID, GENE_SYMBOL } from './input.js';
 
 const BUILD = z
   .enum(BUILDS, { error: 'genome_build must be "GRCh37" or "GRCh38".' })

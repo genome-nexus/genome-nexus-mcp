@@ -6,7 +6,7 @@
 import { path, type Deadline, type GenomeNexusClient, type UpstreamPath } from './client.js';
 import type { Build, Config, IsoformSource } from './config.js';
 import { GnError } from './errors.js';
-import { isCoordinateInput, parseVariant, type VariantInput } from './input.js';
+import { isCoordinateInput, parseVariant, upstreamEntrezId, type VariantInput } from './input.js';
 import { INCLUDES, dataSources, enrichments, sentBlocks, upstreamFields, type DataSource, type Enrichments, type Include } from './enrich.js';
 import { mayCrossCheck, mskccSummary, startCrossCheck, withCrossCheck } from './hotspots.js';
 import { num, record, text } from './fields.js';
@@ -302,7 +302,7 @@ async function annotate(
       alt: strandUnsure ? null : allele(location['variantAllele']),
       type: text(summary['variantType']),
     },
-    gene: { symbol: gene, entrez_id: text(selected['entrezGeneId']) },
+    gene: { symbol: gene, entrez_id: upstreamEntrezId(text(selected['entrezGeneId'])) },
     transcript: {
       transcript_id: transcriptId,
       refseq_id: text(selected['refSeq']),
