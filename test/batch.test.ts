@@ -2,6 +2,7 @@
 // plus fakes for chunking, concurrency, the time budget and the wrong-build stop, which no recording shows.
 import { describe, expect, it } from 'vitest';
 import { annotateBatch, CHUNK_SIZE, summarizeBatch, type BatchArgs } from '../src/batch.js';
+import { batchReference } from '../src/numbering.js';
 import { GenomeNexusClient, type FetchLike } from '../src/client.js';
 import { loadConfig } from '../src/config.js';
 import { GnError } from '../src/errors.js';
@@ -146,6 +147,18 @@ describe('annotate_variants_batch on recorded responses', () => {
     // F18: the gene row's genomic HGVS came from complemented alleles.
     expect(r.rows[1]?.annotation?.warnings[0]).toMatch(/^Upstream gave the alleles of BRAF p\.V600E on the transcript strand/);
   });
+
+  it("checks a row with no genomic HGVS by the variant it was annotated by, as annotate_variant does (A8, I5a)", async () => {
+    const { fetch, calls } = logged(replayFetch());
+    const r = await batch({ variants: ['BRAF c.1799_1800delinsAA'], genome_build: 'GRCh38' }, {}, fetch);
+    expect(r.rows[0]?.annotation?.variant.hgvsg).toBeNull();
+    expect(calls.filter((c) => c.method === 'POST').map((c) => [new URL(c.url).pathname, new URL(c.url).searchParams.get('isoformOverrideSource'), c.body])).toEqual([
+      ['/annotation', 'uniprot', ['ENST00000646891:c.1799_1800delinsAA']],
+    ]);
+    expect(r.rows[0]?.annotation?.warnings).toContain(
+      'Protein numbering differs between isoforms: p.V600E on ENST00000646891 (mskcc) is p.V640E on ENST00000288602 (uniprot). Use the protein change that matches the transcript your source uses.',
+    );
+  });
 });
 
 describe('annotate_variants_batch limits and errors', () => {
@@ -218,9 +231,9 @@ describe('annotate_variants_batch limits and errors', () => {
     };
     const variants = Array.from({ length: 60 }, (_, i) => `7:g.${140453000 + i}A>T`);
     const r = await batch({ variants, genome_build: 'GRCh37' }, { GENOME_NEXUS_UPSTREAM_CONCURRENCY: '2' }, slow);
-    // The batch requests, then A8's reference request in the same chunks.
+    // The batch requests in chunks, then A8's one reference request for every row.
     expect(sizes.filter(([source]) => source === 'mskcc').map(([, n]) => n).sort((a, b) => b - a)).toEqual([25, 25, 10]);
-    expect(sizes.filter(([source]) => source === 'uniprot').map(([, n]) => n).sort((a, b) => b - a)).toEqual([25, 25, 10]);
+    expect(sizes.filter(([source]) => source === 'uniprot').map(([, n]) => n)).toEqual([60]);
     expect(most).toBe(2);
     expect(r.rows.map((row) => row.input)).toEqual(variants);
     expect(r.rows.every((row) => row.status === 'annotated')).toBe(true);
@@ -389,15 +402,30 @@ describe('annotate_variants_batch protein numbering (A8)', () => {
     ]);
   });
 
-  it('marks a row unchecked, with no reference request, when upstream gives it no HGVS-g (A8)', async () => {
+  it('checks a row upstream gives no HGVS-g by the variant it was annotated by (A8)', async () => {
     const { fetch, calls } = logged((url, init) =>
       init.method === 'POST' && new URL(url).searchParams.get('isoformOverrideSource') === 'mskcc'
         ? Promise.resolve(json((JSON.parse(String(init.body)) as string[]).map((v) => ({ ...annotated(v), hgvsg: null }))))
         : a8Fake()(url, init),
     );
     const r = await batch({ variants: ['7:g.1A>T'], genome_build: 'GRCh37' }, {}, fetch);
-    expect(r.rows[0]?.annotation?.warnings).toEqual(["Protein numbering wasn't checked against the uniprot transcript (upstream's default): the variant has no genomic HGVS to look it up by."]);
-    expect(calls.filter((c) => new URL(c.url).searchParams.get('isoformOverrideSource') === 'uniprot')).toEqual([]);
+    expect(r.rows.map((row) => row.annotation?.warnings)).toEqual([[NUMBERING]]);
+    expect(calls.filter((c) => new URL(c.url).searchParams.get('isoformOverrideSource') === 'uniprot').map((c) => c.body)).toEqual([['7:g.1A>T']]);
+  });
+
+  it('marks a row unchecked, with no reference request, when it has no variant to look the reference up by (A8)', async () => {
+    let asked = false;
+    const ids = { transcriptId: 'ENST1', proteinChange: 'p.V600E', gene: 'BRAF' };
+    const fetchReference = () => {
+      asked = true;
+      return Promise.resolve({});
+    };
+    expect(await batchReference(fetchReference, ids, null, 'mskcc')).toEqual({
+      note: "Protein numbering wasn't checked against the uniprot transcript (upstream's default): the variant has no genomic HGVS to look it up by.",
+      other: null,
+    });
+    expect(await batchReference(fetchReference, { ...ids, proteinChange: null }, null, 'uniprot')).toEqual({ note: null, other: null });
+    expect(asked).toBe(false);
   });
 
   it('marks the rows unchecked when the reference answer comes in an unexpected form (A8)', async () => {

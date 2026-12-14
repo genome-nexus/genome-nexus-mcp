@@ -101,15 +101,22 @@ function allele(value: unknown): string | null {
 }
 
 function annotationPath(input: VariantInput, gene: GeneTranscript | null): UpstreamPath {
-  if (input.kind === 'genomic_hgvs') return path`/annotation/${input.hgvsg}`;
   if (input.kind === 'coordinates') {
     return path`/annotation/genomic/${[input.chromosome, input.start, input.end, input.ref, input.alt].join(',')}`;
   }
+  const variant = annotationQuery(input, gene);
+  if (variant === null) throw new Error('rsID input is resolved to coordinates first (I6).');
+  return path`/annotation/${variant}`;
+}
+
+/** The variant upstream's `/annotation/{variant}` annotates for this input; null for coordinates and rsIDs. */
+function annotationQuery(input: VariantInput, gene: GeneTranscript | null): string | null {
+  if (input.kind === 'genomic_hgvs') return input.hgvsg;
   // I2: through the selected isoform's transcript, `ENSP…:p.` with three-letter codes or `ENST…:c.`.
-  if (input.kind === 'gene_protein' && gene?.proteinId != null) return path`/annotation/${`${gene.proteinId}:${threeLetter(input.change)}`}`;
-  if (input.kind === 'gene_cdna' && gene !== null) return path`/annotation/${`${gene.transcriptId}:${input.change}`}`;
-  if (input.kind === 'transcript_hgvs') return path`/annotation/${input.hgvs}`;
-  throw new Error('rsID input is resolved to coordinates first (I6).');
+  if (input.kind === 'gene_protein' && gene?.proteinId != null) return `${gene.proteinId}:${threeLetter(input.change)}`;
+  if (input.kind === 'gene_cdna' && gene !== null) return `${gene.transcriptId}:${input.change}`;
+  if (input.kind === 'transcript_hgvs') return input.hgvs;
+  return null;
 }
 
 function describe(input: VariantInput): string {
@@ -126,8 +133,8 @@ export type GeneInput = Extract<VariantInput, { kind: 'gene_protein' | 'gene_cdn
 export interface AnnotateOptions {
   /** False for I4's candidates: A8 doesn't apply to a needs_disambiguation row (A5 does). */
   readonly checkNumbering?: boolean;
-  /** A batch row's reference annotation, by HGVS-g, from the batch's one reference request (A8). */
-  readonly reference?: ((hgvsg: string, source: IsoformSource) => Promise<unknown>) | undefined;
+  /** A batch row's reference annotation, by HGVS-g or else the variant it was annotated by, from the batch's one reference request (A8). */
+  readonly reference?: ((variant: string, source: IsoformSource) => Promise<unknown>) | undefined;
   /** A batch row's item from a `POST /annotation` (A12), sent with the same query; the row's own main request isn't sent. */
   readonly body?: unknown;
   /** False for batch rows: no diagnostic call to the other build on a reference mismatch (B6). */
@@ -197,7 +204,7 @@ async function annotate(
   };
   // A8's reference request (A5's mskcc summary too) starts as soon as the main one is back, alongside /version.
   // For a gene and change too: with the other isoform source, upstream annotates the same input on that source's transcript.
-  // A batch row's waits for its HGVS-g, and goes in the batch's reference request.
+  // A batch row's waits for its HGVS-g (with none, I5a, the variant it was annotated by, as here), and goes in the batch's reference request.
   const single =
     options.reference === undefined
       ? main.then((r) => {
@@ -265,7 +272,7 @@ async function annotate(
   // A5 starts before A8's reference request is awaited, so a late reference request doesn't hold it up.
   const facts = { variantType: text(summary['variantType']), ref: text(location['referenceAllele']), alt: text(location['variantAllele']) };
   const crossChecking = enriched === null ? null : startCrossCheck(client, build, enriched, { gene, selected, facts }, mskccForA5, deadline);
-  const reference = await (options.reference === undefined ? single : batchReference(options.reference, referenceFor(body), genomic !== null ? genomic.hgvsg : text(body['hgvsg']), isoform));
+  const reference = await (options.reference === undefined ? single : batchReference(options.reference, referenceFor(body), (genomic !== null ? genomic.hgvsg : text(body['hgvsg'])) ?? annotationQuery(input, resolved), isoform));
   if (reference?.note != null) warnings.push(reference.note);
   if (enriched !== null) {
     enriched = await withCrossCheck(build, enriched, { gene, selected, facts, mskcc: mskccForA5 ? mskccSummary(reference?.other ?? null, gene) : null }, crossChecking, warnings);

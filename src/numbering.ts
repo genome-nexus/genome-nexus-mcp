@@ -53,21 +53,22 @@ export interface ReferenceIds {
 }
 
 /**
- * A8 for a batch row: its reference comes from the batch's reference request, by the row's HGVS-g. With
- * no HGVS-g to send (I5a), the numbering isn't checked, with a warning when there is a protein change.
+ * A8 for a batch row: its reference comes from the batch's reference request, by the row's HGVS-g, or, with
+ * none (I5a), by the variant the row was annotated by, as `annotate_variant` sends it. With neither, the
+ * numbering isn't checked, with a warning when there is a protein change.
  */
 export function batchReference(
-  fetch: (hgvsg: string, source: IsoformSource) => Promise<unknown>,
+  fetch: (variant: string, source: IsoformSource) => Promise<unknown>,
   selected: ReferenceIds | null,
-  hgvsg: string | null,
+  variant: string | null,
   isoform: IsoformSource,
 ): Promise<{ readonly note: string | null; readonly other: Reference | null }> | null {
   if (selected === null) return null;
-  if (hgvsg === null) {
+  if (variant === null) {
     const named = isoform === 'uniprot' ? 'the mskcc transcript' : "the uniprot transcript (upstream's default)";
     return Promise.resolve({ note: selected.proteinChange === null ? null : `Protein numbering wasn't checked against ${named}: the variant has no genomic HGVS to look it up by.`, other: null });
   }
-  return numberingWarning((source) => fetch(hgvsg, source), isoform, selected);
+  return numberingWarning((source) => fetch(variant, source), isoform, selected);
 }
 
 /** The reference transcript's change, for A8's note and A5's mskcc numbering. */
