@@ -33,3 +33,15 @@ jobs:
           grep -qx '# todo 0' hook-tests.txt
           # A test file that defines no tests is reported as one passing test named after the file.
           if grep -qE '^ok [0-9]+ - .*\.test\.mjs$' hook-tests.txt; then echo 'A hook test file defines no tests.'; exit 1; fi
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Container image (T6.3) - builds, serves /mcp, non-root, no npm, yarn, compiler or dev dependencies, stops on SIGTERM
+        run: node scripts/container-check.mjs

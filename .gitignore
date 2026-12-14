@@ -4,3 +4,4 @@ coverage/
 .claude/.stop-check-pass
 .claude/.deps-installed
 .claude/worktrees/
+live/
