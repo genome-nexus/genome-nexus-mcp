@@ -2,7 +2,7 @@
 // candidate's annotation shares, chosen in session: null, or unavailable for an enrichment, where
 // they differ; and the candidates, for the agent to choose from. Ambiguity is not an error.
 import type { Annotation, Prediction, TranscriptRow } from './annotate.js';
-import { sourcesOf, type Enrichments, type Include } from './enrich.js';
+import { GRCH38_HOTSPOTS_MISSED, sourcesOf, type Enrichments, type Include } from './enrich.js';
 import { isCrossCheckWarning } from './hotspots.js';
 
 /** Data about the exact variant, which a needs_disambiguation row leaves out. */
@@ -40,10 +40,10 @@ export function disambiguation(rows: readonly Annotation[], found: readonly stri
   if (first.transcripts !== undefined && transcripts === undefined) {
     warnings.push('The candidates give different transcripts, so transcripts "all" is not given; annotate one candidate for it.');
   }
-  // A5's warnings describe one candidate's hotspots, so they go when the candidates' hotspots differ.
+  // A5's and A3's GRCh38 hotspot warnings describe one candidate's hotspots, so they go when the candidates' hotspots differ.
   const differ = includes.includes('hotspots') && agreed((a) => a.enrichments?.hotspots) === undefined;
   for (const warning of rows.flatMap((a) => a.warnings)) {
-    if (!warnings.includes(warning) && !(differ && isCrossCheckWarning(warning))) warnings.push(warning);
+    if (!warnings.includes(warning) && !(differ && (isCrossCheckWarning(warning) || warning === GRCH38_HOTSPOTS_MISSED))) warnings.push(warning);
   }
   const sources = new Map(rows.flatMap((a) => a.provenance.data_sources).filter((d) => !hidden.has(d.source)).map((d) => [d.source, d]));
   const link = agreed((a) => a.oncokb_link);

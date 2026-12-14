@@ -1733,6 +1733,11 @@ describe('the hotspot cross-check (A5, T3.4)', () => {
     expect(row.warnings).toEqual(["The candidates' hotspots results differ, so they are unavailable here; annotate one candidate for them."]);
     // When they agree, the shared warning stays.
     expect(disambiguation([found, found], ['a', 'b'], ['hotspots'], []).warnings).toEqual(found.warnings);
+    // On GRCh38, A3's "may be wrong" warning from a candidate left none found goes too.
+    const possible = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh38', include: ['hotspots'] }, {}, upstream([{ transcriptId: 'ENST1', hotspots: [v600('ENST1')] }]).fetch);
+    const none38 = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh38', include: ['hotspots'] }, {}, upstream([]).fetch);
+    expect(none38.warnings.join(' ')).toContain('known to miss hotspots');
+    expect(disambiguation([possible, none38], ['a', 'b'], ['hotspots'], []).warnings).toEqual(["The candidates' hotspots results differ, so they are unavailable here; annotate one candidate for them."]);
   });
 
   it("doesn't wait for A8's reference request: a late one leaves the cross-check to finish and the call to succeed (A5, A8, E5b)", async () => {
