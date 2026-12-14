@@ -12,11 +12,15 @@ import {
   annotateVariantAdvertisedInput,
   annotateVariantInput,
   annotateVariantOutput,
+  getCancerHotspotsAdvertisedInput,
+  getCancerHotspotsInput,
+  getCancerHotspotsOutput,
   getServerInfoAdvertisedInput,
   getServerInfoInput,
   getServerInfoOutput,
 } from './schemas.js';
 import { serverInfo, type ServerInfo } from './serverinfo.js';
+import { geneHotspots, type GeneHotspotsResult } from './genehotspots.js';
 import { changeLabel } from './rsid.js';
 
 export const RESEARCH_USE = 'For research use only; not a diagnostic device. Do not use its output for clinical decisions.';
@@ -65,6 +69,12 @@ export const GET_SERVER_INFO_DESCRIPTION = [
   'Use it to answer which build has a data source or which version it uses, or to check that a build is up before annotating.',
 ].join(' ');
 
+export const GET_CANCER_HOTSPOTS_DESCRIPTION = [
+  "List a gene's cancer hotspots (Cancer Hotspots and 3D Hotspots): each hotspot residue with its type, tumour count and the transcript it is keyed to, across all of the gene's transcripts.",
+  "A hotspot keyed to another transcript than the isoform source's, or any hotspot on GRCh38, may number residues differently; each such hotspot carries a numbering_note. To ask whether one variant is a hotspot, use annotate_variant with include [\"hotspots\"].",
+  'Uses the server\'s default build unless genome_build is given.',
+].join(' ');
+
 const READ_ONLY = { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: true } as const;
 
 export function createServer(config: Config, client: GenomeNexusClient): McpServer {
@@ -91,6 +101,27 @@ export function createServer(config: Config, client: GenomeNexusClient): McpServ
         return success(summarize(result), annotateVariantOutput.parse(result));
       } catch (err) {
         return failure(err, chosen);
+      }
+    },
+  );
+  server.registerTool(
+    'get_cancer_hotspots',
+    {
+      title: "A gene's cancer hotspots",
+      description: GET_CANCER_HOTSPOTS_DESCRIPTION,
+      inputSchema: getCancerHotspotsAdvertisedInput,
+      outputSchema: getCancerHotspotsOutput,
+      annotations: READ_ONLY,
+    },
+    async (raw, extra) => {
+      const parsed = getCancerHotspotsInput.safeParse(raw);
+      if (!parsed.success) return failure(new GnError('INVALID_INPUT', parsed.error.issues.map((i) => i.message).join(' ')));
+      const build = parsed.data.genome_build ?? config.defaultBuild;
+      try {
+        const result = await geneHotspots(client, config, parsed.data, deadlineFor(config, extra.signal));
+        return success(summarizeHotspots(result), getCancerHotspotsOutput.parse(result));
+      } catch (err) {
+        return failure(err, { build, buildDefaulted: parsed.data.genome_build === undefined });
       }
     },
   );
@@ -183,6 +214,19 @@ function summarize(a: Annotation): string {
       : [`${where} on ${build}: ${gene}${change}, ${a.transcript.consequence ?? 'consequence unknown'}, on ${transcript}.`];
   lines.push(...enrichmentLines(a));
   for (const warning of a.warnings) lines.push(`Warning: ${warning}`);
+  return lines.join('\n');
+}
+
+function summarizeHotspots(r: GeneHotspotsResult): string {
+  const build = `${r.provenance.build}${r.provenance.build_defaulted ? ', the configured default' : ''}`;
+  const lines = [
+    r.hotspots.length === 0
+      ? `${r.gene} on ${build}: ${r.note ?? 'no cancer hotspots found.'}`
+      : `${r.gene} on ${build}: ${r.hotspots.length} cancer hotspots (${r.provenance.isoform_source} transcript ${r.provenance.transcript_id}): ${r.hotspots
+          .map((h) => `${h.residue ?? '?'} (${h.type ?? 'type unknown'}, ${h.tumor_count ?? '?'} tumours, on ${h.transcript_id ?? 'an unnamed transcript'}${h.numbering_note === null ? '' : ', numbering may differ'})`)
+          .join('; ')}.`,
+  ];
+  for (const warning of r.warnings) lines.push(`Warning: ${warning}`);
   return lines.join('\n');
 }
 

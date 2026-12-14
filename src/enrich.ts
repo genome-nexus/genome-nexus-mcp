@@ -332,22 +332,10 @@ export interface Carried {
 /**
  * E2: every source whose data the response carries, with upstream's version for it (null if unknown). An
  * enrichment's source is listed only when upstream sent its block, even if that block holds no record.
- * Hotspot hits carry their own data version, which wins over /version's when they agree.
+ * Hotspot hits carry their own data versions, which win over /version's: every version they carry is listed.
  */
 export function dataSources(carried: Carried, enriched: Enrichments | null, sent: readonly Include[], versionBody: unknown): DataSource[] {
-  const v = record(versionBody);
-  const info = new Map<string, string | null>();
-  for (const s of Array.isArray(v['annotationSourcesInfo']) ? v['annotationSourcesInfo'] : []) {
-    const r = record(s);
-    const id = text(r['id']);
-    if (id !== null) info.set(id, text(r['version']));
-  }
-  const cache = text(record(record(v['vep'])['cache'])['version']);
   const hits = enriched?.hotspots?.status === 'found' || enriched?.hotspots?.status === 'possible' ? enriched.hotspots.hits : [];
-  const hitVersion = (three: boolean) => {
-    const versions = new Set(hits.filter((h) => (h.type === '3d') === three).map((h) => h.version));
-    return versions.size === 1 ? [...versions][0] : undefined;
-  };
   const keys: (keyof typeof SOURCES)[] = [
     'vep',
     ...(carried.sift ? (['sift'] as const) : []),
@@ -357,6 +345,28 @@ export function dataSources(carried: Carried, enriched: Enrichments | null, sent
     // Upstream's hotspots block covers both datasets, so "none found" rests on 3D Hotspots too.
     ...(sent.includes('hotspots') ? (['hotspots3d'] as const) : []),
   ];
+  return listSources(keys, hits, versionBody);
+}
+
+/** E2 for get_cancer_hotspots (A18): Cancer Hotspots and 3D Hotspots, whose data the gene's hotspots come from. */
+export function hotspotSources(hits: readonly HotspotHit[], versionBody: unknown): DataSource[] {
+  return listSources(['hotspots', 'hotspots3d'], hits, versionBody);
+}
+
+function listSources(keys: readonly (keyof typeof SOURCES)[], hits: readonly HotspotHit[], versionBody: unknown): DataSource[] {
+  const v = record(versionBody);
+  const info = new Map<string, string | null>();
+  for (const s of Array.isArray(v['annotationSourcesInfo']) ? v['annotationSourcesInfo'] : []) {
+    const r = record(s);
+    const id = text(r['id']);
+    if (id !== null) info.set(id, text(r['version']));
+  }
+  const cache = text(record(record(v['vep'])['cache'])['version']);
+  const hitVersion = (three: boolean) => {
+    const versions = new Set(hits.filter((h) => (h.type === '3d') === three).flatMap((h) => (h.version === null ? [] : [h.version])));
+    // Hits that disagree name every version they carry, rather than /version's one (E2).
+    return versions.size === 0 ? undefined : [...versions].sort().join(', ');
+  };
   return keys.map((k) => {
     const s = SOURCES[k];
     const upstream = s.id === null ? null : (info.get(s.id) ?? null);

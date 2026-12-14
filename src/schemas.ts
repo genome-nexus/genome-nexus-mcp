@@ -3,6 +3,7 @@ import * as z from 'zod';
 import { BUILDS, ISOFORMS } from './config.js';
 import { ERROR_CODES } from './errors.js';
 import { INCLUDES } from './enrich.js';
+import { GENE_SYMBOL } from './input.js';
 
 const BUILD = z
   .enum(BUILDS, { error: 'genome_build must be "GRCh37" or "GRCh38".' })
@@ -269,4 +270,53 @@ export const getServerInfoOutput = z.object({
     }),
   ),
   warnings: z.array(z.string()).describe('Read these before interpreting the result.'),
+});
+
+export const getCancerHotspotsInput = z.strictObject(
+  {
+    gene: z
+      .string({ error: 'gene must be a string, e.g. "BRAF".' })
+      .regex(GENE_SYMBOL, { error: 'gene must be an HGNC gene symbol, e.g. "BRAF".' })
+      .describe('HGNC gene symbol, e.g. "BRAF". Synonyms are resolved to the official symbol.'),
+    genome_build: z
+      .enum(BUILDS, { error: 'genome_build must be "GRCh37" or "GRCh38".' })
+      .optional()
+      .describe('Genome build: "GRCh37" (hg19) or "GRCh38" (hg38). Defaults to the server\'s default build.'),
+    isoform_source: ISOFORM.optional(),
+  },
+  {
+    error: (issue) =>
+      issue.code === 'unrecognized_keys'
+        ? `unknown argument ${issue.keys.map((key) => JSON.stringify(key)).join(', ')}; get_cancer_hotspots takes gene, genome_build and isoform_source.`
+        : undefined,
+  },
+);
+
+export const getCancerHotspotsAdvertisedInput = z
+  .looseObject({})
+  .meta(withoutDialect(z.toJSONSchema(getCancerHotspotsInput, { io: 'input', target: 'draft-7' })));
+
+export const getCancerHotspotsOutput = z.object({
+  gene: z.string().describe('The official gene symbol.'),
+  hotspots: z.array(
+    hotspotHit.extend({
+      numbering_note: nullableString.describe(
+        "Set when this hotspot's residue numbering may differ from the selected transcript's: it is keyed to another transcript, or the build is GRCh38.",
+      ),
+    }),
+  ),
+  note: nullableString.describe('Set when no hotspot was found: an empty list is a result, not an error.'),
+  warnings: z.array(z.string()).describe('Read these before interpreting the result.'),
+  provenance: z.object({
+    build: z.enum(BUILDS),
+    build_defaulted: z.boolean(),
+    upstream_host: z.string(),
+    genome_nexus_version: nullableString,
+    transcript_id: z.string().describe("The selected isoform source's transcript for the gene."),
+    isoform_source: z.enum(ISOFORMS),
+    data_notes: z.array(z.string()),
+    data_sources: z
+      .array(z.object({ source: z.string(), version: nullableString, licence_url: z.string() }))
+      .describe('Each source of data in this response, with the version upstream reports (null when it reports none) and a URL for its licence.'),
+  }),
 });

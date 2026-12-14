@@ -11,8 +11,8 @@ import { loadConfig } from '../src/config.js';
 import { GnError } from '../src/errors.js';
 import { start } from '../src/main.js';
 import { INCLUDES } from '../src/enrich.js';
-import { annotateVariantInput, annotateVariantOutput, getServerInfoInput, getServerInfoOutput } from '../src/schemas.js';
-import { ANNOTATE_VARIANT_DESCRIPTION, GET_SERVER_INFO_DESCRIPTION, createServer, failure, serverInstructions } from '../src/server.js';
+import { annotateVariantInput, annotateVariantOutput, getCancerHotspotsInput, getCancerHotspotsOutput, getServerInfoInput, getServerInfoOutput } from '../src/schemas.js';
+import { ANNOTATE_VARIANT_DESCRIPTION, GET_CANCER_HOTSPOTS_DESCRIPTION, GET_SERVER_INFO_DESCRIPTION, createServer, failure, serverInstructions } from '../src/server.js';
 import { replayFetch } from './support/replay.js';
 
 async function connect(env: Record<string, string> = {}, fetch: FetchLike = replayFetch()) {
@@ -57,7 +57,7 @@ describe('server', () => {
     expect(client.getInstructions()).toBe(instructions);
     expect(instructions).toMatch(/^genome-nexus-mcp annotates human variants with the Genome Nexus API, on GRCh37 \(www\.genomenexus\.org\) and GRCh38 \(grch38\.genomenexus\.org\)\.\n/);
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(['annotate_variant', 'get_server_info']);
+    expect(tools.map((t) => t.name)).toEqual(['annotate_variant', 'get_cancer_hotspots', 'get_server_info']);
     const tool = tools[0];
     expect(tool?.description).toBe(ANNOTATE_VARIANT_DESCRIPTION);
     for (const text of [instructions, ANNOTATE_VARIANT_DESCRIPTION]) {
@@ -335,5 +335,45 @@ describe('get_server_info tool (A19)', () => {
     const text = (r.content as { text: string }[])[0]?.text ?? '';
     expect(text).toMatch(/^BUILD_UNAVAILABLE: /);
     expect(text).toContain('Build: GRCh38 (as given).');
+  });
+});
+
+describe('get_cancer_hotspots tool (A18)', () => {
+  const call = async (args: Record<string, unknown>, fetch?: FetchLike) =>
+    (await (await connect({}, fetch)).callTool({ name: 'get_cancer_hotspots', arguments: args })) as CallToolResult;
+
+  it('is read-only and advertises the schema it validates with', async () => {
+    const { tools } = await (await connect({}, noUpstream)).listTools();
+    const tool = tools.find((t) => t.name === 'get_cancer_hotspots');
+    expect(tool?.description).toBe(GET_CANCER_HOTSPOTS_DESCRIPTION);
+    expect(tool?.annotations).toMatchObject({ readOnlyHint: true, idempotentHint: true, destructiveHint: false });
+    const withoutDialect = (schema: object) => Object.fromEntries(Object.entries(schema).filter(([key]) => key !== '$schema'));
+    expect(withoutDialect(tool?.inputSchema ?? {})).toEqual(withoutDialect(z.toJSONSchema(getCancerHotspotsInput, { io: 'input', target: 'draft-7' })));
+  });
+
+  it('returns structured content that fits its output schema, a summary and the same JSON', async () => {
+    const r = await call({ gene: 'BRAF', genome_build: 'GRCh37' });
+    expect(r.isError).toBeUndefined();
+    expect(getCancerHotspotsOutput.parse(r.structuredContent)).toEqual(r.structuredContent);
+    const [summary, copy] = r.content as { text: string }[];
+    expect(summary?.text).toMatch(/^BRAF on GRCh37: \d+ cancer hotspots \(mskcc transcript ENST00000288602\): /);
+    expect(summary?.text).toContain('V600 (single residue, ');
+    expect(JSON.parse(copy?.text ?? '')).toEqual(r.structuredContent);
+  });
+
+  it('returns INVALID_INPUT for a gene that is not a symbol, a bad build or isoform source, or an unknown argument, without calling upstream (X1)', async () => {
+    for (const args of [{ gene: 'BRAF V600E' }, { gene: '' }, { gene: 'ENST00000288602' }, { gene: 'BRAF', variant: 'x' }, {}, { gene: 'BRAF', genome_build: 'hg19' }, { gene: 'BRAF', isoform_source: 'ensembl' }]) {
+      const r = await call(args, noUpstream);
+      expect(r.isError).toBe(true);
+      expect((r.content as { text: string }[])[0]?.text).toMatch(/^INVALID_INPUT: /);
+    }
+  });
+
+  it('names the default build in an error (B3, B4)', async () => {
+    const r = await call({ gene: 'NOTAGENE1' });
+    expect(r.isError).toBe(true);
+    const text = (r.content as { text: string }[])[0]?.text ?? '';
+    expect(text).toMatch(/^NOT_FOUND: Gene symbol NOTAGENE1 is not known to Genome Nexus on GRCh37\./);
+    expect(text).toContain('Build: GRCh37 (the configured default).');
   });
 });
