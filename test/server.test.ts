@@ -147,6 +147,11 @@ describe('server', () => {
     for (const w of s.warnings) expect(texts(r)[0]).toContain(`Warning: ${w}`);
   });
 
+  it('says Mutation Assessor is unavailable in the summary when upstream sent no block for a missense change (A4, E3)', async () => {
+    const r = await call({ variant: '7:g.140753336A>T', genome_build: 'GRCh38', include: ['ptms', 'mutation_assessor'] });
+    expect(texts(r)[0]).toContain('\nMutation Assessor: unavailable for this call.');
+  });
+
   it('says "The variant" in the summary when upstream gives no location', async () => {
     const fetch: FetchLike = (url) =>
       Promise.resolve(
