@@ -1835,7 +1835,7 @@
             ]
           },
           "isoform_source": {
-            "description": "With gene, which isoform source picks the transcript: \"mskcc\" (default unless configured otherwise) or \"uniprot\". Not used with transcript_id.",
+            "description": "With gene, which isoform source picks the transcript: \"mskcc\" (default unless configured otherwise) or \"uniprot\". Leave it out with transcript_id.",
             "type": "string",
             "enum": [
               "mskcc",
