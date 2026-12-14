@@ -10,7 +10,11 @@
 // config keys that run a command other than those in PROTECTED_CONFIG (core.pager, credential.helper, ...),
 // edits to .git/config made without git config (shell redirection, or the Write and Edit tools, which this
 // hook doesn't see),
-// and shell syntax this tokenizer doesn't model. Four review rounds kept finding new forms; the ruleset on
+// and shell syntax this tokenizer doesn't model.
+// The SHA check (#75) reads text in the command and in the files named by -F key=@file and --input; it doesn't see a body
+// read from stdin through a redirect or a pipe from a file (cat f | gh api --input -), held in a variable, or in a file
+// it can't find (written earlier in a directory it can't track), and it checks only full 40-character SHAs, not short
+// ones or those in commit messages. Four review rounds kept finding new forms; the ruleset on
 // main is the real backstop for pushes. Add a regression test for each bypass found in practice.
 // Decisions: "deny" blocks, "ask" raises a permission prompt, null leaves the normal permission flow.
 import { execFileSync } from 'node:child_process';
@@ -285,6 +289,7 @@ export function parseGhApi(args) {
   let endpoint = null;
   let input = false;
   const fields = [];
+  const files = [];
   for (let i = 0; i < args.length; i++) {
     let a = args[i];
     let val;
@@ -302,7 +307,10 @@ export function parseGhApi(args) {
       if (val === undefined) val = args[++i];
       if (a === '-X' || a === '--method') method = String(val).toUpperCase();
       if (GH_API_FIELD_OPTS.has(a)) fields.push(String(val));
-      if (a === '--input') input = true;
+      // -F key=@path and --input path read a file (- is stdin); -f takes the value literally.
+      const at = (a === '-F' || a === '--field') && String(val).match(/^[^=]*=@(.+)$/s);
+      if (at) files.push(at[1]);
+      if (a === '--input') { input = true; files.push(String(val)); }
       continue;
     }
     if (a.startsWith('-')) continue;
@@ -310,7 +318,51 @@ export function parseGhApi(args) {
   }
   if (!method) method = fields.length || input ? 'POST' : 'GET';
   endpoint = (endpoint || '').replace(/^https:\/\/api\.github\.com\//i, '').replace(/^\//, '').split('?')[0];
-  return { method, endpoint, fields, input };
+  return { method, endpoint, fields, input, files: files.filter((f) => f !== '-') };
+}
+
+// Commit SHAs in posted text must resolve in this repository, locally or on GitHub (#75): agents copied them from
+// memory and got them wrong (AGENTS.md, "Description matches the diff"; #58, #64, #65, #74).
+const FULL_SHA = /(?<![0-9A-Za-z])[0-9a-fA-F]{40}(?![0-9A-Za-z])/g;
+// A SHA marked as another repository's: owner/repo@sha, a github.com commit, tree or blob URL, or an API path.
+const OTHER_REPO = /(?:([\w.-]+\/[\w.-]+)@|github\.com\/([\w.-]+\/[\w.-]+)\/(?:commits?|tree|blob|pull\/\d+\/commits)\/|repos\/([\w.-]+\/[\w.-]+)\/(?:commits|git\/(?:commits|trees|blobs))\/)$/;
+export function unresolvedShas(texts, ctx) {
+  let origin = '';
+  try { origin = ctx.originRepo(); } catch { /* every marked SHA then counts as another repository's */ }
+  const known = new Map();
+  const bad = [];
+  for (const text of texts) {
+    const t = String(text ?? '');
+    for (const m of t.matchAll(FULL_SHA)) {
+      const mark = t.slice(Math.max(0, m.index - 200), m.index).match(OTHER_REPO);
+      const repo = (mark?.[1] ?? mark?.[2] ?? mark?.[3] ?? '').toLowerCase();
+      if (repo && repo !== origin) continue;
+      const sha = m[0].toLowerCase();
+      if (!known.has(sha)) {
+        let ok = false;
+        try { ok = Boolean(ctx.commitExists(sha)); } catch { /* unresolved */ }
+        known.set(sha, ok);
+        if (!ok) bad.push(sha);
+      }
+    }
+  }
+  return bad;
+}
+function checkShas(texts, ctx) {
+  const bad = unresolvedShas(texts, ctx);
+  return bad.length ? deny(`commit ${bad.join(', ')} not found in this repository, locally or on GitHub: copy SHAs from `
+    + 'git log or git rev-parse output (AGENTS.md), and mark another repository\'s as owner/repo@sha (#75)') : null;
+}
+// The files a gh api write reads: an absolute path, or relative to where the command may run (the latest cd first).
+// One not found yet is taken to be written by this command, whose text is checked anyway.
+function readPostFiles(files, ctx) {
+  const dirs = [...(ctx.cwds ?? []).filter(Boolean).reverse(), ctx.cwd].filter(Boolean);
+  return files.map((f) => {
+    for (const p of isAbsolute(f) ? [f] : dirs.map((d) => resolve(d, f))) {
+      try { if (existsSync(p)) return readFileSync(p, 'utf8'); } catch { /* try the next */ }
+    }
+    return '';
+  });
 }
 
 const R = 'repos/[^/]+/[^/]+';
@@ -341,6 +393,13 @@ const ASK = [
 const mentionsReady = (text) => /(^|[=\/\s,"'\[])ready($|[\s,"'\]])/i.test(text);
 
 function checkGhApi(args, ctx) {
+  const r = checkGhApiAccess(args, ctx);
+  const { method, files } = parseGhApi(args);
+  if (r?.decision === 'deny' || method === 'GET' || method === 'HEAD') return r;
+  return checkShas([ctx.command ?? args.join(' '), ...readPostFiles(files, ctx)], ctx) ?? r;
+}
+
+function checkGhApiAccess(args, ctx) {
   const { method, endpoint, fields, input } = parseGhApi(args);
   if (method === 'GET' || method === 'HEAD') {
     return endpoint === 'graphql' && fields.length ? deny('GraphQL is not used; use REST') : null;
@@ -726,7 +785,7 @@ export function decide(command, ctx, depth = 0) {
   if (/dotglob|GLOBIGNORE|globdots/.test(command) && /(^|[\s;&|(])(\S*\/)?(rm|find|unlink|rmdir)\s/.test(command)) {
     return deny('rm or find with dotglob or GLOBIGNORE set: globs could match .git; list the paths (#39)');
   }
-  let local = { ...ctx, branchMayChange: ctx.branchMayChange || false, cwds: ctx.cwds ?? [ctx.cwd] };
+  let local = { ...ctx, command: ctx.command ?? command, branchMayChange: ctx.branchMayChange || false, cwds: ctx.cwds ?? [ctx.cwd] };
   for (const words of splitCommands(command)) {
     const dir = wrapperChdir(words);
     const r = checkSegment(words, dir === null ? local : { ...local, cwds: cdTargets(['cd', dir], local) }, depth);
@@ -763,7 +822,7 @@ export function decideMcp(toolName, input, ctx) {
     return OWN_BRANCH.test(branch) ? null : deny(`write only to your own claude/* branches, not "${branch}"`);
   }
   if (tool === 'create_issue' && mentionsReady(labels)) return deny('only a maintainer adds the ready label');
-  if (MCP_PASS.has(tool)) return null;
+  if (MCP_PASS.has(tool)) return checkShas([input?.title, input?.body], ctx);
   if (tool === 'update_issue') {
     // labels replaces the whole set, so it could remove ready; the Bash guard denies labels on PATCH too.
     if (input?.labels !== undefined) return deny('set labels with the labels endpoint; only a maintainer adds or removes ready');
@@ -771,8 +830,9 @@ export function decideMcp(toolName, input, ctx) {
       const post = ctx.fetchPost(`repos/${input.owner}/${input.repo}/issues/${Number(input.issue_number)}`);
       const me = ctx.ownLogin();
       if (!me || post.login !== me) return deny('only change posts and PRs written from this account');
-      return isAgentText(post.body) ? null : deny('only change posts and PRs an agent wrote (no agent footer found)');
+      if (!isAgentText(post.body)) return deny('only change posts and PRs an agent wrote (no agent footer found)');
     } catch { return deny('could not read the issue to check who wrote it'); }
+    return checkShas([input?.title, input?.body], ctx);
   }
   return deny(`${tool} is not on the guard's allowlist (docs/process.md §5)`);
 }
@@ -791,6 +851,16 @@ function defaultContext(cwd) {
     // the project's origin, not the hook's cwd, which may be a nested clone of another repository
     originRepo: () => repoFromUrl(execFileSync('git', ['-C', process.env.CLAUDE_PROJECT_DIR || cwd, 'remote', 'get-url', PUSH_REMOTE], { encoding: 'utf8', timeout: 15000 })),
     ownLogin: () => execFileSync('gh', ['api', 'user', '--jq', '.login'], { encoding: 'utf8', timeout: 15000 }).trim(),
+    // Any object in the local clone, or a commit GitHub has (a shallow clone may lack it).
+    commitExists(sha) {
+      try {
+        execFileSync('git', ['-C', process.env.CLAUDE_PROJECT_DIR || cwd, 'cat-file', '-e', sha], { stdio: 'ignore', timeout: 15000 });
+        return true;
+      } catch { /* ask GitHub */ }
+      const repo = this.originRepo();
+      return Boolean(repo) && execFileSync('gh', ['api', `repos/${repo}/commits/${sha}`, '--jq', '.sha'],
+        { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] }).trim() === sha;
+    },
   };
 }
 
