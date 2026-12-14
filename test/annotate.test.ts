@@ -313,6 +313,7 @@ describe('annotateVariant on recorded responses', () => {
     const a = await annotate({ variant, genome_build: build, include: ['ptms', 'mutation_assessor'] }, slow);
     expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000311936', variant_classification: classification });
     expect(a.warnings.join(' ')).not.toContain('Upstream sent no');
+    expect(a.enrichments?.ptms?.status).not.toBe('unavailable');
     expect(a.enrichments?.mutation_assessor).toEqual({ status: 'none_found' });
   });
 
