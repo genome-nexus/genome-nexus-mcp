@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { compared, crossCheck, matches, type Compared, type VariantFacts } from '../src/hotspots.js';
+import { compared, crossCheck, matches, mskccSummary, withCrossCheck, type Compared, type VariantFacts } from '../src/hotspots.js';
+import { GRCH38_HOTSPOTS_MISSED } from '../src/enrich.js';
 
 // Summaries shaped as upstream gives them (fields checked live on 2026-12-14, #67).
 const summary = (fields: Record<string, unknown>) => ({ transcriptId: 'ENST1', ...fields });
@@ -147,7 +148,39 @@ describe('A5: confirmed or possible', () => {
     expect(warnings).toEqual([expect.stringMatching(/keyed to ENST1, ENST2\. Those transcripts' numbering may differ from this variant's, and on GRCh38 the hotspot data may use another version of them, so this is not confirmed\.$/)]);
   });
 
-  it('makes hotspots unavailable when a request failed', () => {
-    expect(crossCheck('GRCh37', 'BRAF', [at('ENST1', 'selected')], 'failed').hotspots).toEqual({ status: 'unavailable' });
+});
+
+describe("A5: when the mskcc transcript can't be compared", () => {
+  const V600E = { transcriptId: 'ENST1', hgvspShort: 'p.V600E', proteinPosition: { start: 600, end: 600 }, aminoAcidRef: 'V', aminoAcidAlt: 'E', consequenceTerms: 'missense_variant' };
+  const intronic = { transcriptId: 'ENST2', consequenceTerms: 'intron_variant' };
+  const none = { hotspots: { status: 'none_found' as const } };
+
+  it('takes the mskcc summary from the reference only in the same gene, and says why it is missing', () => {
+    expect(mskccSummary({ gene: 'BRAF', summary: V600E }, 'BRAF')).toBe(V600E);
+    expect(mskccSummary(null, 'BRAF')).toEqual({ missing: "its annotation request failed or didn't finish in time" });
+    expect(mskccSummary({ gene: 'OTHER', summary: V600E }, 'BRAF')).toEqual({ missing: 'upstream annotates the variant on it in another gene, OTHER' });
+  });
+
+  it('says the cross-check compared the selected transcript only', async () => {
+    const warnings: string[] = [];
+    const out = await withCrossCheck('GRCh37', none, { gene: 'BRAF', selected: V600E, facts: SNV, mskcc: { missing: 'why' } }, Promise.resolve([]), warnings);
+    expect(out.hotspots).toEqual({ status: 'none_found' });
+    expect(warnings).toEqual(['The hotspot cross-check compared this variant on ENST1 only, not on the mskcc transcript: why.']);
+  });
+
+  it('makes hotspots unavailable when only the mskcc comparison was possible, never "none found" (A4)', async () => {
+    const warnings = [GRCH38_HOTSPOTS_MISSED];
+    const out = await withCrossCheck('GRCh38', none, { gene: 'BRAF', selected: intronic, facts: SNV, mskcc: { missing: 'why' } }, Promise.resolve([]), warnings);
+    expect(out.hotspots).toEqual({ status: 'unavailable' });
+    expect(warnings).toEqual([
+      "Upstream's hotspot annotation found none, and the cross-check could compare this variant only on the mskcc transcript, which wasn't available (why), so hotspots are unavailable for this call.",
+    ]);
+  });
+
+  it('leaves none found alone when neither transcript compares', async () => {
+    const warnings: string[] = [];
+    const out = await withCrossCheck('GRCh37', none, { gene: 'BRAF', selected: intronic, facts: SNV, mskcc: intronic }, Promise.resolve([]), warnings);
+    expect(out).toBe(none);
+    expect(warnings).toEqual([]);
   });
 });

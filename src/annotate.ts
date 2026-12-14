@@ -8,7 +8,7 @@ import type { Build, Config, IsoformSource } from './config.js';
 import { GnError } from './errors.js';
 import { isCoordinateInput, parseVariant, type VariantInput } from './input.js';
 import { INCLUDES, dataSources, enrichments, sentBlocks, upstreamFields, type DataSource, type Enrichments, type Include } from './enrich.js';
-import { startCrossCheck, withCrossCheck } from './hotspots.js';
+import { mayCrossCheck, mskccSummary, startCrossCheck, withCrossCheck } from './hotspots.js';
 import { num, record, text } from './fields.js';
 import { geneTranscript, threeLetter, type GeneTranscript } from './resolve.js';
 import { REF_MISMATCH, TRANSCRIPT_MISMATCH, otherTranscript, transcriptError, transcriptVariant } from './genomic.js';
@@ -155,7 +155,7 @@ async function annotate(
   build: Build,
   defaulted: boolean,
   deadline: Deadline,
-  // False for I4's candidates: A8 doesn't apply to a needs_disambiguation row, so A5 compares the selected transcript alone.
+  // False for I4's candidates: A8 doesn't apply to a needs_disambiguation row (A5 does).
   checkNumbering = true,
 ): Promise<Annotation> {
   const isoform = args.isoform_source ?? config.defaultIsoform;
@@ -170,13 +170,13 @@ async function annotate(
   const target = annotationPath(input, resolved);
 
   const main = client.request(build, { path: target, query }, deadline);
-  // A5 compares mskcc's numbering when uniprot is selected, from A8's reference request.
-  const mskccForA5 = checkNumbering && isoform === 'uniprot' && includes.includes('hotspots');
-  // A8's reference request starts as soon as the main one is back, alongside /version.
+  // A8's reference request (A5's mskcc summary too) starts as soon as the main one is back, alongside /version.
+  const mskccForA5 = isoform === 'uniprot' && includes.includes('hotspots');
   const numbering = main.then((r) => {
+    if (record(r)['successfully_annotated'] !== true) return null;
     const s = record(record(record(r)['annotation_summary'])['transcriptConsequenceSummary']);
-    const change = proteinChangeOf(s);
-    if (record(r)['successfully_annotated'] !== true || !checkNumbering || (change === null && !mskccForA5)) return null;
+    const change = checkNumbering ? proteinChangeOf(s) : null;
+    if (change === null && !(mskccForA5 && mayCrossCheck(record(r), text(s['hugoGeneSymbol'])))) return null;
     // For a gene and change too: with the other isoform source, upstream annotates the same input on that source's transcript.
     const ids = { transcriptId: text(s['transcriptId']), proteinChange: change, gene: text(s['hugoGeneSymbol']) };
     return numberingWarning(client, build, target, isoform, ids, deadline);
@@ -242,8 +242,7 @@ async function annotate(
   const reference = await numbering;
   if (reference?.note != null) warnings.push(reference.note);
   if (enriched !== null) {
-    const mskcc = mskccForA5 && reference?.other?.gene === gene ? (reference?.other?.summary ?? null) : null;
-    enriched = await withCrossCheck(build, enriched, { gene, selected, facts, mskcc }, crossChecking, warnings);
+    enriched = await withCrossCheck(build, enriched, { gene, selected, facts, mskcc: mskccForA5 ? mskccSummary(reference?.other ?? null, gene) : null }, crossChecking, warnings);
   }
 
   return {
