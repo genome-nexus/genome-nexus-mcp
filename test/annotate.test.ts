@@ -571,6 +571,18 @@ describe('annotateVariant input and errors', () => {
     expect(search?.searchParams.get('keyword')).toBe('G p.Q61H');
   });
 
+  it("puts upstream's clone-based name, as upstream records them (AC000111.3), in the search keyword (I3, X1)", async () => {
+    const { fetch, urls } = fake((url) => {
+      const u = new URL(url);
+      if (isCanonical(url)) return { transcriptId: 'ENST1', proteinId: 'ENSP1', hugoSymbols: ['AC000111.3'] };
+      if (u.pathname === '/search') return [{ queryType: 'GENE_HGVSPSHORT', results: [] }];
+      return { successfully_annotated: false, errorMessage: 'Could not uniquely determine nucleotide change' };
+    });
+    await failure(annotate({ variant: 'G Q61H' }, {}, fetch));
+    const search = urls.map((u) => new URL(u)).find((u) => u.pathname === '/search');
+    expect(search?.searchParams.get('keyword')).toBe('AC000111.3 p.Q61H');
+  });
+
   it('refuses invalid input (I1)', async () => {
     const { fetch, urls } = fake(() => ({}));
     expect((await failure(annotate({ variant: 'not a variant', genome_build: 'GRCh37' }, {}, fetch))).code).toBe('INVALID_INPUT');
