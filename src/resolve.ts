@@ -56,7 +56,7 @@ export async function canonicalTranscript(
   } catch (err) {
     const upstreamText = err instanceof GnError ? err.details.upstreamText : undefined;
     if (err instanceof GnError && err.details.status === 404 && upstreamText !== undefined && unknownSymbol(upstreamText, gene)) {
-      throw new GnError('NOT_FOUND', `Gene symbol ${gene} is not known to Genome Nexus on ${build}. Check the symbol: give the official HGNC symbol, e.g. BRAF.`, { status: 404, upstreamText });
+      throw new GnError('NOT_FOUND', `Gene symbol ${gene} is not known to Genome Nexus on ${build}. Check the symbol: give the official HGNC symbol.`, { status: 404, upstreamText });
     }
     throw err;
   }

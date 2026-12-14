@@ -94,7 +94,7 @@ describe('lookup_gene on recorded responses (A16)', () => {
   it.each(['GRCh37', 'GRCh38'] as const)('returns NOT_FOUND naming the symbol and build for an unknown symbol on %s (I7, B4)', async (build) => {
     const e = await failure(lookup({ gene: 'NOTAGENE1', genome_build: build }));
     expect(e.code).toBe('NOT_FOUND');
-    expect(e.message).toBe(`Gene symbol NOTAGENE1 is not known to Genome Nexus on ${build}. Check the symbol: give the official HGNC symbol, e.g. BRAF.`);
+    expect(e.message).toBe(`Gene symbol NOTAGENE1 is not known to Genome Nexus on ${build}. Check the symbol: give the official HGNC symbol.`);
     expect(e.details).toMatchObject({ status: 404, build, buildDefaulted: false });
   });
 

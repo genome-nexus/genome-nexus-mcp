@@ -201,7 +201,7 @@ async function annotate(
   // I2: a gene and change are resolved on the selected isoform's transcript, found first.
   const resolved = isGene(input) ? await geneTranscript(client, build, input.gene, isoform, deadline) : null;
   if (input.kind === 'gene_protein' && resolved?.proteinId === null) {
-    throw new GnError('NOT_FOUND', `The ${isoform} transcript of ${input.gene} on ${build}, ${resolved.transcriptId}, has no protein, so ${input.change} can't be resolved on it. Give a cDNA change (${input.gene} c.…) or another isoform_source.`);
+    throw new GnError('NOT_FOUND', `The ${isoform} transcript of ${input.gene} on ${build}, ${resolved.transcriptId}, has no protein, so ${input.change} can't be resolved on it. Give the variant by its genomic position instead (genomic HGVS or chromosome,start,end,ref,alt), with genome_build.`);
   }
   const target = annotationPath(input, resolved);
 

@@ -553,7 +553,7 @@ describe('annotateVariant input and errors', () => {
     const e = await failure(annotate({ variant: 'G V600E' }, {}, fetch));
     expect(e.code).toBe('NOT_FOUND');
     expect(e.message).toBe(
-      "The mskcc transcript of G on GRCh37, ENST1, has no protein, so p.V600E can't be resolved on it. Give a cDNA change (G c.…) or another isoform_source.",
+      "The mskcc transcript of G on GRCh37, ENST1, has no protein, so p.V600E can't be resolved on it. Give the variant by its genomic position instead (genomic HGVS or chromosome,start,end,ref,alt), with genome_build.",
     );
     expect(urls.some((u) => u.includes('/annotation/'))).toBe(false);
   });
@@ -1170,7 +1170,7 @@ describe('gene and change input on recorded responses (T3.1)', () => {
   it.each(['GRCh37', 'GRCh38'] as const)('returns NOT_FOUND for an unknown gene on %s (I7)', async (build) => {
     const e = await failure(annotate({ variant: 'NOTAGENE1 V600E', genome_build: build }));
     expect(e.code).toBe('NOT_FOUND');
-    expect(e.message).toBe(`Gene symbol NOTAGENE1 is not known to Genome Nexus on ${build}. Check the symbol: give the official HGNC symbol, e.g. BRAF.`);
+    expect(e.message).toBe(`Gene symbol NOTAGENE1 is not known to Genome Nexus on ${build}. Check the symbol: give the official HGNC symbol.`);
   });
 
   it('returns REF_MISMATCH when the reference amino acid is wrong for the transcript (I2, E7)', async () => {
