@@ -29,7 +29,7 @@ All of these live in the repo and change only through PRs.
 | `.claude/settings.json`, `.claude/hooks/` | PreToolUse guard (`guard.mjs`), SessionStart sentinel and dependency install (`install-deps.mjs`), and the Stop hook (`stop-check.mjs`); hooks with logic have tests (§5). |
 | `.claude/trusted-reviewers` | Maintainers' GitHub logins (§6). A file, because the collaborator API is not readable from cloud sessions. |
 | `.github/workflows/` | CI on every PR and the weekly live check (§5). |
-| `.github/pull_request_template.md` | Linked issue; what and why; criteria covered; commands run with their results; eval report (§8); evidence for any claimed improvement; snapshot changes; changed expected answers; instruction changes; reviewer findings; assumptions; lessons (§7). |
+| `.github/pull_request_template.md` | Linked issue, and for a bug fix the PR that introduced the bug; what and why; criteria covered; commands run with their results; eval report (§8); evidence for any claimed improvement; snapshot changes; changed expected answers; instruction changes; reviewer findings; assumptions; lessons (§7). |
 | `docs/learnings/` | One entry per milestone retro: the lessons kept, each linked to the PR or comment that motivated it, and the signals table (§9). |
 
 ## 3. Issues and pull requests
