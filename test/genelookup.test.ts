@@ -104,6 +104,7 @@ describe('lookup_gene on recorded responses (A16)', () => {
     for (const isoform_source of ['mskcc', 'uniprot'] as const) {
       const e = await failure(lookup({ gene: 'LINC00473', genome_build: 'GRCh38', isoform_source }));
       expect([isoform_source, e.code, e.message]).toEqual([isoform_source, 'NOT_FOUND', `Genome Nexus on GRCh38 knows gene LINC00473 but has no ${isoform_source} transcript for it. Check the build.`]);
+      expect(e.details).toMatchObject({ build: 'GRCh38', buildDefaulted: false });
     }
     const r = await lookup({ gene: 'LINC00473', genome_build: 'GRCh37' });
     expect(r.gene.symbol).toBe('LINC00473');
