@@ -12,6 +12,7 @@ Node 22.13 or later, but not 23 or 25 (the toolchain's range is `engines` in `pa
 - `node scripts/container-check.mjs`: builds the container image (`Dockerfile`, HTTP transport) and checks it serves `/mcp`, runs as non-root, has no npm, yarn, compiler or dev dependencies, and stops on SIGTERM (CI runs it). Needs Docker; behind a TLS-intercepting proxy set `CONTAINER_BUILD_CA` to its CA bundle and `CONTAINER_BUILD_NETWORK=host`.
 - `npm run snapshots:update`: rewrites the behaviour snapshots in `test/behavior/` after an intended behaviour change or a fixture re-record (GRCh38 results drift); commit them with it. CI fails on any difference.
 - `npm run fixtures:record`: re-records the upstream fixtures in `test/fixtures/` against the live API (`test/fixtures/README.md`).
+- `node scripts/live-check.mjs --out <report.md>`: the weekly live check (`.github/workflows/weekly.yml`, which opens an issue on drift). It checks I7's routes, re-records the fixtures, rewrites the snapshots and runs the unit tests, then writes a report and exits 1 on drift. It rewrites `test/` like the two commands above.
 - `node evals/harness.ts run …` and `… compare …` (Node 22.18 or later): the eval harness (`evals/README.md`), with headless Claude Code. Evals run in the session, not in CI.
 - `node --test .claude/hooks/*.test.mjs`: hook tests; run them when you change a hook.
 
