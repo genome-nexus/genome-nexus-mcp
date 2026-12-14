@@ -388,14 +388,34 @@ describe('annotate_variants_batch limits and errors', () => {
   });
 
   it('annotates an item repeated in two chunks alone once, and fails its copy when the limit stopped it before or after the copy came (E7)', async () => {
-    // 7:g.1C>T is last in chunk 1 and alone in chunk 2, which answers `ms` after chunk 1.
+    // 7:g.1C>T is last in chunk 1 and alone in chunk 2, which answers once `open` says so, given the single
+    // annotations started and answered so far, and the batch has read those answers.
     const variants = (first: string[]) => [...Array.from({ length: CHUNK_SIZE - first.length }, (_, i) => `7:g.${i + 50}A>T`), ...first, '7:g.1C>T'];
-    const later = (ms: number): FetchLike => async (url, init) => {
-      if (init.method === 'POST' && String(init.body) === '["7:g.1C>T"]') await new Promise((resolve) => setTimeout(resolve, ms));
-      return fake()(url, init);
+    const gated = (open: (started: string[], answered: string[]) => boolean): FetchLike => {
+      const started: string[] = [];
+      const answered: string[] = [];
+      let wake = (): void => {};
+      return async (url, init) => {
+        const single = init.method === 'GET' && url.includes('/annotation/7') ? decodeURIComponent(new URL(url).pathname) : null;
+        if (single !== null) {
+          started.push(single);
+          wake();
+        }
+        if (init.method === 'POST' && String(init.body) === '["7:g.1C>T"]') {
+          while (!open(started, answered)) await new Promise<void>((resolve) => (wake = resolve));
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+        const res = await fake()(url, init);
+        if (single !== null) {
+          answered.push(single);
+          wake();
+        }
+        return res;
+      };
     };
     const singles = (calls: { method: string; url: string }[]) => calls.filter((c) => c.method === 'GET' && c.url.includes('/annotation/7')).map((c) => decodeURIComponent(new URL(c.url).pathname));
-    let { fetch, calls } = logged(later(100));
+    // Chunk 2 answers once 7:g.1C>T's single annotation has started: the copy gets its row.
+    let { fetch, calls } = logged(gated((started) => started.includes('/annotation/7:g.1C>T')));
     let r = await batch({ variants: variants(['7:g.1C>T']), genome_build: 'GRCh37' }, {}, fetch);
     expect([r.rows[CHUNK_SIZE - 1]?.error?.code, r.rows[CHUNK_SIZE]?.error?.code, r.rows[CHUNK_SIZE]?.index, r.rows[CHUNK_SIZE]?.input]).toEqual(['REF_MISMATCH', 'REF_MISMATCH', CHUNK_SIZE, '7:g.1C>T']);
     expect(singles(calls)).toEqual(['/annotation/7:g.1C>T']);
@@ -405,16 +425,17 @@ describe('annotate_variants_batch limits and errors', () => {
       upstream_text: 'Error from VEP for: 7:g.1C>T',
     };
     // Three REF_MISMATCH stop the single annotations before 7:g.1C>T starts. With one request in flight, chunk 2
-    // answers before the singles start, so the copy comes first; with two, the singles run while chunk 2 waits 300 ms.
-    for (const [concurrency, first, ms] of [
-      ['1', ['7:g.2C>T', '7:g.3C>T', '7:g.4C>T', '7:g.1C>T'], 100],
-      ['2', ['7:g.2C>T', '7:g.3C>T', '7:g.4C>T', '7:g.5C>T', '7:g.6C>T', '7:g.1C>T'], 300],
+    // holds the slot until it answers, so the copy comes before any single starts; with two, chunk 2 answers once
+    // four singles have answered, after the stop.
+    for (const [concurrency, first, open] of [
+      ['1', ['7:g.2C>T', '7:g.3C>T', '7:g.4C>T', '7:g.1C>T'], (started: string[]) => (expect(started).toEqual([]), true)],
+      ['2', ['7:g.2C>T', '7:g.3C>T', '7:g.4C>T', '7:g.5C>T', '7:g.6C>T', '7:g.1C>T'], (_: string[], answered: string[]) => answered.length === 4],
     ] as const) {
-      ({ fetch, calls } = logged(later(ms)));
+      ({ fetch, calls } = logged(gated(open)));
       r = await batch({ variants: variants([...first]), genome_build: 'GRCh37' }, { GENOME_NEXUS_UPSTREAM_CONCURRENCY: concurrency }, fetch);
       expect(r.rows[CHUNK_SIZE - 1]?.error).toEqual(unchecked);
       expect(r.rows[CHUNK_SIZE]?.error).toEqual(unchecked);
-      expect(singles(calls)).not.toContain('/annotation/7:g.1C>T');
+      expect(singles(calls)).toEqual(first.slice(0, concurrency === '1' ? 3 : 4).map((v) => `/annotation/${v}`));
       expect(r.warnings[0]).toMatch(/^\d variants of this batch gave REF_MISMATCH/);
     }
   });

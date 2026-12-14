@@ -192,6 +192,18 @@ describe('JSON logs (H5)', () => {
     expect(lines.join('\n')).not.toMatch(/140453136/);
   });
 
+  it("logs a batch call with a reused id as plain ok, since which answer is the batch's isn't known (H5)", async () => {
+    const { base, lines, logged } = await serve({}, {}, noUpstream);
+    // Both rows fail before going upstream (I1), so each batch has 2 row errors.
+    const batchOf = { jsonrpc: '2.0', id: 'r', method: 'tools/call', params: { name: 'annotate_variants_batch', arguments: { variants: ['x', 'y'], genome_build: 'GRCh37' } } };
+    await post(`${base}/mcp`, JSON.stringify([batchOf, batchOf]));
+    await vi.waitFor(() => expect(lines).toHaveLength(2));
+    expect(logged().map((l) => [l['tool'], l['build'], l['status']])).toEqual([
+      ['unknown', 'GRCh37', 'ok'],
+      ['unknown', 'GRCh37', 'ok'],
+    ]);
+  });
+
   it("logs a refused request with its HTTP status, and nothing for a request without a tool call or a client's stream probe", async () => {
     const { base, lines, logged } = await serve({}, {}, noUpstream);
     await post(`${base}/mcp`, initialize);
