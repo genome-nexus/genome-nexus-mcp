@@ -70,11 +70,18 @@ describe('lookup_gene on recorded responses (A16)', () => {
     expect(r.transcript).toMatchObject({ transcript_id: 'ENST00000269305', protein_length: 393 });
   });
 
-  it('looks up an Entrez gene ID (A16)', async () => {
-    const r = await lookup({ gene: '7157', genome_build: 'GRCh37' });
+  it.each(['GRCh37', 'GRCh38'] as const)('looks up an Entrez gene ID on %s (A16)', async (build) => {
+    const r = await lookup({ gene: '7157', genome_build: build });
     expect(r.gene).toEqual({ symbol: 'TP53', entrez_gene_id: '7157', ensembl_gene_id: 'ENSG00000141510' });
     expect(r.transcript.transcript_id).toBe('ENST00000269305');
     expect(r.warnings).toEqual([]);
+  });
+
+  it.each(['GRCh37', 'GRCh38'] as const)('gives null protein fields for a gene with no protein on %s (A16)', async (build) => {
+    // Recorded: canonical-transcript leaves out proteinId, refseqMrnaId and proteinLength for MALAT1.
+    const r = await lookup({ gene: 'MALAT1', genome_build: build });
+    expect(r.gene.symbol).toBe('MALAT1');
+    expect(r.transcript).toEqual({ transcript_id: 'ENST00000534336', protein_id: null, refseq_mrna_id: null, protein_length: null });
   });
 
   it('uses the default build and reports the official symbol for a synonym (B3, F23)', async () => {
@@ -112,10 +119,31 @@ describe('lookup_gene failures', () => {
   });
 
   it("returns NOT_FOUND when canonical-transcript doesn't know the symbol canonical-gene gave (I7)", async () => {
-    const fetch = faking((u) => (isTranscript(u, 'mskcc') ? new Response('{"message":"Ensembl transcript not found: BRAF"}', { status: 404 }) : null));
+    const fetch = faking((u) =>
+      isTranscript(u, 'mskcc') ? new Response(JSON.stringify({ message: `Ensembl transcript not found: ${u.pathname.split('/').pop() ?? ''}` }), { status: 404 }) : null,
+    );
     const e = await failure(lookup({ gene: 'BRAF', genome_build: 'GRCh37' }, {}, fetch));
     expect(e.code).toBe('NOT_FOUND');
-    expect(e.message).toBe('Gene symbol BRAF is not known to Genome Nexus on GRCh37.');
+    expect(e.message).toBe('Genome Nexus on GRCh37 knows gene BRAF but has no mskcc transcript for it.');
+    const byId = await failure(lookup({ gene: '7157', genome_build: 'GRCh37' }, {}, fetch));
+    expect(byId.message).toBe('Genome Nexus on GRCh37 knows gene 7157 (TP53) but has no mskcc transcript for it.');
+  });
+
+  it('reads a non-JSON 200 from canonical-gene as UPSTREAM_NON_JSON (E6)', async () => {
+    for (const body of ['', '<!doctype html><html></html>']) {
+      const fetch = faking((u) => (u.pathname.startsWith('/ensembl/canonical-gene/') ? new Response(body, { status: 200 }) : null));
+      const e = await failure(lookup({ gene: 'BRAF', genome_build: 'GRCh37' }, {}, fetch));
+      expect([body, e.code]).toEqual([body, 'UPSTREAM_NON_JSON']);
+    }
+  });
+
+  it("fails rather than send upstream's symbol on when it isn't a valid symbol (X1)", async () => {
+    const fetch = faking((u) =>
+      u.pathname.startsWith('/ensembl/canonical-gene/') ? new Response(JSON.stringify({ hugoSymbol: 'BRAF/../x', entrezGeneId: '673', geneId: 'ENSG00000157764' }), { status: 200 }) : null,
+    );
+    const e = await failure(lookup({ gene: 'BRAF', genome_build: 'GRCh37' }, {}, fetch));
+    expect(e.code).toBe('UPSTREAM_ERROR');
+    expect(e.message).toBe('Genome Nexus for GRCh37 gave no usable gene symbol for BRAF. Try again later.');
   });
 
   it("returns the rest with a warning when the reference lookup fails, and doesn't fail the call (A16)", async () => {

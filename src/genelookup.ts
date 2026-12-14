@@ -6,9 +6,10 @@ import { path, type Deadline, type GenomeNexusClient } from './client.js';
 import type { Build, Config, IsoformSource } from './config.js';
 import { geneSources, type DataSource } from './enrich.js';
 import { GnError } from './errors.js';
+import { GENE_SYMBOL } from './input.js';
 import { num, record, text } from './fields.js';
 import { GRCH38_NOTE, upstreamHost, version, versionOf } from './provenance.js';
-import { unknownSymbol } from './resolve.js';
+import { canonicalTranscript } from './resolve.js';
 
 export interface LookupGeneArgs {
   readonly gene: string;
@@ -61,7 +62,13 @@ export async function lookupGene(client: GenomeNexusClient, config: Config, args
         return { failed: err.code === 'UPSTREAM_TIMEOUT' ? "that request didn't finish in time" : 'that request failed' };
       },
     );
-    const selected = await transcriptOf(client, build, gene.symbol, isoform, deadline);
+    const selected = await transcriptOf(client, build, gene.symbol, isoform, deadline).catch((err: unknown) => {
+      // I7 from canonical-transcript, after canonical-gene found the gene: name what the caller gave.
+      if (err instanceof GnError && err.code === 'NOT_FOUND') {
+        throw new GnError('NOT_FOUND', `Genome Nexus on ${build} knows gene ${args.gene}${gene.symbol === args.gene ? '' : ` (${gene.symbol})`} but has no ${isoform} transcript for it.`, err.details);
+      }
+      throw err;
+    });
     const ref = await referenceLookup;
     const warnings: string[] = [];
     if (gene.symbol.toUpperCase() !== args.gene.toUpperCase() && !ENTREZ_ID.test(args.gene)) warnings.push(`Genome Nexus resolved the gene symbol ${args.gene} to ${gene.symbol}.`);
@@ -109,23 +116,14 @@ async function canonicalGene(client: GenomeNexusClient, build: Build, gene: stri
     throw err;
   }
   const symbol = text(body['hugoSymbol']);
-  if (symbol === null) throw new GnError('UPSTREAM_ERROR', `Genome Nexus for ${build} gave no gene symbol for ${gene}. Try again later.`);
+  // X1: upstream's symbol goes into the next requests, so it must be a valid symbol.
+  if (symbol === null || !GENE_SYMBOL.test(symbol)) throw new GnError('UPSTREAM_ERROR', `Genome Nexus for ${build} gave no usable gene symbol for ${gene}. Try again later.`);
   return { symbol, entrez: text(body['entrezGeneId']), ensembl: text(body['geneId']) };
 }
 
 /** An isoform source's transcript for a known symbol. */
 async function transcriptOf(client: GenomeNexusClient, build: Build, symbol: string, isoform: IsoformSource, deadline: Deadline): Promise<TranscriptInfo> {
-  let body: Record<string, unknown>;
-  try {
-    body = record(await client.request(build, { path: path`/ensembl/canonical-transcript/hgnc/${symbol}`, query: { isoformOverrideSource: isoform } }, deadline));
-  } catch (err) {
-    // I7: this endpoint's 404 with a JSON message ending `not found: {symbol}`.
-    const upstreamText = err instanceof GnError ? err.details.upstreamText : undefined;
-    if (err instanceof GnError && err.details.status === 404 && upstreamText !== undefined && unknownSymbol(upstreamText, symbol)) {
-      throw new GnError('NOT_FOUND', `Gene symbol ${symbol} is not known to Genome Nexus on ${build}.`, { status: 404, upstreamText });
-    }
-    throw err;
-  }
+  const body = await canonicalTranscript(client, build, symbol, isoform, deadline);
   const transcriptId = text(body['transcriptId']);
   if (transcriptId === null) throw new GnError('UPSTREAM_ERROR', `Genome Nexus for ${build} gave no ${isoform} transcript for ${symbol}. Try again later.`);
   return { transcript_id: transcriptId, protein_id: text(body['proteinId']), refseq_mrna_id: text(body['refseqMrnaId']), protein_length: num(body['proteinLength']) };

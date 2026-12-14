@@ -326,13 +326,18 @@ export const lookupGeneInput = z.strictObject(
   {
     gene: z
       .string({ error: 'gene must be a string, e.g. "BRAF" or "673".' })
-      .refine((g) => GENE_SYMBOL.test(g) || ENTREZ_ID.test(g), { error: 'gene must be an HGNC gene symbol, e.g. "BRAF", or an Entrez gene ID, e.g. "673".' })
+      .regex(new RegExp(`^(?:${GENE_SYMBOL.source.slice(1, -1)}|${ENTREZ_ID.source.slice(1, -1)})$`), {
+        error: 'gene must be an HGNC gene symbol, e.g. "BRAF", or an Entrez gene ID, e.g. "673".',
+      })
       .describe('HGNC gene symbol, e.g. "BRAF", or Entrez gene ID, e.g. "673". Synonyms are resolved to the official symbol.'),
     genome_build: z
       .enum(BUILDS, { error: 'genome_build must be "GRCh37" or "GRCh38".' })
       .optional()
       .describe('Genome build: "GRCh37" (hg19) or "GRCh38" (hg38). Defaults to the server\'s default build.'),
-    isoform_source: ISOFORM.optional(),
+    isoform_source: z
+      .enum(ISOFORMS, { error: 'isoform_source must be "mskcc" or "uniprot".' })
+      .optional()
+      .describe('Which isoform source picks the gene\'s transcript: "mskcc" (default unless configured otherwise) or "uniprot". The other source\'s transcript is returned too when it differs.'),
   },
   {
     error: (issue) =>
