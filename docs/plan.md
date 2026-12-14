@@ -27,7 +27,7 @@ Evals answerable after M2 (the first milestone whose tools are meant to answer t
 | T3.4 Hotspot cross-check | A5 | Possible vs confirmed hotspots (F13, F17). |
 | T3.5 Unknown gene or transcript | I7 | No suggestions (spec Q5, answered at G2). Detect not-found only on the endpoints I7 lists, by the response it lists for each, from recorded fixtures, and look up transcript IDs without their version (F23, F24). |
 
-Evals answerable after M3: add `pr` q05, q06, q07, q08, q11, q15, q16, q22; `weekly` q09, q17.
+Evals answerable after M3: add `pr` q05, q06, q07, q08, q11, q15, q16, q22, q23; `weekly` q09, q17.
 
 ### M4 — the other tools and batch
 

@@ -133,7 +133,11 @@ function summarize(a: Annotation): string {
   const gene = a.gene.symbol === null ? '' : `${a.gene.symbol} `;
   const transcript = a.transcript.transcript_id === null ? 'no transcript' : `${a.transcript.transcript_id} (${a.provenance.isoform_source})`;
   const build = `${a.provenance.build}${a.provenance.build_defaulted ? ', the configured default' : ''}`;
-  const lines = [`${where} on ${build}: ${gene}${change}, ${a.transcript.consequence ?? 'consequence unknown'}, on ${transcript}.`];
+  const candidates = a.candidates ?? [];
+  const lines =
+    a.status === 'needs_disambiguation'
+      ? [`Needs disambiguation on ${build}: ${gene}${change} on ${transcript} is caused by ${candidates.length} genomic variants: ${candidates.map((c) => c.hgvsg).join(', ')}.`]
+      : [`${where} on ${build}: ${gene}${change}, ${a.transcript.consequence ?? 'consequence unknown'}, on ${transcript}.`];
   lines.push(...enrichmentLines(a));
   for (const warning of a.warnings) lines.push(`Warning: ${warning}`);
   return lines.join('\n');

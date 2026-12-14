@@ -65,7 +65,23 @@ const prediction = z.object({ score: z.number().nullable(), prediction: nullable
 const frequency = z.object({ allele_frequency: z.number().nullable(), allele_count: z.number().nullable(), allele_number: z.number().nullable() });
 
 export const annotateVariantOutput = z.object({
-  status: z.literal('annotated'),
+  status: z
+    .enum(['annotated', 'needs_disambiguation'])
+    .describe('needs_disambiguation: the protein change is caused by several genomic variants, listed in candidates; the other fields are those they all share. Not an error.'),
+  candidates: z
+    .array(
+      z.object({
+        hgvsg: z.string(),
+        chromosome: nullableString,
+        start: z.number().int().nullable(),
+        end: z.number().int().nullable(),
+        ref: nullableString,
+        alt: nullableString,
+        hgvsc: nullableString,
+      }),
+    )
+    .optional()
+    .describe('With needs_disambiguation, each genomic variant that causes the change; annotate one by its hgvsg.'),
   variant: z.object({
     hgvsg: nullableString.describe('Genomic HGVS, when upstream reports it.'),
     chromosome: nullableString,

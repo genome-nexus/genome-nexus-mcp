@@ -218,5 +218,15 @@
     "criteria": ["I5", "A1"],
     "findings": ["F16"],
     "verified": "GRCh37 /annotation/ENSP00000263967:p.His1047Arg?isoformOverrideSource=mskcc: hgvsg null, genomicLocation 3:178952085 A>G, p.H1047R; 3:g.178952085A>G annotates as p.H1047R"
+  },
+  {
+    "id": "q23",
+    "question": "On GRCh37, how many different single-nucleotide genomic variants cause KRAS Q61H on the MSK transcript? Answer with the number only.",
+    "answer": "2",
+    "tier": "pr",
+    "milestone": "M3",
+    "criteria": ["I3", "I4"],
+    "findings": ["F20"],
+    "verified": "GRCh37 /annotation/ENSP00000308495:p.Gln61His?isoformOverrideSource=mskcc: 'Could not uniquely determine nucleotide change'; /search?keyword=KRAS p.Q61H SNVs on ENSP00000308495: 12:g.25380275T>G and 12:g.25380275T>A, each annotating as p.Q61H on ENST00000311936"
   }
 ]
