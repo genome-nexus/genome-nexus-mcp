@@ -23,8 +23,9 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const network = process.env.CONTAINER_BUILD_NETWORK;
 const ca = process.env.CONTAINER_BUILD_CA;
 docker('build', '-q', ...(network ? ['--network', network] : []), ...(ca ? ['--secret', `id=ca,src=${ca}`] : []), '-t', TAG, '.');
-const id = docker('run', '-d', '-p', '127.0.0.1::3000', TAG);
+let id;
 try {
+  id = docker('run', '-d', '-p', '127.0.0.1::3000', TAG);
   const PORT = docker('port', id, '3000/tcp').split('\n')[0]?.split(':').at(-1);
   let logs = '';
   for (let i = 0; i < 50 && !logs.includes('listening'); i++) {
@@ -77,7 +78,7 @@ try {
   check(docker('logs', id).includes('"status":"stopping on SIGTERM"'), 'logs that it stops on SIGTERM');
   check(docker('inspect', '--format', '{{.State.ExitCode}}', id) === '0', 'exits 0');
 } finally {
-  for (const args of [['rm', '-f', id], ['rmi', TAG]]) {
+  for (const args of [...(id ? [['rm', '-f', id]] : []), ['rmi', TAG]]) {
     try {
       execFileSync('docker', args, { stdio: 'ignore' });
     } catch {

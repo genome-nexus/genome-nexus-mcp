@@ -272,7 +272,9 @@ describe('stopping', () => {
     await expect(post(`http://127.0.0.1:${port}/mcp`, initialize)).rejects.toThrow();
     expect(exit).not.toHaveBeenCalled();
     open();
-    expect((await inFlight).status).toBe(200);
+    const answered = await inFlight;
+    expect(answered.status).toBe(200);
+    expect(answered.headers.get('connection')).toBe('close');
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
     expect(signals.listenerCount('SIGTERM') + signals.listenerCount('SIGINT')).toBe(0);
   });
@@ -292,7 +294,13 @@ describe('stopping', () => {
         });
         socket.on('error', () => {});
       });
-    const sockets = [await open(''), await open('POST /mcp HTTP/1.1\r\nHost: x'), await open('POST /mcp HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\n{')];
+    // A Host the server accepts, so the half-sent body is read rather than refused (H3).
+    const host = `Host: 127.0.0.1:${port}`;
+    const sockets = [
+      await open(''),
+      await open(`POST /mcp HTTP/1.1\r\n${host}`),
+      await open(`POST /mcp HTTP/1.1\r\n${host}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: 100\r\n\r\n{`),
+    ];
     await new Promise((resolve) => setTimeout(resolve, 50));
     signals.emit('SIGTERM', 'SIGTERM');
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0), { timeout: 2000 });

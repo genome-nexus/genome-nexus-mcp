@@ -14,10 +14,12 @@ COPY package.json package-lock.json tsconfig.json tsconfig.build.json ./
 RUN --mount=type=secret,id=ca,required=false \
     if [ -f /run/secrets/ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/ca; fi && npm ci --ignore-scripts
 COPY src ./src
-RUN npm run build && npm prune --omit=dev --ignore-scripts
+# Pruning leaves the emptied scope directories of devDependencies (such as @types) behind.
+RUN npm run build && npm prune --omit=dev --ignore-scripts && find node_modules -type d -empty -delete
 
 FROM node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
-# Package managers aren't needed to run the server.
+# Package managers aren't needed to run the server. Removing them here takes them off the PATH and out
+# of the final filesystem; their files remain in the base image's layers.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 WORKDIR /app

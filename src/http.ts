@@ -172,25 +172,27 @@ export async function serveHttp(
   logUnexpectedAsJson(write);
   let handler = httpHandler(config, client, http, write);
   let stopping = false;
-  // Requests being answered, per connection. On stop, a connection with none is destroyed (idle,
-  // or with a request not fully sent), and one with some is closed once its last answer ends.
-  const busy = new Map<Socket, number>();
+  // Answers in progress, per connection (weakly held, so a dropped connection leaves nothing behind).
+  // On stop, a connection is destroyed unless it has an answer in progress to a request fully
+  // received: an idle one, one with its request not fully sent, or one whose answers have ended.
+  const answering = new WeakMap<Socket, Set<ServerResponse>>();
+  const pending = (socket: Socket) => [...(answering.get(socket) ?? [])];
+  const holds = (socket: Socket) => pending(socket).some((res) => res.req.complete);
   const server = createHttpServer((req, res) => {
-    busy.set(req.socket, (busy.get(req.socket) ?? 0) + 1);
+    const set = answering.get(req.socket) ?? new Set<ServerResponse>();
+    answering.set(req.socket, set.add(res));
+    // While stopping, answers say so, and the connection is closed once its last answer ends.
+    if (stopping) res.shouldKeepAlive = false;
     res.on('close', () => {
-      const left = (busy.get(req.socket) ?? 1) - 1;
-      busy.set(req.socket, left);
-      if (stopping && left === 0) req.socket.destroy();
+      set.delete(res);
+      if (stopping && set.size === 0) req.socket.destroy();
     });
     void handler(req, res);
   });
   const sockets = new Set<Socket>();
   server.on('connection', (socket) => {
     sockets.add(socket);
-    socket.once('close', () => {
-      sockets.delete(socket);
-      busy.delete(socket);
-    });
+    socket.once('close', () => sockets.delete(socket));
   });
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
@@ -208,7 +210,10 @@ export async function serveHttp(
     stopping = true;
     write(jsonLine({ tool: null, build: null, latency_ms: null, status: `stopping on ${signal}` }));
     server.close(() => exit(0));
-    for (const socket of sockets) if ((busy.get(socket) ?? 0) === 0) socket.destroy();
+    for (const socket of sockets) {
+      if (!holds(socket)) socket.destroy();
+      else for (const res of pending(socket)) if (!res.headersSent) res.shouldKeepAlive = false;
+    }
   };
   signals.once('SIGTERM', stop);
   signals.once('SIGINT', stop);
