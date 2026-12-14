@@ -44,19 +44,20 @@ All are optional environment variables ([`docs/spec.md` §9](docs/spec.md#9-conf
 | `GENOME_NEXUS_CALL_TIMEOUT_MS` | `60000`, per tool call |
 | `GENOME_NEXUS_BATCH_MAX` | `200`, the most variants per `annotate_variants_batch` call |
 | `GENOME_NEXUS_BATCH_TIMEOUT_MS` | `60000`, per `annotate_variants_batch` call |
-| `GENOME_NEXUS_UPSTREAM_CONCURRENCY` | `4`, the most upstream requests in flight per call |
+| `GENOME_NEXUS_UPSTREAM_CONCURRENCY` | `4`, the most upstream requests in flight per `annotate_variants_batch` call |
 
 ## Privacy
 
-- **What leaves your machine:** every tool call sends what you asked about (variants, genes, transcript IDs, search queries) to the Genome Nexus instance for its build. By default those are the public instances run by the Genome Nexus team. The public GRCh38 instance also takes its VEP annotation live from Ensembl's public service, so GRCh38 queries reach Ensembl too.
-- **What the server keeps:** nothing. It has no telemetry. It writes only protocol messages to stdout, and its own log lines on stderr hold no variant contents, tool arguments or user identities.
-- **Sensitive data**, such as patient variants, calls for a self-hosted Genome Nexus instance that you control (below), and a check of where that instance itself sends data.
+- **What leaves your machine:** every tool call sends what you asked about (variants, genes, transcript IDs, search queries) to the Genome Nexus instance for its build. By default those are the public instances run by the Genome Nexus team. Genome Nexus passes some of it on: its `/version` report marks the sources it fetches from other services as external (on GRCh37 these include My Variant Info, gene cross-references and PDB), and the public GRCh38 instance takes its VEP annotation live from Ensembl.
+- **Your MCP client** sends tool arguments and results to the model it uses, so what you ask about also goes wherever that model runs. A self-hosted Genome Nexus doesn't change that.
+- **What the server keeps:** none of your queries. It caches each build's version report in memory for up to an hour, and it has no telemetry. It writes only protocol messages to stdout, and its own log lines on stderr hold no variant contents, tool arguments or user identities.
+- **Sensitive data**, such as patient variants, calls for a self-hosted Genome Nexus instance that you control (below), a check of where that instance sends data, and a model you may send that data to.
 
 ## Self-hosting
 
 1. Run your own Genome Nexus: see the "Run" section of its [README](https://github.com/genome-nexus/genome-nexus#run), which uses Docker Compose with MongoDB and an optional local VEP. One instance serves one genome build (GRCh37 by default; its README shows how to select GRCh38).
-2. Check where your instance sends data. Its README says it uses the public Ensembl API for VEP unless `vep.url` points to a local VEP, and some annotation sources are fetched from other APIs on demand. A self-hosted instance isn't private just because it runs on your machine.
-3. Point this server at it, per build, and turn off a build you don't host:
+2. Check where your instance sends data. Its README says it uses the public Ensembl API for VEP unless `vep.url` points to a local VEP, and that its dbSNP endpoints, which rsID input uses, need the public Ensembl API. Its example settings (`web/src/main/resources/application.properties.EXAMPLE`) also point at other public services: Ensembl gene cross-references, MyVariant.info, RCSB PDB and OncoKB. A self-hosted instance isn't private just because it runs on your machine.
+3. Point this server at it, per build, and turn off a build you don't host. The default build must be one that's on: if you host only GRCh38, also set `GENOME_NEXUS_DEFAULT_BUILD=GRCh38`, or the server won't start.
 
 ```bash
 GENOME_NEXUS_BASE_URL_GRCH37=http://localhost:8888 GENOME_NEXUS_BASE_URL_GRCH38=disabled node dist/index.js
