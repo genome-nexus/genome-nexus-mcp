@@ -5,6 +5,8 @@
 
 Closes #  <!-- or "Part of #N" -->
 
+<!-- Bug fixes only: "Bug introduced by: #<PR>" (or "unknown"). The retro uses it to count escaped bugs and whether review caught them. -->
+
 ## What and why
 
 ## Acceptance criteria covered
