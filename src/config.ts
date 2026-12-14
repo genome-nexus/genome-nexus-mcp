@@ -29,15 +29,15 @@ export class ConfigError extends Error {
   }
 }
 
-type Env = Readonly<Record<string, string | undefined>>;
+export type Env = Readonly<Record<string, string | undefined>>;
 
 /** The value, or `undefined` when unset or blank. */
-function read(env: Env, name: string): string | undefined {
+export function read(env: Env, name: string): string | undefined {
   const value = env[name]?.trim();
   return value === undefined || value === '' ? undefined : value;
 }
 
-function oneOf<T extends string>(env: Env, name: string, values: readonly T[], fallback: T): T {
+export function oneOf<T extends string>(env: Env, name: string, values: readonly T[], fallback: T): T {
   const value = read(env, name);
   if (value === undefined) return fallback;
   const match = values.find((v) => v.toLowerCase() === value.toLowerCase());
@@ -45,7 +45,7 @@ function oneOf<T extends string>(env: Env, name: string, values: readonly T[], f
   return match;
 }
 
-function integer(env: Env, name: string, fallback: number, min: number, max: number): number {
+export function integer(env: Env, name: string, fallback: number, min: number, max: number): number {
   const value = read(env, name);
   if (value === undefined) return fallback;
   const accepted = `a whole number from ${min} to ${max}`;

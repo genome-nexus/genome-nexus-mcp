@@ -166,7 +166,7 @@ export async function transcriptVariant(
 const idOf = (hgvs: string) => hgvs.slice(0, hgvs.indexOf(':'));
 const unversioned = (id: string) => id.replace(/\.\d+$/, '');
 
-/** E7 for a transcript HGVS: I8's missing RefSeq version, a reference mismatch, else upstream's message quoted. */
+/** E7 for a transcript HGVS: I8's missing RefSeq version, I7's unknown Ensembl transcript, a reference mismatch, else upstream's message quoted. */
 export async function transcriptError(
   client: GenomeNexusClient,
   build: Build,
@@ -209,7 +209,27 @@ export async function transcriptError(
   if (message !== null && TRANSCRIPT_MISMATCH.test(message) && !message.includes('extracted from response (-)')) {
     return new GnError('REF_MISMATCH', `${input} doesn't match the reference sequence of ${id} on ${build}. Check the change and the transcript.`, upstream);
   }
-  return new GnError('UPSTREAM_ERROR', `Genome Nexus (${build}) could not annotate ${input}. Check the variant, the transcript and the build.`, upstream);
+  // I7: only /ensembl/transcript/{id}'s empty 200 body says an Ensembl transcript is unknown (F23, F24); upstream's
+  // message only prompts the lookup. The lookup answers every versioned ID that way, so it gets the ID without one.
+  // It reads transcript IDs only, so a protein ID is left to upstream's message. Its failures fail the call (E5–E6).
+  // Upstream adds the same words to other errors (a reference mismatch, an unmappable position), so those come first.
+  let known = '';
+  if (/^ENST/.test(id) && message !== null && [id, bare].some((t) => message.includes(`Could not get a Transcript object for '${t}'`))) {
+    const found = await client.request(build, { path: path`/ensembl/transcript/${bare}`, allowEmpty: true }, deadline).catch((err: unknown) => {
+      // The lookup's own failure, still quoting the annotation's message when it has no upstream text of its own (X4).
+      if (err instanceof GnError && err.details.upstreamText === undefined && message !== '') throw new GnError(err.code, err.message, { ...err.details, upstreamText: message });
+      throw err;
+    });
+    const versioned = id !== bare;
+    if (found === null) {
+      const lookedUp = versioned
+        ? ` It was looked up as ${bare}, without its version, because Genome Nexus's transcript lookup answers every versioned ID as unknown.`
+        : '';
+      return new GnError('NOT_FOUND', `Transcript ${id} is not known to Genome Nexus on ${build}.${lookedUp} Check the transcript ID and the build.`, upstream);
+    }
+    known = ` Genome Nexus on ${build} has ${bare}${versioned ? ' (looked up without its version)' : ''}, though upstream's annotation couldn't use it.`;
+  }
+  return new GnError('UPSTREAM_ERROR', `Genome Nexus (${build}) could not annotate ${input}. Check the variant, the transcript and the build.${known}`, upstream);
 }
 
 /**

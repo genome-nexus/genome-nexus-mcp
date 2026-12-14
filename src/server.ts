@@ -6,6 +6,7 @@ import { annotateVariant, type Annotation } from './annotate.js';
 import { callDeadline, type Deadline, type GenomeNexusClient } from './client.js';
 import type { Build, Config } from './config.js';
 import { GnError } from './errors.js';
+import { logUnexpected } from './log.js';
 import { SERVER_NAME, SERVER_VERSION } from './meta.js';
 import {
   annotateVariantAdvertisedInput,
@@ -173,7 +174,7 @@ function success(summary: string, structured: Record<string, unknown>): CallTool
 export function failure(err: unknown, chosen: { build: Build; buildDefaulted: boolean } | null = null): CallToolResult {
   if (!(err instanceof GnError)) {
     // Log the error's type only: its message could hold the variant (X5).
-    console.error(`${SERVER_NAME}: unexpected ${err instanceof Error ? err.name : typeof err} in a tool call`);
+    logUnexpected(err instanceof Error ? err.name : typeof err);
     return failure(
       new GnError('UPSTREAM_ERROR', 'The server failed unexpectedly. Try again; if it fails again, the server has a bug.', chosen ?? {}),
     );
