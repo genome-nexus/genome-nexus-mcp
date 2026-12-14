@@ -6,7 +6,7 @@ import { path, type Deadline, type GenomeNexusClient } from './client.js';
 import type { Build, Config, IsoformSource } from './config.js';
 import { geneSources, type DataSource } from './enrich.js';
 import { GnError } from './errors.js';
-import { GENE_SYMBOL } from './input.js';
+import { UPSTREAM_SYMBOL } from './input.js';
 import { num, record, text } from './fields.js';
 import { GRCH38_NOTE, upstreamHost, version, versionOf } from './provenance.js';
 import { canonicalTranscript } from './resolve.js';
@@ -114,13 +114,13 @@ async function canonicalGene(client: GenomeNexusClient, build: Build, gene: stri
     body = record(await client.request(build, { path: entrez ? path`/ensembl/canonical-gene/entrez/${gene}` : path`/ensembl/canonical-gene/hgnc/${gene}` }, deadline));
   } catch (err) {
     if (err instanceof GnError && err.code === 'UPSTREAM_ERROR' && err.details.status === 404 && err.details.upstreamText === undefined) {
-      throw new GnError('NOT_FOUND', `${entrez ? 'Entrez gene ID' : 'Gene symbol'} ${gene} is not known to Genome Nexus on ${build}.`, { status: 404 });
+      throw new GnError('NOT_FOUND', `${entrez ? 'Entrez gene ID' : 'Gene symbol'} ${gene} is not known to Genome Nexus on ${build}. ${entrez ? 'Check the ID and the build, or give the official HGNC symbol.' : 'Check the symbol and the build: give the official HGNC symbol.'}`, { status: 404 });
     }
     throw err;
   }
   const symbol = text(body['hugoSymbol']);
   // X1: upstream's symbol goes into the next requests, so it must be a valid symbol.
-  if (symbol === null || !GENE_SYMBOL.test(symbol)) throw new GnError('UPSTREAM_ERROR', `Genome Nexus for ${build} gave no usable gene symbol for ${gene}. Try again later.`);
+  if (symbol === null || !UPSTREAM_SYMBOL.test(symbol)) throw new GnError('UPSTREAM_ERROR', `Genome Nexus for ${build} gave no usable gene symbol for ${gene}. Try again later.`);
   return { symbol, entrez: text(body['entrezGeneId']), ensembl: text(body['geneId']) };
 }
 

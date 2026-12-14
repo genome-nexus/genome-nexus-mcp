@@ -66,6 +66,11 @@ const TRANSCRIPT = new RegExp(
 // A symbol starts with a letter and isn't another identifier (ENST…, NM_…, rs…). Only lowercase
 // rs is excluded: HGNC symbols are uppercase, and RS1 is a gene.
 const GENE = String.raw`((?!ENS[TPG][0-9]|N[MP]_|rs[0-9])[A-Za-z][A-Za-z0-9-]{0,19})`;
+/**
+ * A gene symbol as upstream gives it, checked before it goes into a request (X1). Looser than GENE_SYMBOL:
+ * upstream also gives clone-based names such as AC000111.3 (recorded, rs113993960). No slash, space or `&`.
+ */
+export const UPSTREAM_SYMBOL = /^[A-Za-z][A-Za-z0-9._-]{0,39}$/;
 /** A gene symbol on its own, as the gene tools take it (X1): the same symbols as in a gene and change. */
 export const GENE_SYMBOL = new RegExp(String.raw`^${GENE}$`);
 // The change may be in parentheses, as predicted changes are written: p.(V600E).

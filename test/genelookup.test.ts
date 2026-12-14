@@ -94,14 +94,14 @@ describe('lookup_gene on recorded responses (A16)', () => {
   it.each(['GRCh37', 'GRCh38'] as const)('returns NOT_FOUND naming the symbol and build for an unknown symbol on %s (I7, B4)', async (build) => {
     const e = await failure(lookup({ gene: 'NOTAGENE1', genome_build: build }));
     expect(e.code).toBe('NOT_FOUND');
-    expect(e.message).toBe(`Gene symbol NOTAGENE1 is not known to Genome Nexus on ${build}.`);
+    expect(e.message).toBe(`Gene symbol NOTAGENE1 is not known to Genome Nexus on ${build}. Check the symbol and the build: give the official HGNC symbol.`);
     expect(e.details).toMatchObject({ status: 404, build, buildDefaulted: false });
   });
 
   it.each(['GRCh37', 'GRCh38'] as const)('returns NOT_FOUND naming the Entrez ID and build for an unknown Entrez ID on %s (I7, B4)', async (build) => {
     const e = await failure(lookup({ gene: '999999999', genome_build: build }));
     expect(e.code).toBe('NOT_FOUND');
-    expect(e.message).toBe(`Entrez gene ID 999999999 is not known to Genome Nexus on ${build}.`);
+    expect(e.message).toBe(`Entrez gene ID 999999999 is not known to Genome Nexus on ${build}. Check the ID and the build, or give the official HGNC symbol.`);
   });
 });
 
@@ -144,6 +144,21 @@ describe('lookup_gene failures', () => {
     const e = await failure(lookup({ gene: 'BRAF', genome_build: 'GRCh37' }, {}, fetch));
     expect(e.code).toBe('UPSTREAM_ERROR');
     expect(e.message).toBe('Genome Nexus for GRCh37 gave no usable gene symbol for BRAF. Try again later.');
+  });
+
+  it('sends on a clone-based name as upstream records them, such as AC000111.3 (X1)', async () => {
+    const asked: string[] = [];
+    const fetch = faking((u) => {
+      if (u.pathname.startsWith('/ensembl/canonical-gene/')) return new Response(JSON.stringify({ hugoSymbol: 'AC000111.3', entrezGeneId: null, geneId: 'ENSG00000000001' }), { status: 200 });
+      if (u.pathname.startsWith('/ensembl/canonical-transcript/')) {
+        asked.push(u.pathname);
+        return new Response(JSON.stringify({ transcriptId: 'ENST00000000001', proteinId: null, hugoSymbols: ['AC000111.3'] }), { status: 200 });
+      }
+      return null;
+    });
+    const r = await lookup({ gene: 'BRAF', genome_build: 'GRCh37' }, {}, fetch);
+    expect(r.gene.symbol).toBe('AC000111.3');
+    expect(asked).toContain('/ensembl/canonical-transcript/hgnc/AC000111.3');
   });
 
   it("returns the rest with a warning when the reference lookup fails, and doesn't fail the call (A16)", async () => {

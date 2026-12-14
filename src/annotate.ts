@@ -144,6 +144,19 @@ export interface AnnotateOptions {
 }
 const isGene = (input: VariantInput): input is GeneInput => input.kind === 'gene_protein' || input.kind === 'gene_cdna';
 
+/**
+ * The build annotateVariant chooses, and whether it was defaulted (B3), for B4 on an error that carries none of
+ * its own; null when it chooses none: coordinate input with no genome_build, or input that doesn't parse.
+ */
+export function chosenBuild(config: Config, args: Pick<AnnotateArgs, 'variant' | 'genome_build'>): { build: Build; buildDefaulted: boolean } | null {
+  if (args.genome_build !== undefined) return { build: args.genome_build, buildDefaulted: false };
+  try {
+    return isCoordinateInput(parseVariant(args.variant)) ? null : { build: config.defaultBuild, buildDefaulted: true };
+  } catch {
+    return null;
+  }
+}
+
 export async function annotateVariant(
   client: GenomeNexusClient,
   config: Config,
@@ -188,7 +201,7 @@ async function annotate(
   // I2: a gene and change are resolved on the selected isoform's transcript, found first.
   const resolved = isGene(input) ? await geneTranscript(client, build, input.gene, isoform, deadline) : null;
   if (input.kind === 'gene_protein' && resolved?.proteinId === null) {
-    throw new GnError('NOT_FOUND', `The ${isoform} transcript of ${input.gene} on ${build}, ${resolved.transcriptId}, has no protein, so ${input.change} can't be resolved on it.`);
+    throw new GnError('NOT_FOUND', `The ${isoform} transcript of ${input.gene} on ${build}, ${resolved.transcriptId}, has no protein, so ${input.change} can't be resolved on it. Give the variant by its genomic position instead (genomic HGVS or chromosome,start,end,ref,alt), with genome_build.`);
   }
   const target = annotationPath(input, resolved);
 
