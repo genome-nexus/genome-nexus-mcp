@@ -1,5 +1,6 @@
 // The streamable HTTP transport (H1, H3, H5) through a real MCP client over a local socket, on
 // recorded upstream responses.
+import { EventEmitter } from 'node:events';
 import { createServer as createHttpServer, request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -39,6 +40,9 @@ function localFetch(url: string | URL, init: RequestInit = {}): Promise<Response
 }
 
 const noUpstream: FetchLike = () => Promise.reject(new Error('upstream was called'));
+
+/** serveHttp's signals from a stand-in, so a test never listens on the process's own. */
+const quiet = () => ({ signals: new EventEmitter(), exit: () => expect.fail('must not exit') });
 
 async function serve(http: Partial<HttpConfig> = {}, env: Record<string, string> = {}, fetch: FetchLike = replayFetch()) {
   const config = loadConfig(env);
@@ -222,7 +226,7 @@ describe('JSON logs (H5)', () => {
   it('serveHttp says where it listens, and logs an unexpected error by its type only, as JSON', async () => {
     const config = loadConfig({});
     const lines: string[] = [];
-    const server = await serveHttp(config, new GenomeNexusClient(config, { fetch: noUpstream }), { host: '127.0.0.1', port: 0, allowedOrigins: [], allowedHosts: null }, (l) => lines.push(l));
+    const server = await serveHttp(config, new GenomeNexusClient(config, { fetch: noUpstream }), { host: '127.0.0.1', port: 0, allowedOrigins: [], allowedHosts: null }, (l) => lines.push(l), quiet());
     servers.push(server);
     const { port } = server.address() as AddressInfo;
     expect(JSON.parse(lines[0] ?? '')).toEqual({ tool: null, build: null, latency_ms: null, status: `listening on 127.0.0.1:${port}` });
@@ -234,12 +238,44 @@ describe('JSON logs (H5)', () => {
 describe('serveHttp', () => {
   it('turns on the Host check when the address it listens on is loopback, whatever name it was given (H3)', async () => {
     const config = loadConfig({});
-    const server = await serveHttp(config, new GenomeNexusClient(config, { fetch: noUpstream }), { host: 'localhost', port: 0, allowedOrigins: [], allowedHosts: null }, () => {});
+    const server = await serveHttp(config, new GenomeNexusClient(config, { fetch: noUpstream }), { host: 'localhost', port: 0, allowedOrigins: [], allowedHosts: null }, () => {}, quiet());
     servers.push(server);
     const { address, port } = server.address() as AddressInfo;
     const url = `http://${address.includes(':') ? `[${address}]` : address}:${port}/mcp`;
     expect((await post(url, initialize, { host: 'evil.example' })).status).toBe(403);
     expect((await post(url, initialize, { host: `localhost:${port}` })).status).toBe(200);
+  });
+});
+
+describe('stopping', () => {
+  it('stops taking requests on SIGTERM, lets one in flight finish, then exits 0', async () => {
+    const config = loadConfig({ GENOME_NEXUS_CALL_TIMEOUT_MS: '5000' });
+    // Upstream answers only once the gate opens.
+    let called = false;
+    let open = () => {};
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    const slow: FetchLike = async () => {
+      called = true;
+      await gate;
+      return new Response('{}', { status: 500 });
+    };
+    const signals = new EventEmitter();
+    const exit = vi.fn();
+    const lines: string[] = [];
+    const server = await serveHttp(config, new GenomeNexusClient(config, { fetch: slow }), { host: '127.0.0.1', port: 0, allowedOrigins: [], allowedHosts: null }, (l) => lines.push(l), { signals, exit });
+    servers.push(server);
+    const { port } = server.address() as AddressInfo;
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'annotate_variant', arguments: { variant: '7:g.140453136A>T', genome_build: 'GRCh37' } } });
+    const inFlight = post(`http://127.0.0.1:${port}/mcp`, body);
+    await vi.waitFor(() => expect(called).toBe(true));
+    signals.emit('SIGTERM', 'SIGTERM');
+    expect(JSON.parse(lines.at(-1) ?? '')).toMatchObject({ status: 'stopping on SIGTERM' });
+    await expect(post(`http://127.0.0.1:${port}/mcp`, initialize)).rejects.toThrow();
+    expect(exit).not.toHaveBeenCalled();
+    open();
+    expect((await inFlight).status).toBe(200);
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
+    expect(signals.listenerCount('SIGTERM') + signals.listenerCount('SIGINT')).toBe(0);
   });
 });
 

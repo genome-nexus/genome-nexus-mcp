@@ -145,16 +145,32 @@ export function httpHandler(config: Config, client: GenomeNexusClient, http: Htt
   };
 }
 
-/** Listens for MCP over HTTP; resolves once listening. */
+export interface Lifecycle {
+  /** Where SIGTERM and SIGINT come from: the process, or a stand-in in tests. */
+  readonly signals?: Pick<NodeJS.EventEmitter, 'once' | 'off'>;
+  readonly exit?: (code: number) => void;
+}
+
+/**
+ * Listens for MCP over HTTP; resolves once listening. On SIGTERM or SIGINT it stops taking requests,
+ * lets the ones in flight finish and exits 0: as a container's process 1, Node would otherwise
+ * ignore both, and `docker stop` would wait and then kill it.
+ */
 export async function serveHttp(
   config: Config,
   client: GenomeNexusClient,
   http: HttpConfig,
   write: Write = stdoutLine,
+  { signals = process, exit = (code) => process.exit(code) }: Lifecycle = {},
 ): Promise<Server> {
   logUnexpectedAsJson(write);
   let handler = httpHandler(config, client, http, write);
-  const server = createHttpServer((req, res) => void handler(req, res));
+  let stopping = false;
+  const server = createHttpServer((req, res) => {
+    // While stopping, a keep-alive connection is closed once its response ends, so close() can finish.
+    res.on('close', () => stopping && setImmediate(() => server.closeIdleConnections()));
+    void handler(req, res);
+  });
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(http.port, http.host, () => {
@@ -167,5 +183,17 @@ export async function serveHttp(
   const { address, port } = server.address() as AddressInfo;
   if (http.allowedHosts === null && isLocalhost(address)) handler = httpHandler(config, client, { ...http, allowedHosts: localHosts(port) }, write);
   write(jsonLine({ tool: null, build: null, latency_ms: null, status: `listening on ${http.host}:${port}` }));
+  const stop = (signal: string) => {
+    stopping = true;
+    write(jsonLine({ tool: null, build: null, latency_ms: null, status: `stopping on ${signal}` }));
+    server.close(() => exit(0));
+    server.closeIdleConnections();
+  };
+  signals.once('SIGTERM', stop);
+  signals.once('SIGINT', stop);
+  server.once('close', () => {
+    signals.off('SIGTERM', stop);
+    signals.off('SIGINT', stop);
+  });
   return server;
 }
