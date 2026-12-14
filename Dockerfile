@@ -1,5 +1,9 @@
 # The HTTP transport in a container (docs/plan.md T6.3). Build: docker build -t genome-nexus-mcp .
-# Run: docker run -p 3000:3000 genome-nexus-mcp. Settings come from the environment (README, docs/spec.md §9).
+# Run: docker run -p 127.0.0.1:3000:3000 genome-nexus-mcp, which publishes it on this machine only.
+# Settings come from the environment (src/config.ts, src/httpconfig.ts). Bound to 0.0.0.0 inside the
+# container, the server doesn't check the Host header unless GENOME_NEXUS_HTTP_ALLOWED_HOSTS is set:
+# set it to the hostname clients use. A call can take up to GENOME_NEXUS_CALL_TIMEOUT_MS (60 s), longer
+# than docker stop's default 10 s; give docker run --stop-timeout to let calls in flight finish.
 # The build stage compiles TypeScript; the runtime stage keeps only Node, the compiled server and its
 # production dependencies: no npm, no compiler, no credentials.
 FROM node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS build

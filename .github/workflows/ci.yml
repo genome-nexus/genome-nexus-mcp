@@ -43,5 +43,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Container image (T6.3) - builds, serves /mcp, non-root, no package manager or compiler, stops on SIGTERM
+      - name: Container image (T6.3) - builds, serves /mcp, non-root, no npm, yarn, compiler or dev dependencies, stops on SIGTERM
         run: node scripts/container-check.mjs

@@ -2,7 +2,7 @@
 // recorded upstream responses.
 import { EventEmitter } from 'node:events';
 import { createServer as createHttpServer, request, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { connect as tcpConnect, type AddressInfo, type Socket as NetSocket } from 'node:net';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
@@ -275,6 +275,28 @@ describe('stopping', () => {
     expect((await inFlight).status).toBe(200);
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
     expect(signals.listenerCount('SIGTERM') + signals.listenerCount('SIGINT')).toBe(0);
+  });
+
+  it('drops idle and half-sent connections on SIGTERM instead of waiting for them', async () => {
+    const config = loadConfig({});
+    const signals = new EventEmitter();
+    const exit = vi.fn();
+    const server = await serveHttp(config, new GenomeNexusClient(config, { fetch: noUpstream }), { host: '127.0.0.1', port: 0, allowedOrigins: [], allowedHosts: null }, () => {}, { signals, exit });
+    servers.push(server);
+    const { port } = server.address() as AddressInfo;
+    const open = (data: string) =>
+      new Promise<NetSocket>((resolve) => {
+        const socket = tcpConnect(port, '127.0.0.1', () => {
+          socket.write(data);
+          resolve(socket);
+        });
+        socket.on('error', () => {});
+      });
+    const sockets = [await open(''), await open('POST /mcp HTTP/1.1\r\nHost: x'), await open('POST /mcp HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\n{')];
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    signals.emit('SIGTERM', 'SIGTERM');
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0), { timeout: 2000 });
+    for (const socket of sockets) socket.destroy();
   });
 });
 

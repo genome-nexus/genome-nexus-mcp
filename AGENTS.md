@@ -9,7 +9,7 @@ Node 22.13 or later, but not 23 or 25 (the toolchain's range is `engines` in `pa
 - `npm run check`: typecheck, lint and unit tests. The Stop hook runs it when any file that isn't gitignored or inside a nested repository changed since its last pass, or when no pass is recorded (e.g. in a fresh clone).
 - `npm run build`: compiles `src/` to `dist/`.
 - `npm run smoke`: after the build, the MCP Inspector CLI runs `tools/list --strict` and a `tools/call` on recorded fixtures (CI runs it).
-- `node scripts/container-check.mjs`: builds the container image (`Dockerfile`, HTTP transport) and checks it serves `/mcp`, runs as non-root, has no package manager or compiler and stops on SIGTERM (CI runs it). Needs Docker; behind a TLS-intercepting proxy set `CONTAINER_BUILD_CA` to its CA bundle and `CONTAINER_BUILD_NETWORK=host`.
+- `node scripts/container-check.mjs`: builds the container image (`Dockerfile`, HTTP transport) and checks it serves `/mcp`, runs as non-root, has no npm, yarn, compiler or dev dependencies, and stops on SIGTERM (CI runs it). Needs Docker; behind a TLS-intercepting proxy set `CONTAINER_BUILD_CA` to its CA bundle and `CONTAINER_BUILD_NETWORK=host`.
 - `npm run snapshots:update`: rewrites the behaviour snapshots in `test/behavior/` after an intended behaviour change or a fixture re-record (GRCh38 results drift); commit them with it. CI fails on any difference.
 - `npm run fixtures:record`: re-records the upstream fixtures in `test/fixtures/` against the live API (`test/fixtures/README.md`).
 - `node evals/harness.ts run …` and `… compare …` (Node 22.18 or later): the eval harness (`evals/README.md`), with headless Claude Code. Evals run in the session, not in CI.

@@ -2,7 +2,7 @@
 // logs on stdout (H5). Stateless: each POST gets its own MCP server, so `?build=` applies to that
 // request only, and the upstream client (with its /version cache) is shared.
 import { createServer as createHttpServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { AddressInfo, Socket } from 'node:net';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
 import type { GenomeNexusClient } from './client.js';
@@ -157,8 +157,10 @@ export interface Lifecycle {
 
 /**
  * Listens for MCP over HTTP; resolves once listening. On SIGTERM or SIGINT it stops taking requests,
- * lets the ones in flight finish and exits 0: as a container's process 1, Node would otherwise
- * ignore both, and `docker stop` would wait and then kill it.
+ * drops connections with no request being answered (idle, or with a request not fully sent), lets
+ * the requests being answered finish and exits 0: as a container's process 1, Node would otherwise
+ * ignore both, and `docker stop` would wait and then kill it. A request can take up to
+ * GENOME_NEXUS_CALL_TIMEOUT_MS, longer than `docker stop`'s default 10 s.
  */
 export async function serveHttp(
   config: Config,
@@ -170,10 +172,25 @@ export async function serveHttp(
   logUnexpectedAsJson(write);
   let handler = httpHandler(config, client, http, write);
   let stopping = false;
+  // Requests being answered, per connection. On stop, a connection with none is destroyed (idle,
+  // or with a request not fully sent), and one with some is closed once its last answer ends.
+  const busy = new Map<Socket, number>();
   const server = createHttpServer((req, res) => {
-    // While stopping, a keep-alive connection is closed once its response ends, so close() can finish.
-    res.on('close', () => stopping && setImmediate(() => server.closeIdleConnections()));
+    busy.set(req.socket, (busy.get(req.socket) ?? 0) + 1);
+    res.on('close', () => {
+      const left = (busy.get(req.socket) ?? 1) - 1;
+      busy.set(req.socket, left);
+      if (stopping && left === 0) req.socket.destroy();
+    });
     void handler(req, res);
+  });
+  const sockets = new Set<Socket>();
+  server.on('connection', (socket) => {
+    sockets.add(socket);
+    socket.once('close', () => {
+      sockets.delete(socket);
+      busy.delete(socket);
+    });
   });
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
@@ -191,7 +208,7 @@ export async function serveHttp(
     stopping = true;
     write(jsonLine({ tool: null, build: null, latency_ms: null, status: `stopping on ${signal}` }));
     server.close(() => exit(0));
-    server.closeIdleConnections();
+    for (const socket of sockets) if ((busy.get(socket) ?? 0) === 0) socket.destroy();
   };
   signals.once('SIGTERM', stop);
   signals.once('SIGINT', stop);
