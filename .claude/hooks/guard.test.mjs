@@ -414,6 +414,7 @@ test('rm: never a .git path; recursive only inside the project or scratchpad (#3
 
 test('commit SHAs in posted text must resolve (#75)', async () => {
   const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+  const { execFileSync } = await import('node:child_process');
   const { join } = await import('node:path');
   const { tmpdir } = await import('node:os');
   const GOOD = '7f15c54ce88bb5d08315a348bca09ea4898cad5f';
@@ -424,6 +425,8 @@ test('commit SHAs in posted text must resolve (#75)', async () => {
     writeFileSync(join(tmp, 'good.md'), `Round 1, head ${GOOD}.`);
     writeFileSync(join(tmp, 'bad.md'), `Round 1, head ${BAD}.`);
     writeFileSync(join(tmp, 'bad.json'), JSON.stringify({ body: `head ${BAD}` }));
+    writeFileSync(join(tmp, 'big.md'), 'x'.repeat((1 << 20) + 1));
+    execFileSync('mkfifo', [join(tmp, 'fifo')]);
     const post = 'gh api -X POST repos/o/r/issues/1/comments';
     const pass = [
       `${post} -f body="head ${GOOD}"`, `${post} -F body=@${join(tmp, 'good.md')}`,
@@ -454,6 +457,9 @@ test('commit SHAs in posted text must resolve (#75)', async () => {
       `cd ${tmp} && ${post} -f body="$(cat bad.md)"`, `${post} -f body="$(cat '${join(tmp, 'bad.md')}')"`,
       `${post} -f body="reviewed claude/topic@${BAD}"`, `${post} -f body="origin/main@${BAD}"`,
       `${post} -F body=@~/bad.md`,
+      `${post} -f body="\`cat ${join(tmp, 'bad.md')}\`"`, `${post} -f body="$(cat ${join(tmp, 'good.md')} ${join(tmp, 'bad.md')})"`,
+      `${post} -F body=@/dev/zero ; git status`, `${post} --input /dev/null`, `${post} -f body="$(cat /dev/zero)"`,
+      `${post} -F body=@${join(tmp, 'fifo')}`, `${post} -F body=@${join(tmp, 'big.md')}`,
     ];
     for (const cmd of denied) assert.equal(d(cmd, c), 'deny', cmd);
     assert.equal(decide(`gh api -X PUT repos/o/r/pulls/3/merge -f sha=${GOOD}`, c)?.decision, 'ask');

@@ -10,15 +10,16 @@
 // config keys that run a command other than those in PROTECTED_CONFIG (core.pager, credential.helper, ...),
 // edits to .git/config made without git config (shell redirection, or the Write and Edit tools, which this
 // hook doesn't see),
-// and shell syntax this tokenizer doesn't model.
-// The SHA check (#75) reads text in the command and in the files named by -F key=@file, --input, $(cat file) and $(< file); it doesn't see a body
-// read from stdin through a redirect or a pipe from a file (cat f | gh api --input -), held in a variable, or in a file
-// it can't find (written earlier in a directory it can't track), and it checks only full 40-character SHAs, not short
-// ones or those in commit messages. Four review rounds kept finding new forms; the ruleset on
+// and shell syntax this tokenizer doesn't model. Four review rounds kept finding new forms; the ruleset on
 // main is the real backstop for pushes. Add a regression test for each bypass found in practice.
+// The SHA check (#75) reads text in the command and in the regular files named by -F key=@file, --input, $(cat file …),
+// `cat file …` and $(< file); it doesn't see a body read from stdin through a redirect or a pipe from a file
+// (cat f | gh api --input -), read by another command in a substitution ($(head f), $(jq … f), $(cat f | …)),
+// held in a variable, or in a file it can't find (written earlier in a directory it can't track), and it checks
+// only full 40-character SHAs, not short ones or those in commit messages.
 // Decisions: "deny" blocks, "ask" raises a permission prompt, null leaves the normal permission flow.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -345,7 +346,7 @@ export function unresolvedShas(texts, ctx) {
       const sha = m[0].toLowerCase();
       if (!known.has(sha)) {
         let ok = false;
-        try { ok = Date.now() < deadline && Boolean(ctx.commitExists(sha)); } catch { /* unresolved */ }
+        try { ok = Date.now() < deadline && Boolean(ctx.commitExists(sha, { origin, deadline })); } catch { /* unresolved */ }
         known.set(sha, ok);
         if (!ok) bad.push(sha);
       }
@@ -359,19 +360,30 @@ function checkShas(texts, ctx) {
     + 'git log or git rev-parse output (AGENTS.md), and mark another repository\'s as owner/repo@sha (#75)') : null;
 }
 // The files a gh api write reads: an absolute path, or relative to where the command may run (the latest cd first).
-// One not found yet is taken to be written by this command, whose text is checked anyway.
+// One not found yet is taken to be written by this command, whose text is checked anyway. Only regular files up to
+// 1 MB are read; anything else (a device, a FIFO, /dev/stdin) is denied, since reading it could crash or hang the hook,
+// and a hook that gives no verdict lets the whole command run.
+const MAX_POST_FILE = 1 << 20;
 function readPostFiles(files, ctx) {
   const dirs = [...(ctx.cwds ?? []).filter(Boolean).reverse(), ctx.cwd].filter(Boolean);
   const home = ctx.home ?? homedir();
-  return files.flatMap((f) => {
+  const texts = [];
+  for (const f of files) {
     const g = f.replace(/^(~|\$HOME|\$\{HOME\})(?=\/|$)/, home);
-    return [...new Set(isAbsolute(g) ? [g] : dirs.map((d) => resolve(d, g)))].map((p) => {
-      try { return existsSync(p) ? readFileSync(p, 'utf8') : ''; } catch { return ''; }
-    });
-  });
+    for (const p of new Set(isAbsolute(g) ? [g] : dirs.map((d) => resolve(d, g)))) {
+      let st;
+      try { st = statSync(p); } catch { continue; }
+      if (!st.isFile()) return { denied: deny(`${f} is not a regular file; post a body from a regular file, so the guard can check its commit SHAs (#75)`) };
+      if (st.size > MAX_POST_FILE) return { denied: deny(`${f} is larger than 1 MB; the guard reads post bodies up to 1 MB (#75)`) };
+      try { texts.push(readFileSync(p, 'utf8')); } catch { /* unreadable: the post fails too */ }
+    }
+  }
+  return { texts };
 }
-// Files a command reads into its text by substitution: $(cat path) and $(< path), quoted or not.
-export const substitutedFiles = (command) => [...String(command ?? '').matchAll(/\$\(\s*(?:cat\s+(?:--\s+)?|<\s*)(["']?)([^"'()\s]+)\1\s*\)/g)].map((m) => m[2]);
+// Files a command reads into its text by substitution: $(cat path …), `cat path …` and $(< path), quoted or not.
+export const substitutedFiles = (command) => [...String(command ?? '').matchAll(/(?:\$\(|`)\s*(?:cat((?:\s+[^\s()`|;&<>]+)+)|<\s*([^\s()`|;&<>]+))\s*(?:\)|`)/g)]
+  .flatMap((m) => (m[2] !== undefined ? [m[2]] : m[1].trim().split(/\s+/).filter((a) => !a.startsWith('-'))))
+  .map((a) => a.replace(/^(["'])(.*)\1$/, '$2'));
 
 const R = 'repos/[^/]+/[^/]+';
 const re = (s) => new RegExp(`^${R}/${s}$`);
@@ -405,7 +417,8 @@ function checkGhApi(args, ctx) {
   const { method, files } = parseGhApi(args);
   if (r?.decision === 'deny' || method === 'GET' || method === 'HEAD') return r;
   const command = ctx.command ?? args.join(' ');
-  return checkShas([command, ...readPostFiles([...files, ...substitutedFiles(command)], ctx)], ctx) ?? r;
+  const read = readPostFiles([...files, ...substitutedFiles(command)], ctx);
+  return read.denied ?? checkShas([command, ...read.texts], ctx) ?? r;
 }
 
 function checkGhApiAccess(args, ctx) {
@@ -861,14 +874,15 @@ function defaultContext(cwd) {
     originRepo: () => repoFromUrl(execFileSync('git', ['-C', process.env.CLAUDE_PROJECT_DIR || cwd, 'remote', 'get-url', PUSH_REMOTE], { encoding: 'utf8', timeout: 15000 })),
     ownLogin: () => execFileSync('gh', ['api', 'user', '--jq', '.login'], { encoding: 'utf8', timeout: 15000 }).trim(),
     // Any object in the local clone, or a commit GitHub has (a shallow clone may lack it).
-    commitExists(sha) {
+    // Each step is bounded by what is left of the decision's lookup budget.
+    commitExists(sha, { origin, deadline }) {
+      const left = (cap) => Math.max(1, Math.min(cap, deadline - Date.now()));
       try {
-        execFileSync('git', ['-C', process.env.CLAUDE_PROJECT_DIR || cwd, 'cat-file', '-e', sha], { stdio: 'ignore', timeout: 15000 });
+        execFileSync('git', ['-C', process.env.CLAUDE_PROJECT_DIR || cwd, 'cat-file', '-e', sha], { stdio: 'ignore', timeout: left(3000) });
         return true;
       } catch { /* ask GitHub */ }
-      const repo = this.originRepo();
-      return Boolean(repo) && execFileSync('gh', ['api', `repos/${repo}/commits/${sha}`, '--jq', '.sha'],
-        { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim() === sha;
+      return Boolean(origin) && Date.now() < deadline && execFileSync('gh', ['api', `repos/${origin}/commits/${sha}`, '--jq', '.sha'],
+        { encoding: 'utf8', timeout: left(5000), stdio: ['ignore', 'pipe', 'ignore'] }).trim() === sha;
     },
   };
 }
