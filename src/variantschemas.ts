@@ -42,8 +42,6 @@ export const findVariantsOutput = z.object({
         ref: nullableString.describe('null on GRCh38 for a change that is not a single-nucleotide change, whose alleles upstream may give on the transcript strand.'),
         alt: nullableString,
         transcript_id: z.string().describe('The transcript the change was read on.'),
-        hgvsc: nullableString,
-        protein_change: nullableString,
       }),
     )
     .describe('Every genomic variant found that causes the change on the selected transcript. Empty, with a note, when none was found.'),

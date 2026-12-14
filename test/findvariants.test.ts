@@ -57,7 +57,7 @@ describe('find_variants on recorded responses (A15)', () => {
   it('gives the one variant the transcript resolves BRAF V600E to on GRCh37, verified, with no annotation (A15, I2, I5, E1, E2)', async () => {
     const r = await find({ query: 'BRAF V600E', genome_build: 'GRCh37' });
     expect(r.candidates).toEqual([
-      { hgvsg: '7:g.140453136A>T', chromosome: '7', start: 140453136, end: 140453136, ref: 'A', alt: 'T', transcript_id: 'ENST00000288602', hgvsc: expect.stringMatching(/^ENST00000288602\.[0-9]+:c\.1799T>A$/) as unknown as string, protein_change: 'p.V600E' },
+      { hgvsg: '7:g.140453136A>T', chromosome: '7', start: 140453136, end: 140453136, ref: 'A', alt: 'T', transcript_id: 'ENST00000288602' },
     ]);
     expect(r).toMatchObject({ query: 'BRAF V600E', gene: 'BRAF', found_by: 'transcript', note: null, warnings: [] });
     expect(r.provenance).toMatchObject({ build: 'GRCh37', build_defaulted: false, upstream_host: 'www.genomenexus.org', transcript_id: 'ENST00000288602', isoform_source: 'mskcc', data_notes: [] });
@@ -66,24 +66,24 @@ describe('find_variants on recorded responses (A15)', () => {
 
   it("gives BRAF V600E on GRCh38's mskcc transcript, with B8's note (A15, B5, B8)", async () => {
     const r = await find({ query: 'BRAF V600E', genome_build: 'GRCh38' });
-    expect(r.candidates).toMatchObject([{ hgvsg: '7:g.140753336A>T', ref: 'A', alt: 'T', transcript_id: 'ENST00000646891', protein_change: 'p.V600E' }]);
+    expect(r.candidates).toMatchObject([{ hgvsg: '7:g.140753336A>T', ref: 'A', alt: 'T', transcript_id: 'ENST00000646891' }]);
     expect(r.provenance.data_notes.join(' ')).toContain('GRCh38 results come from older Genome Nexus server software');
   });
 
   it('resolves a cDNA change, on the default build (A15, B3)', async () => {
     const r = await find({ query: 'KRAS c.35G>A' });
-    expect(r.candidates).toMatchObject([{ hgvsg: '12:g.25398284C>T', ref: 'C', alt: 'T', transcript_id: 'ENST00000311936', protein_change: 'p.G12D' }]);
+    expect(r.candidates).toMatchObject([{ hgvsg: '12:g.25398284C>T', ref: 'C', alt: 'T', transcript_id: 'ENST00000311936' }]);
     expect(r.provenance).toMatchObject({ build: 'GRCh37', build_defaulted: true });
   });
 
   it.each([
-    ['GRCh37', 25380275, '.3'],
-    ['GRCh38', 25227341, '.8'],
-  ] as const)('gives both SNVs that cause KRAS Q61H on %s, found by search (A15, I3)', async (build, start, version) => {
+    ['GRCh37', 25380275],
+    ['GRCh38', 25227341],
+  ] as const)('gives both SNVs that cause KRAS Q61H on %s, found by search (A15, I3)', async (build, start) => {
     const r = await find({ query: 'KRAS Q61H', genome_build: build });
     expect(r.candidates).toEqual([
-      { hgvsg: `12:g.${start}T>A`, chromosome: '12', start, end: start, ref: 'T', alt: 'A', transcript_id: 'ENST00000311936', hgvsc: `ENST00000311936${version}:c.183A>T`, protein_change: 'p.Q61H' },
-      { hgvsg: `12:g.${start}T>G`, chromosome: '12', start, end: start, ref: 'T', alt: 'G', transcript_id: 'ENST00000311936', hgvsc: `ENST00000311936${version}:c.183A>C`, protein_change: 'p.Q61H' },
+      { hgvsg: `12:g.${start}T>A`, chromosome: '12', start, end: start, ref: 'T', alt: 'A', transcript_id: 'ENST00000311936' },
+      { hgvsg: `12:g.${start}T>G`, chromosome: '12', start, end: start, ref: 'T', alt: 'G', transcript_id: 'ENST00000311936' },
     ]);
     expect(r.found_by).toBe('search');
     expect(r.warnings).toEqual(["Upstream couldn't resolve KRAS p.Q61H on ENST00000311936 directly, so Genome Nexus search was used."]);
@@ -91,10 +91,7 @@ describe('find_variants on recorded responses (A15)', () => {
 
   it('finds a nonsense change by search too: TP53 Y220* (A15, I3)', async () => {
     const r = await find({ query: 'TP53 Y220*', genome_build: 'GRCh37' });
-    expect(r.candidates.map((c) => [c.hgvsg, c.protein_change])).toEqual([
-      ['17:g.7578189A>C', 'p.Y220*'],
-      ['17:g.7578189A>T', 'p.Y220*'],
-    ]);
+    expect(r.candidates.map((c) => c.hgvsg)).toEqual(['17:g.7578189A>C', '17:g.7578189A>T']);
   });
 
   it('returns an empty list with a note when neither the transcript nor search finds a variant (E9)', async () => {
@@ -103,6 +100,8 @@ describe('find_variants on recorded responses (A15)', () => {
     expect(r.note).toBe(
       "No genomic variant was found that causes p.V9999E on BRAF's mskcc transcript ENST00000288602 on GRCh37: the transcript couldn't resolve it, and search gave none. Check the change.",
     );
+    // Upstream's own answer for the transcript route is kept, quoted.
+    expect(r.warnings[1]).toMatch(/^Genome Nexus's answer for ENSP00000288602:p\.Val9999Glu was: "Unable to parse HGVS notation/);
   });
 
   it('gives a change other than an SNV without a genomic HGVS, and on GRCh38 without alleles (I5a)', async () => {
@@ -164,7 +163,11 @@ describe('find_variants on answers no recording shows', () => {
     const r = await find({ query: 'G Q61H', genome_build: 'GRCh37' }, {}, fetch);
     expect(r).toMatchObject({ candidates: [], found_by: null });
     expect(r.note).toContain('and search gave none annotated as it.');
-    expect(r.warnings).toContain('Search also gave 1:g.100C>G, which upstream annotates as p.Q61D on ENST1, so it is left out.');
+    expect(r.warnings).toEqual([
+      "Upstream couldn't resolve G p.Q61H on ENST1 directly, so Genome Nexus search was used.",
+      'Search also gave 1:g.100C>G, which upstream annotates as p.Q61D on ENST1, so it is left out.',
+      'Genome Nexus\'s answer for ENSP1:p.Gln61His was: "Could not uniquely determine nucleotide change"',
+    ]);
   });
 
   it("fails with UPSTREAM_ERROR when upstream can't annotate a search candidate, rather than leaving it out", async () => {
@@ -173,6 +176,22 @@ describe('find_variants on answers no recording shows', () => {
     expect(e.code).toBe('UPSTREAM_ERROR');
     expect(e.message).toBe('Genome Nexus (GRCh37) search gave 1:g.100C>G, but annotating it to check it failed.');
     expect(e.details).toMatchObject({ upstreamText: 'Error from VEP', build: 'GRCh37' });
+  });
+
+  it('fails with REF_MISMATCH, without a diagnostic call, when a search candidate gives a reference mismatch (E7, B6)', async () => {
+    const fake = searchFake(['1:g.100C>A', '1:g.100C>G'], { '1:g.100C>A': {} });
+    const urls: string[] = [];
+    const fetch: FetchLike = (url, init) => {
+      urls.push(url);
+      return decodeURIComponent(url).includes('1:g.100C>G')
+        ? Promise.resolve(json({ successfully_annotated: false, errorMessage: 'Reference allele extracted from 1:100-100 (A) does not match reference allele given by HGVS notation 1:g.100C>G (C)' }))
+        : fake(url, init);
+    };
+    const e = await failure(find({ query: 'G Q61H', genome_build: 'GRCh37' }, {}, fetch));
+    expect(e.code).toBe('REF_MISMATCH');
+    expect(e.message).toBe("Genome Nexus (GRCh37) search gave 1:g.100C>G, but its reference allele doesn't match GRCh37 when annotated, so it couldn't be checked. Check the change and the build.");
+    expect(e.details).toMatchObject({ build: 'GRCh37' });
+    expect(urls.some((u) => u.includes('grch38'))).toBe(false);
   });
 
   it('fails with UPSTREAM_ERROR when upstream resolves the change on another transcript (I2)', async () => {
@@ -199,9 +218,14 @@ describe('find_variants on answers no recording shows', () => {
   });
 
   it('returns INVALID_INPUT for a query that is not a gene and change, without calling upstream (X1)', async () => {
-    for (const query of ['7:g.140453136A>T', 'rs113488022', 'ENST00000288602:c.1799T>A', '7,140453136,140453136,A,T', 'BRAF', '']) {
+    // I1: every such query gets this tool's two formats, whether or not it is another §4 format.
+    for (const query of ['7:g.140453136A>T', 'rs113488022', 'ENST00000288602:c.1799T>A', '7,140453136,140453136,A,T', 'BRAF', 'BRAF V600', '']) {
       const e = await failure(find({ query }, {}, noUpstream));
-      expect([query, e.code]).toEqual([query, 'INVALID_INPUT']);
+      expect([query, e.code, e.message]).toEqual([
+        query,
+        'INVALID_INPUT',
+        'query must be a gene and a protein change, e.g. "BRAF V600E" or "TP53 p.R273H", or a gene and a cDNA change, e.g. "KRAS c.35G>A". To annotate a genomic variant, a transcript HGVS or an rsID, use annotate_variant.',
+      ]);
     }
   });
 

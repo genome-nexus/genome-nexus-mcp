@@ -495,10 +495,17 @@ describe('find_variants tool (A15)', () => {
     expect(findVariantsOutput.parse(r.structuredContent)).toEqual(r.structuredContent);
     const [summary, copy] = r.content as { text: string }[];
     expect(summary?.text).toBe(
-      'KRAS Q61H on GRCh37 (mskcc transcript ENST00000311936): 2 genomic variants: 12:g.25380275T>A (ENST00000311936.3:c.183A>T, p.Q61H); 12:g.25380275T>G (ENST00000311936.3:c.183A>C, p.Q61H).\n' +
+      'KRAS Q61H on GRCh37 (mskcc transcript ENST00000311936): 2 genomic variants: 12:g.25380275T>A; 12:g.25380275T>G.\n' +
         "Warning: Upstream couldn't resolve KRAS p.Q61H on ENST00000311936 directly, so Genome Nexus search was used.",
     );
     expect(JSON.parse(copy?.text ?? '')).toEqual(r.structuredContent);
+  });
+
+  it('summarizes a change other than an SNV by its location and alleles (I5a)', async () => {
+    const r = await call({ query: 'EGFR c.2235_2249del', genome_build: 'GRCh37' });
+    expect((r.content as { text: string }[])[0]?.text.split('\n')[0]).toBe(
+      'EGFR c.2235_2249del on GRCh37 (mskcc transcript ENST00000275493): 1 genomic variant: 7:55242465-55242479 (no genomic HGVS; ref GGAATTAAGAGAAGC, alt -).',
+    );
   });
 
   it('summarizes an empty result with its note', async () => {

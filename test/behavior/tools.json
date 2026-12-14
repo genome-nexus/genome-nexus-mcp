@@ -1100,7 +1100,7 @@
     {
       "name": "find_variants",
       "title": "Find the variants that cause a change",
-      "description": "Find the genomic variants that cause a gene's protein or cDNA change (BRAF V600E, KRAS c.35G>A) on the isoform source's transcript: each one's genomic HGVS, verified by annotating it, with its alleles and the transcript used. No annotation is returned; annotate a variant with annotate_variant. A protein change that several nucleotide changes cause (KRAS Q61H) gives every one. An empty list, with a note, means none was found. Uses the server's default build unless genome_build is given.",
+      "description": "Find the genomic variants that cause a gene's protein or cDNA change (BRAF V600E, KRAS c.35G>A) on the isoform source's transcript: each one's genomic HGVS, verified by annotating it, with its alleles and the transcript used. No annotation is returned; annotate a variant with annotate_variant. A protein change that several single-nucleotide changes cause (KRAS Q61H) gives every one; when any single-nucleotide change causes it, deletions, insertions and other longer changes are not listed. An empty list, with a note, means none was found. Uses the server's default build unless genome_build is given.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1187,18 +1187,6 @@
                 "transcript_id": {
                   "type": "string",
                   "description": "The transcript the change was read on."
-                },
-                "hgvsc": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "protein_change": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
                 }
               },
               "required": [
@@ -1208,9 +1196,7 @@
                 "end",
                 "ref",
                 "alt",
-                "transcript_id",
-                "hgvsc",
-                "protein_change"
+                "transcript_id"
               ],
               "additionalProperties": false
             },

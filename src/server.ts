@@ -90,7 +90,7 @@ export const LOOKUP_GENE_DESCRIPTION = [
 
 export const FIND_VARIANTS_DESCRIPTION = [
   'Find the genomic variants that cause a gene\'s protein or cDNA change (BRAF V600E, KRAS c.35G>A) on the isoform source\'s transcript: each one\'s genomic HGVS, verified by annotating it, with its alleles and the transcript used. No annotation is returned; annotate a variant with annotate_variant.',
-  'A protein change that several nucleotide changes cause (KRAS Q61H) gives every one. An empty list, with a note, means none was found.',
+  'A protein change that several single-nucleotide changes cause (KRAS Q61H) gives every one; when any single-nucleotide change causes it, deletions, insertions and other longer changes are not listed. An empty list, with a note, means none was found.',
   'Uses the server\'s default build unless genome_build is given.',
 ].join(' ');
 
@@ -337,7 +337,7 @@ function summarizeVariants(r: FindVariantsResult): string {
     r.candidates.length === 0
       ? `${r.query} on ${build}: ${r.note ?? 'no genomic variant found.'}`
       : `${r.query} on ${build} (${on}): ${r.candidates.length === 1 ? '1 genomic variant' : `${r.candidates.length} genomic variants`}: ${r.candidates
-          .map((c) => `${c.hgvsg ?? `${c.chromosome ?? '?'}:${c.start ?? '?'}-${c.end ?? '?'}, no genomic HGVS`} (${c.hgvsc ?? 'no HGVS c.'}, ${c.protein_change ?? 'no protein change'})`)
+          .map((c) => c.hgvsg ?? `${c.chromosome ?? '?'}:${c.start ?? '?'}-${c.end ?? '?'} (no genomic HGVS; ref ${c.ref ?? 'not reported'}, alt ${c.alt ?? 'not reported'})`)
           .join('; ')}.`,
   ];
   for (const warning of r.warnings) lines.push(`Warning: ${warning}`);

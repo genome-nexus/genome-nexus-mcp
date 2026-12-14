@@ -7,7 +7,7 @@ import type { Build, Config, IsoformSource } from './config.js';
 import { upstreamFields, variantSources, type DataSource } from './enrich.js';
 import { GnError } from './errors.js';
 import { num, record, text } from './fields.js';
-import { TRANSCRIPT_MISMATCH, transcriptVariant } from './genomic.js';
+import { REF_MISMATCH, TRANSCRIPT_MISMATCH, transcriptVariant } from './genomic.js';
 import { parseVariant } from './input.js';
 import { GRCH38_NOTE, upstreamHost, version, versionOf } from './provenance.js';
 import { geneTranscript, threeLetter } from './resolve.js';
@@ -29,8 +29,6 @@ export interface VariantCandidate {
   readonly ref: string | null;
   readonly alt: string | null;
   readonly transcript_id: string;
-  readonly hgvsc: string | null;
-  readonly protein_change: string | null;
 }
 
 export interface FindVariantsResult {
@@ -102,8 +100,6 @@ export async function findVariants(client: GenomeNexusClient, config: Config, ar
           ref: genomic.allelesUnsure ? null : allele(location['referenceAllele']),
           alt: genomic.allelesUnsure ? null : allele(location['variantAllele']),
           transcript_id: gene.transcriptId,
-          hgvsc: text(selected['hgvsc']),
-          protein_change: proteinChangeOf(selected),
         },
       ];
       foundBy = 'transcript';
@@ -122,6 +118,8 @@ export async function findVariants(client: GenomeNexusClient, config: Config, ar
       if (candidates.length === 0) {
         // E9: a lookup that finds nothing is an empty list with a note.
         note = `No genomic variant was found that causes ${change} on ${symbol}'s ${isoform} transcript ${gene.transcriptId} on ${build}: the transcript couldn't resolve it, and search gave ${found.length === 0 ? 'none' : 'none annotated as it'}. Check the change.`;
+        // So that an upstream failure on the transcript route doesn't read as "no such variant" alone.
+        if (message !== null) warnings.push(`Genome Nexus's answer for ${on} was: "${message}"`);
         foundBy = null;
       }
     }
@@ -151,14 +149,21 @@ export async function findVariants(client: GenomeNexusClient, config: Config, ar
   }
 }
 
-/** A gene plus a protein or cDNA change (§4), else `INVALID_INPUT`. */
+const QUERY_FORMATS =
+  'query must be a gene and a protein change, e.g. "BRAF V600E" or "TP53 p.R273H", or a gene and a cDNA change, e.g. "KRAS c.35G>A". To annotate a genomic variant, a transcript HGVS or an rsID, use annotate_variant.';
+
+/** A gene plus a protein or cDNA change (§4), else `INVALID_INPUT` listing those two formats (I1). */
 function parseQuery(query: string): GeneInput {
-  const input = parseVariant(query);
+  let input;
+  try {
+    input = parseVariant(query);
+  } catch (err) {
+    // parseVariant's own message lists every §4 format, most of which this tool doesn't take.
+    if (err instanceof GnError && err.code === 'INVALID_INPUT') throw new GnError('INVALID_INPUT', QUERY_FORMATS);
+    throw err;
+  }
   if (input.kind === 'gene_protein' || input.kind === 'gene_cdna') return input;
-  throw new GnError(
-    'INVALID_INPUT',
-    'query must be a gene and a protein or cDNA change, e.g. "BRAF V600E", "TP53 p.R273H" or "KRAS c.35G>A". To annotate a genomic variant, a transcript HGVS or an rsID, use annotate_variant.',
-  );
+  throw new GnError('INVALID_INPUT', QUERY_FORMATS);
 }
 
 /**
@@ -177,7 +182,12 @@ async function checkCandidate(
   const body = record(await client.request(build, { path: path`/annotation/${hgvsg}`, query }, deadline));
   if (body['successfully_annotated'] !== true) {
     const message = text(body['errorMessage']);
-    throw new GnError('UPSTREAM_ERROR', `Genome Nexus (${build}) search gave ${hgvsg}, but annotating it to check it failed.`, message === null ? {} : { upstreamText: message });
+    const upstream = message === null ? {} : { upstreamText: message };
+    // E7, B6: a reference mismatch is REF_MISMATCH (with no diagnostic call, which is annotate_variant's alone).
+    if (message !== null && REF_MISMATCH.test(message)) {
+      throw new GnError('REF_MISMATCH', `Genome Nexus (${build}) search gave ${hgvsg}, but its reference allele doesn't match ${build} when annotated, so it couldn't be checked. Check the change and the build.`, upstream);
+    }
+    throw new GnError('UPSTREAM_ERROR', `Genome Nexus (${build}) search gave ${hgvsg}, but annotating it to check it failed.`, upstream);
   }
   const summary = record(body['annotation_summary']);
   const selected = record(summary['transcriptConsequenceSummary']);
@@ -195,7 +205,5 @@ async function checkCandidate(
     ref: allele(location['referenceAllele']),
     alt: allele(location['variantAllele']),
     transcript_id: transcriptId,
-    hgvsc: text(selected['hgvsc']),
-    protein_change: protein,
   };
 }
