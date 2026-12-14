@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://www.genomenexus.org/annotation/ENSP99999999999%3Ap.Val600Glu?isoformOverrideSource=mskcc&fields=annotation_summary",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"variant\":\"ENSP99999999999:p.Val600Glu\",\"errorMessage\":\"Unable to parse HGVS notation 'ENSP99999999999:p.Val600Glu': Could not get a Transcript object for 'ENSP99999999999': Could not get a Transcript object for 'ENSP99999999999'\",\"originalVariantQuery\":\"ENSP99999999999:p.Val600Glu\",\"successfully_annotated\":false}"
+  }
+}
