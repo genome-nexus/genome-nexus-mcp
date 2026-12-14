@@ -12,8 +12,9 @@ import { GnError } from '../src/errors.js';
 import { start } from '../src/main.js';
 import { INCLUDES } from '../src/enrich.js';
 import { annotateVariantInput, annotateVariantOutput, getCancerHotspotsInput, getCancerHotspotsOutput, getServerInfoInput, getServerInfoOutput, lookupGeneInput, lookupGeneOutput } from '../src/schemas.js';
-import { ANNOTATE_VARIANT_DESCRIPTION, GET_CANCER_HOTSPOTS_DESCRIPTION, GET_PROTEIN_DOMAINS_DESCRIPTION, GET_SERVER_INFO_DESCRIPTION, LOOKUP_GENE_DESCRIPTION, createServer, failure, serverInstructions } from '../src/server.js';
+import { ANNOTATE_VARIANT_DESCRIPTION, FIND_VARIANTS_DESCRIPTION, GET_CANCER_HOTSPOTS_DESCRIPTION, GET_PROTEIN_DOMAINS_DESCRIPTION, GET_SERVER_INFO_DESCRIPTION, LOOKUP_GENE_DESCRIPTION, createServer, failure, serverInstructions } from '../src/server.js';
 import { getProteinDomainsInput, getProteinDomainsOutput } from '../src/domainschemas.js';
+import { findVariantsInput, findVariantsOutput } from '../src/variantschemas.js';
 import { replayFetch } from './support/replay.js';
 
 async function connect(env: Record<string, string> = {}, fetch: FetchLike = replayFetch()) {
@@ -58,7 +59,7 @@ describe('server', () => {
     expect(client.getInstructions()).toBe(instructions);
     expect(instructions).toMatch(/^genome-nexus-mcp annotates human variants with the Genome Nexus API, on GRCh37 \(www\.genomenexus\.org\) and GRCh38 \(grch38\.genomenexus\.org\)\.\n/);
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(['annotate_variant', 'get_cancer_hotspots', 'lookup_gene', 'get_protein_domains', 'get_server_info']);
+    expect(tools.map((t) => t.name)).toEqual(['annotate_variant', 'find_variants', 'get_cancer_hotspots', 'lookup_gene', 'get_protein_domains', 'get_server_info']);
     const tool = tools[0];
     expect(tool?.description).toBe(ANNOTATE_VARIANT_DESCRIPTION);
     for (const text of [instructions, ANNOTATE_VARIANT_DESCRIPTION]) {
@@ -471,6 +472,52 @@ describe('get_protein_domains tool (A17)', () => {
     const r = await call({ transcript_id: 'ENST00000000001' });
     const text = (r.content as { text: string }[])[0]?.text ?? '';
     expect(text).toMatch(/^NOT_FOUND: Transcript ENST00000000001 is not known to Genome Nexus on GRCh37\./);
+    expect(text).toContain('Build: GRCh37 (the configured default).');
+  });
+});
+
+describe('find_variants tool (A15)', () => {
+  const call = async (args: Record<string, unknown>, fetch?: FetchLike) =>
+    (await (await connect({}, fetch)).callTool({ name: 'find_variants', arguments: args })) as CallToolResult;
+
+  it('is read-only and advertises the schema it validates with', async () => {
+    const { tools } = await (await connect({}, noUpstream)).listTools();
+    const tool = tools.find((t) => t.name === 'find_variants');
+    expect(tool?.description).toBe(FIND_VARIANTS_DESCRIPTION);
+    expect(tool?.annotations).toMatchObject({ readOnlyHint: true, idempotentHint: true, destructiveHint: false });
+    const withoutDialect = (schema: object) => Object.fromEntries(Object.entries(schema).filter(([key]) => key !== '$schema'));
+    expect(withoutDialect(tool?.inputSchema ?? {})).toEqual(withoutDialect(z.toJSONSchema(findVariantsInput, { io: 'input', target: 'draft-7' })));
+  });
+
+  it('returns structured content that fits its output schema, a summary and the same JSON', async () => {
+    const r = await call({ query: 'KRAS Q61H', genome_build: 'GRCh37' });
+    expect(r.isError).toBeUndefined();
+    expect(findVariantsOutput.parse(r.structuredContent)).toEqual(r.structuredContent);
+    const [summary, copy] = r.content as { text: string }[];
+    expect(summary?.text).toBe(
+      'KRAS Q61H on GRCh37 (mskcc transcript ENST00000311936): 2 genomic variants: 12:g.25380275T>A (ENST00000311936.3:c.183A>T, p.Q61H); 12:g.25380275T>G (ENST00000311936.3:c.183A>C, p.Q61H).\n' +
+        "Warning: Upstream couldn't resolve KRAS p.Q61H on ENST00000311936 directly, so Genome Nexus search was used.",
+    );
+    expect(JSON.parse(copy?.text ?? '')).toEqual(r.structuredContent);
+  });
+
+  it('summarizes an empty result with its note', async () => {
+    const r = await call({ query: 'BRAF V9999E', genome_build: 'GRCh37' });
+    expect((r.content as { text: string }[])[0]?.text).toMatch(/^BRAF V9999E on GRCh37: No genomic variant was found that causes p\.V9999E/);
+  });
+
+  it('returns INVALID_INPUT for a query that is not a gene and change, a bad build or isoform source, or an unknown argument, without calling upstream (X1)', async () => {
+    for (const args of [{}, { query: 7 }, { query: '7:g.140453136A>T' }, { query: 'BRAF' }, { query: 'BRAF V600E', genome_build: 'hg19' }, { query: 'BRAF V600E', isoform_source: 'ensembl' }, { query: 'BRAF V600E', include: ['clinvar'] }]) {
+      const r = await call(args, noUpstream);
+      expect([args, r.isError]).toEqual([args, true]);
+      expect((r.content as { text: string }[])[0]?.text).toMatch(/^INVALID_INPUT: /);
+    }
+  });
+
+  it('names the default build in an error (B3, B4)', async () => {
+    const r = await call({ query: 'NOTAGENE1 V600E' });
+    const text = (r.content as { text: string }[])[0]?.text ?? '';
+    expect(text).toMatch(/^NOT_FOUND: Gene symbol NOTAGENE1 is not known to Genome Nexus on GRCh37\./);
     expect(text).toContain('Build: GRCh37 (the configured default).');
   });
 });

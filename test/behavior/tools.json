@@ -1098,6 +1098,256 @@
       }
     },
     {
+      "name": "find_variants",
+      "title": "Find the variants that cause a change",
+      "description": "Find the genomic variants that cause a gene's protein or cDNA change (BRAF V600E, KRAS c.35G>A) on the isoform source's transcript: each one's genomic HGVS, verified by annotating it, with its alleles and the transcript used. No annotation is returned; annotate a variant with annotate_variant. A protein change that several nucleotide changes cause (KRAS Q61H) gives every one. An empty list, with a note, means none was found. Uses the server's default build unless genome_build is given.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "A gene and a protein or cDNA change, e.g. \"BRAF V600E\", \"TP53 p.R273H\" or \"KRAS c.35G>A\"."
+          },
+          "genome_build": {
+            "description": "Genome build: \"GRCh37\" (hg19) or \"GRCh38\" (hg38). Defaults to the server's default build.",
+            "type": "string",
+            "enum": [
+              "GRCh37",
+              "GRCh38"
+            ]
+          },
+          "isoform_source": {
+            "description": "Which isoform source's transcript the change is read on: \"mskcc\" (default unless configured otherwise) or \"uniprot\". Protein numbering can differ between transcripts: on GRCh38, BRAF V600E on the mskcc transcript is V640E on ENST00000288602.",
+            "type": "string",
+            "enum": [
+              "mskcc",
+              "uniprot"
+            ]
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "gene": {
+            "type": "string",
+            "description": "The official gene symbol."
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "hgvsg": {
+                  "description": "Genomic HGVS, verified by annotating it; null for a change that is not a single-nucleotide change (a warning says so).",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "chromosome": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "start": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "end": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "ref": {
+                  "description": "null on GRCh38 for a change that is not a single-nucleotide change, whose alleles upstream may give on the transcript strand.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "alt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "transcript_id": {
+                  "type": "string",
+                  "description": "The transcript the change was read on."
+                },
+                "hgvsc": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "protein_change": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "hgvsg",
+                "chromosome",
+                "start",
+                "end",
+                "ref",
+                "alt",
+                "transcript_id",
+                "hgvsc",
+                "protein_change"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Every genomic variant found that causes the change on the selected transcript. Empty, with a note, when none was found."
+          },
+          "found_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "transcript",
+                  "search"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "\"transcript\" when upstream resolved the change on the selected transcript; \"search\" when Genome Nexus search found the candidates; null when none was found."
+          },
+          "note": {
+            "description": "Set when no candidate was found: an empty list is a result, not an error.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Read these before using the candidates."
+          },
+          "provenance": {
+            "type": "object",
+            "properties": {
+              "build": {
+                "type": "string",
+                "enum": [
+                  "GRCh37",
+                  "GRCh38"
+                ]
+              },
+              "build_defaulted": {
+                "type": "boolean"
+              },
+              "upstream_host": {
+                "type": "string"
+              },
+              "genome_nexus_version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "transcript_id": {
+                "type": "string",
+                "description": "The selected isoform source's transcript for the gene."
+              },
+              "isoform_source": {
+                "type": "string",
+                "enum": [
+                  "mskcc",
+                  "uniprot"
+                ]
+              },
+              "data_notes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "data_sources": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "licence_url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "version",
+                    "licence_url"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Each source of data in this response, with the version upstream reports (null when it reports none) and a URL for its licence."
+              }
+            },
+            "required": [
+              "build",
+              "build_defaulted",
+              "upstream_host",
+              "genome_nexus_version",
+              "transcript_id",
+              "isoform_source",
+              "data_notes",
+              "data_sources"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "query",
+          "gene",
+          "candidates",
+          "found_by",
+          "note",
+          "warnings",
+          "provenance"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
       "name": "get_cancer_hotspots",
       "title": "A gene's cancer hotspots",
       "description": "List a gene's cancer hotspots (Cancer Hotspots and 3D Hotspots): each hotspot residue with its type, tumour count and the transcript it is keyed to, across all of the gene's transcripts. A hotspot keyed to another transcript than the isoform source's, or any hotspot on GRCh38, may number residues differently; each such hotspot carries a numbering_note. To ask whether one variant is a hotspot, use annotate_variant with include [\"hotspots\"]. Uses the server's default build unless genome_build is given.",

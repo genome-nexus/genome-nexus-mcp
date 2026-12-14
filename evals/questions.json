@@ -248,5 +248,15 @@
     "criteria": ["A18"],
     "findings": ["F13"],
     "verified": "GRCh37 POST /cancer_hotspots/transcript [ENST00000311936] (the mskcc transcript; KRAS's other transcripts have none): single residue G12 2175, G13 264, Q61 190, A146 86, G60 24, then fewer"
+  },
+  {
+    "id": "q27",
+    "question": "On GRCh37, how many different single-nucleotide genomic variants cause the nonsense change TP53 Y220* on the MSK transcript? Answer with the number only.",
+    "answer": "2",
+    "tier": "pr",
+    "milestone": "M4",
+    "criteria": ["A15", "I3"],
+    "findings": ["F20"],
+    "verified": "GRCh37 /annotation/ENSP00000269305:p.Tyr220Ter?isoformOverrideSource=mskcc: 'Could not uniquely determine nucleotide change'; 17:g.7578189A>C and 17:g.7578189A>T each annotate as p.Y220* on ENST00000269305, and 17:g.7578189A>G as p.Y220= (checked live 2026-12-14)"
   }
 ]

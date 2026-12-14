@@ -363,6 +363,10 @@ export function hotspotSources(hits: readonly HotspotHit[], versionBody: unknown
 export function geneSources(versionBody: unknown): DataSource[] {
   return listSources(['ensembl', 'hgnc'], [], versionBody);
 }
+/** E2 for find_variants: VEP resolves and checks the change, on Ensembl's transcripts. */
+export function variantSources(versionBody: unknown): DataSource[] {
+  return listSources(['vep', 'ensembl'], [], versionBody);
+}
 /** E2 for get_protein_domains: Ensembl for the transcript record, and Pfam when a domain name was asked for. */
 export function domainSources(versionBody: unknown, pfam: boolean): DataSource[] {
   return listSources(pfam ? ['ensembl', 'pfam'] : ['ensembl'], [], versionBody);

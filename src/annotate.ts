@@ -119,7 +119,7 @@ function describe(input: VariantInput): string {
   return input.rsid;
 }
 
-type GeneInput = Extract<VariantInput, { kind: 'gene_protein' | 'gene_cdna' }>;
+export type GeneInput = Extract<VariantInput, { kind: 'gene_protein' | 'gene_cdna' }>;
 const isGene = (input: VariantInput): input is GeneInput => input.kind === 'gene_protein' || input.kind === 'gene_cdna';
 
 export async function annotateVariant(
@@ -369,12 +369,12 @@ function numberingNote(
 }
 
 /** F23: the note that upstream resolved a synonym to the official symbol. */
-function synonym(input: GeneInput, gene: GeneTranscript): string[] {
+export function synonym(input: GeneInput, gene: GeneTranscript): string[] {
   return gene.symbol !== null && gene.symbol.toUpperCase() !== input.gene.toUpperCase() ? [`Genome Nexus resolved the gene symbol ${input.gene} to ${gene.symbol}.`] : [];
 }
 
 /** E7 for a gene and change (I2): a reference mismatch on the transcript, or a change upstream couldn't resolve on it. */
-function geneError(input: GeneInput, gene: GeneTranscript, build: Build, isoform: IsoformSource, message: string | null): GnError {
+export function geneError(input: GeneInput, gene: GeneTranscript, build: Build, isoform: IsoformSource, message: string | null): GnError {
   const upstream = message === null ? {} : { upstreamText: message };
   const on = `${gene.symbol ?? input.gene}'s ${isoform} transcript ${gene.transcriptId} on ${build}`;
   if (message !== null && TRANSCRIPT_MISMATCH.test(message)) {
@@ -409,7 +409,7 @@ function transcriptRows(value: unknown, selectedId: string | null): TranscriptRo
  * `p.*126*` for intronic and other non-coding variants, with `hgvsp` null; only a splice-site
  * change (`p.X126_splice`) is real without `hgvsp`.
  */
-function proteinChangeOf(summary: Record<string, unknown>): string | null {
+export function proteinChangeOf(summary: Record<string, unknown>): string | null {
   const short = text(summary['hgvspShort']);
   return text(summary['hgvsp']) !== null || summary['variantClassification'] === 'Splice_Site' ? short : null;
 }
