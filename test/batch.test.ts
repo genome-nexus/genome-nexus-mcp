@@ -199,6 +199,20 @@ describe('annotate_variants_batch limits and errors', () => {
     expect(r.provenance.genome_nexus_version).toBeNull();
   });
 
+  it('annotates a repeated item alone once, counting it once toward the wrong-build warning (E7)', async () => {
+    const { fetch, calls } = logged(fake());
+    const r = await batch({ variants: ['7:g.1C>T', '7:g.1C>T', '7:g.1C>T', '7:g.2C>T'], genome_build: 'GRCh37' }, {}, fetch);
+    expect(r.rows.map((row) => [row.index, row.input, row.error?.code])).toEqual([
+      [0, '7:g.1C>T', 'REF_MISMATCH'],
+      [1, '7:g.1C>T', 'REF_MISMATCH'],
+      [2, '7:g.1C>T', 'REF_MISMATCH'],
+      [3, '7:g.2C>T', 'REF_MISMATCH'],
+    ]);
+    const singles = calls.filter((c) => c.method === 'GET' && decodeURIComponent(new URL(c.url).pathname).startsWith('/annotation/7:g.'));
+    expect(singles.map((c) => decodeURIComponent(new URL(c.url).pathname))).toEqual(['/annotation/7:g.1C>T', '/annotation/7:g.2C>T']);
+    expect(r.warnings).toEqual([]);
+  });
+
   it('sends a repeated item once and gives its answer to every row, as GRCh38 answers it once (A11, A12)', async () => {
     const { fetch, calls } = logged((url, init) => {
       if (init.method !== 'POST') return fake()(url, init);
@@ -449,6 +463,20 @@ describe('annotate_variants_batch protein numbering (A8)', () => {
       ['annotated', NUMBERING],
     ]);
     expect(calls.filter((c) => new URL(c.url).searchParams.get('isoformOverrideSource') === 'uniprot').map((c) => c.body)).toEqual([['7:g.1A>T', '7:g.2A>T', '7:g.3A>T']]);
+  });
+
+  it('gives a repeated item annotated alone its A8 check on every row, without waiting for the copies (A8, E7)', async () => {
+    const { fetch, calls } = logged((url, init) =>
+      init.method === 'POST' && new URL(url).searchParams.get('isoformOverrideSource') === 'mskcc'
+        ? Promise.resolve(json((JSON.parse(String(init.body)) as string[]).map((v) => ({ originalVariantQuery: v, successfully_annotated: false, errorMessage: `Error from VEP for: ${v}` }))))
+        : a8Fake()(url, init),
+    );
+    const r = await batch({ variants: ['7:g.1A>T', '7:g.1A>T'], genome_build: 'GRCh37' }, {}, fetch);
+    expect(r.rows.map((row) => [row.index, row.status, row.annotation?.warnings.at(-1)])).toEqual([
+      [0, 'annotated', NUMBERING],
+      [1, 'annotated', NUMBERING],
+    ]);
+    expect(calls.filter((c) => new URL(c.url).searchParams.get('isoformOverrideSource') === 'uniprot').map((c) => c.body)).toEqual([['7:g.1A>T']]);
   });
 
   it("takes A5's mskcc summary from the batch's reference request, with no single request per row (A5, A8, A12)", async () => {

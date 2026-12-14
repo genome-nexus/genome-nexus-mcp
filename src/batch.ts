@@ -146,20 +146,28 @@ export async function annotateBatch(client: GenomeNexusClient, config: Config, a
   for (const chunk of await Promise.all(bulkRows)) for (const { b, row } of chunk) if (row !== null) rows[b.index] = row;
 
   // E7: items upstream failed without a cause are annotated alone, until three of those give REF_MISMATCH.
+  // A repeated item is annotated alone once, and its row copied to the others, which don't wait for a reference.
+  const same = new Map<string, Bulk[]>();
+  for (const b of requery) same.set(b.sent, [...(same.get(b.sent) ?? []), b]);
+  for (const group of same.values()) for (const d of group.slice(1)) refs.finished(d.index);
+  const copies = (b: Bulk, row: Promise<BatchRow>): [number, Promise<BatchRow>][] =>
+    (same.get(b.sent) ?? [b]).map((d) => [d.index, d === b ? row : row.then((r) => ({ ...r, index: d.index, input: d.item }))]);
   const warnings: string[] = [];
-  const single = await reQuery(requery, config.upstreamConcurrency, (b) => {
+  const single = await reQuery([...same.values()].map((group) => group[0] as Bulk), config.upstreamConcurrency, (b) => {
     const row = annotated(b.index, b.item);
     // A row waiting for its reference annotated, so it isn't a REF_MISMATCH: the next can start.
     return { row, paused: Promise.race([row, refs.asked(b.index)]).then((r) => (r === undefined ? null : r)) };
   }, (b) => {
     const message = text(record(b.body)['errorMessage']);
-    rows[b.index] = failed(
-      b.index,
-      b.item,
-      new GnError('UPSTREAM_ERROR', `Genome Nexus (${build}) could not annotate ${b.item}, and it wasn't annotated alone to find out why.`, message === null ? {} : { upstreamText: message }),
-    );
+    for (const d of same.get(b.sent) ?? [b]) {
+      rows[d.index] = failed(
+        d.index,
+        d.item,
+        new GnError('UPSTREAM_ERROR', `Genome Nexus (${build}) could not annotate ${d.item}, and it wasn't annotated alone to find out why.`, message === null ? {} : { upstreamText: message }),
+      );
+    }
   });
-  for (const [b, row] of single.done) rows[b.index] = row;
+  for (const [b, row] of single.done) for (const [index, copy] of copies(b, row)) rows[index] = copy;
 
   const done = await Promise.all(rows);
   const mismatched = single.done.filter(([b]) => done[b.index]?.error?.code === 'REF_MISMATCH').length;
