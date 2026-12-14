@@ -78,6 +78,8 @@ describe('get_server_info (A19)', () => {
       annotationSourcesInfo: [
         { id: 'odd', name: 'Odd', version: 'NA', url: 'javascript:alert(1)' },
         { id: 'plain', name: 'Plain', version: '1', url: 'https://example.org/plain' },
+        // Under 500 characters as given, over it once percent-encoded (X3).
+        { id: 'long', name: 'Long', version: '1', url: `https://example.org/${'é'.repeat(400)}` },
         { version: '2' },
       ],
     };
@@ -86,6 +88,7 @@ describe('get_server_info (A19)', () => {
     expect(r.builds[0]?.data_sources).toEqual([
       { id: 'odd', source: 'Odd', version: null, licence_url: null, url: null },
       { id: 'plain', source: 'Plain', version: '1', licence_url: null, url: 'https://example.org/plain' },
+      { id: 'long', source: 'Long', version: '1', licence_url: null, url: null },
     ]);
     expect(r.builds[0]?.vep).toEqual({ server_version: null, cache_version: '111' });
   });
@@ -125,7 +128,19 @@ describe('get_server_info (A19)', () => {
     const fetch: FetchLike = () => Promise.resolve(new Response('<html></html>', { status: 200 }));
     const e = await failure(info({ genome_build: 'GRCh37' }, {}, fetch));
     expect(e.code).toBe('UPSTREAM_NON_JSON');
+    expect(e.message).toBe(
+      'Genome Nexus for GRCh37 answered /version with something other than JSON. If this server uses a self-hosted Genome Nexus, check GENOME_NEXUS_BASE_URL_GRCH37; otherwise try again later.',
+    );
     expect(e.details).toMatchObject({ build: 'GRCh37', buildDefaulted: false });
+  });
+
+  it('says what to check, not the input this tool lacks, for a status that is not retried (E4)', async () => {
+    const { fetch } = withGrch38(() => Promise.resolve(new Response('', { status: 404 })));
+    const r = await info({}, {}, fetch);
+    expect(r.builds[1]?.error).toEqual({
+      code: 'UPSTREAM_ERROR',
+      message: 'Genome Nexus for GRCh38 answered /version with HTTP 404. If this server uses a self-hosted Genome Nexus, check GENOME_NEXUS_BASE_URL_GRCH38; otherwise try again later.',
+    });
   });
 
   it('reports a rate-limited build as unreachable with RATE_LIMITED, without retrying (E5a)', async () => {

@@ -7,6 +7,7 @@ import { licenceOf } from './enrich.js';
 import { GnError, type ErrorCode } from './errors.js';
 import { record, text } from './fields.js';
 import { ALPHAMISSENSE_NOTE, GRCH38_NOTE, upstreamHost, versionOf } from './provenance.js';
+import { MAX_UPSTREAM_TEXT } from './text.js';
 
 export interface ServerInfoArgs {
   readonly genome_build?: Build | undefined;
@@ -50,10 +51,8 @@ export async function serverInfo(client: GenomeNexusClient, config: Config, args
       return { builds: [reachable(config, build, await client.version(build, deadline, { fresh: true }))], warnings: [] };
     } catch (err) {
       if (!(err instanceof GnError)) throw err;
-      // The client's B9 message speaks of a variant; this tool takes none.
-      const message = err.code === 'BUILD_UNAVAILABLE' ? `${build} is turned off on this server. Call get_server_info without genome_build to see the builds it serves.` : err.message;
       // B4: an error after the build was chosen names it.
-      throw new GnError(err.code, message, { ...err.details, build, buildDefaulted: false });
+      throw new GnError(err.code, forThisTool(err, build), { ...err.details, build, buildDefaulted: false });
     }
   }
   const builds = await Promise.all(
@@ -63,7 +62,7 @@ export async function serverInfo(client: GenomeNexusClient, config: Config, args
         return reachable(config, build, await client.version(build, deadline, { fresh: true }));
       } catch (err) {
         if (deadline.signal.aborted || !(err instanceof GnError)) throw err;
-        return empty(build, 'unreachable', upstreamHost(config, build), { code: err.code, message: err.message });
+        return empty(build, 'unreachable', upstreamHost(config, build), { code: err.code, message: forThisTool(err, build) });
       }
     }),
   );
@@ -71,6 +70,22 @@ export async function serverInfo(client: GenomeNexusClient, config: Config, args
     b.status === 'unreachable' ? [`Genome Nexus for ${b.build} (${b.upstream_host ?? 'unknown host'}) could not be reached: ${b.error?.code ?? 'UPSTREAM_ERROR'}.`] : [],
   );
   return { builds, warnings };
+}
+
+/**
+ * E4: what the caller can change. The client's messages for a turned-off build, a non-JSON answer and a status that
+ * isn't retried speak of a variant or an input, which this tool doesn't take; the others (timeouts, network errors,
+ * 5xx, 429) already fit.
+ */
+function forThisTool(err: GnError, build: Build): string {
+  const setting = `GENOME_NEXUS_BASE_URL_${build.toUpperCase()}`;
+  if (err.code === 'BUILD_UNAVAILABLE') return `${build} is turned off on this server. Call get_server_info without genome_build to see the builds it serves.`;
+  if (err.code === 'UPSTREAM_NON_JSON') return `Genome Nexus for ${build} answered /version with something other than JSON. If this server uses a self-hosted Genome Nexus, check ${setting}; otherwise try again later.`;
+  const status = err.details.status;
+  if (err.code === 'UPSTREAM_ERROR' && status !== undefined && ![502, 503, 504].includes(status)) {
+    return `Genome Nexus for ${build} answered /version with HTTP ${status}. If this server uses a self-hosted Genome Nexus, check ${setting}; otherwise try again later.`;
+  }
+  return err.message;
 }
 
 function empty(build: Build, status: 'disabled' | 'unreachable', host: string | null, error: BuildInfo['error']): BuildInfo {
@@ -107,13 +122,14 @@ function reachable(config: Config, build: Build, body: unknown): BuildInfo {
   };
 }
 
-/** An http(s) URL from upstream, or null. */
+/** An http(s) URL from upstream, or null; null too when it is over X3's cap, before or after normalising. */
 function homePage(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > MAX_UPSTREAM_TEXT) return null;
   const url = text(value);
   if (url === null) return null;
   try {
     const u = new URL(url);
-    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : null;
+    return (u.protocol === 'https:' || u.protocol === 'http:') && u.href.length <= MAX_UPSTREAM_TEXT ? u.href : null;
   } catch {
     return null;
   }
