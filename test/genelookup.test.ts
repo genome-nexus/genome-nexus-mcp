@@ -98,6 +98,18 @@ describe('lookup_gene on recorded responses (A16)', () => {
     expect(e.details).toMatchObject({ status: 404, build, buildDefaulted: false });
   });
 
+  it("returns NOT_FOUND saying to check the build for a gene known on one build only: LINC00473, transcript-less on GRCh38 (I7, E4)", async () => {
+    // Recorded: on GRCh38 canonical-gene knows LINC00473 but canonical-transcript answers 404 for mskcc and uniprot alike;
+    // on GRCh37 both sources give its transcript. So the message points to the build, not to the other isoform source.
+    for (const isoform_source of ['mskcc', 'uniprot'] as const) {
+      const e = await failure(lookup({ gene: 'LINC00473', genome_build: 'GRCh38', isoform_source }));
+      expect([isoform_source, e.code, e.message]).toEqual([isoform_source, 'NOT_FOUND', `Genome Nexus on GRCh38 knows gene LINC00473 but has no ${isoform_source} transcript for it. Check the build.`]);
+    }
+    const r = await lookup({ gene: 'LINC00473', genome_build: 'GRCh37' });
+    expect(r.gene.symbol).toBe('LINC00473');
+    expect(r.transcript.transcript_id).toMatch(/^ENST[0-9]{11}$/);
+  });
+
   it.each(['GRCh37', 'GRCh38'] as const)('returns NOT_FOUND naming the Entrez ID and build for an unknown Entrez ID on %s (I7, B4)', async (build) => {
     const e = await failure(lookup({ gene: '999999999', genome_build: build }));
     expect(e.code).toBe('NOT_FOUND');
@@ -124,9 +136,9 @@ describe('lookup_gene failures', () => {
     );
     const e = await failure(lookup({ gene: 'BRAF', genome_build: 'GRCh37' }, {}, fetch));
     expect(e.code).toBe('NOT_FOUND');
-    expect(e.message).toBe('Genome Nexus on GRCh37 knows gene BRAF but has no mskcc transcript for it.');
+    expect(e.message).toBe('Genome Nexus on GRCh37 knows gene BRAF but has no mskcc transcript for it. Check the build.');
     const byId = await failure(lookup({ gene: '7157', genome_build: 'GRCh37' }, {}, fetch));
-    expect(byId.message).toBe('Genome Nexus on GRCh37 knows gene 7157 (TP53) but has no mskcc transcript for it.');
+    expect(byId.message).toBe('Genome Nexus on GRCh37 knows gene 7157 (TP53) but has no mskcc transcript for it. Check the build.');
   });
 
   it('reads a non-JSON 200 from canonical-gene as UPSTREAM_NON_JSON (E6)', async () => {

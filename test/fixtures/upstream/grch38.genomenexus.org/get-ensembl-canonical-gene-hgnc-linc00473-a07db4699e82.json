@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://grch38.genomenexus.org/ensembl/canonical-gene/hgnc/LINC00473",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "{\"geneId\":\"NaN\",\"hugoSymbol\":\"LINC00473\",\"synonyms\":[\"bA142J11.1\",\"LNC473\"],\"previousSymbols\":[\"C6orf176\"],\"entrezGeneId\":\"90632\"}"
+  }
+}
