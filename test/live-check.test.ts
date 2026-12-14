@@ -1,7 +1,7 @@
 // The weekly live check's own logic (scripts/live-check.mjs), on fake answers: no request leaves the
 // machine. The live run itself is .github/workflows/weekly.yml.
 import { describe, expect, it } from 'vitest';
-import { checkRoutes, failedTests, I7_ROUTES, report, routeProblem, truncate } from '../scripts/live-check.mjs';
+import { checkRoutes, failedTests, fence, FAILURE_LIMIT, I7_ROUTES, quiet, report, REPORT_LIMIT, routeProblem, truncate } from '../scripts/live-check.mjs';
 
 describe('routeProblem', () => {
   it('accepts HTTP 200 with JSON', () => {
@@ -101,5 +101,44 @@ describe('truncate', () => {
   it('keeps a short diff whole and cuts a long one at a line end, saying so', () => {
     expect(truncate('a\nb\n', 10)).toBe('a\nb\n');
     expect(truncate('aaaa\nbbbb\ncccc\n', 12)).toBe("aaaa\nbbbb\n… (cut at 12 characters; the full diff is in the run's artifact)");
+  });
+});
+
+describe('a report that fits an issue', () => {
+  const base = { date: '2026-12-14', runUrl: '', routes: [], diffStat: '', diff: '' };
+
+  it(`lists at most ${FAILURE_LIMIT} failures per step and counts the rest`, () => {
+    const failures = Array.from({ length: FAILURE_LIMIT + 5 }, (_, i) => `test/a.test.ts > t${i}: boom`);
+    const { text } = report({ ...base, steps: [{ name: 'npm test', ok: false, failures }] });
+    expect(text).toContain(`t${FAILURE_LIMIT - 1}: boom`);
+    expect(text).not.toContain(`t${FAILURE_LIMIT}: boom`);
+    expect(text).toContain("  - … and 5 more; see the run's artifact");
+  });
+
+  it(`cuts the issue text below ${REPORT_LIMIT} characters when everything fails at once, and keeps the whole report`, () => {
+    const failures = Array.from({ length: FAILURE_LIMIT }, (_, i) => `test/a.test.ts > t${i}: ${'x'.repeat(300)}`);
+    const steps = ['fixtures:record', 'snapshots:update', 'test'].map((name) => ({ name, ok: false, failures }));
+    const diff = `${'+'.repeat(100)}\n`.repeat(400);
+    const { text, issue } = report({ ...base, steps, diffStat: ' x | 1 +\n', diff });
+    expect(text.length).toBeGreaterThan(REPORT_LIMIT);
+    expect(issue.length).toBeLessThanOrEqual(REPORT_LIMIT + 200);
+    expect(issue).toMatch(/the report is cut at 60000 characters; the whole report is in the run's artifact\)\n$/);
+    expect(report({ ...base, steps: [] }).issue).toBe(report({ ...base, steps: [] }).text);
+  });
+
+  it("keeps upstream text from closing the diff's fence or notifying anyone", () => {
+    expect(fence('no backticks')).toBe('```');
+    expect(fence('a ``` b ````` c')).toBe('``````');
+    expect(quiet('ask @someone')).toBe('ask @\u200bsomeone');
+    const { text } = report({
+      ...base,
+      routes: [{ build: 'GRCh37', url: 'https://b37/x', problem: 'request failed: @someone' }],
+      steps: [{ name: 'npm test', ok: false, failures: ['t: see @team'] }],
+      diffStat: ' x | 1 +\n',
+      diff: '+"text": "```"\n',
+    });
+    expect(text).toContain('request failed: @\u200bsomeone');
+    expect(text).toContain('t: see @\u200bteam');
+    expect(text).toContain('````diff\n+"text": "```"\n````');
   });
 });

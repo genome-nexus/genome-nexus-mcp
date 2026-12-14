@@ -33,6 +33,8 @@ jobs:
       - name: Live check (I7 routes, fixtures re-recorded, snapshots, unit tests)
         id: check
         continue-on-error: true
+        # Below the job's limit, so a hung run still fails this step and the issue is opened.
+        timeout-minutes: 35
         run: node scripts/live-check.mjs --out live/report.md
       - name: Keep the report and the full snapshot diff
         if: always()
@@ -51,16 +53,19 @@ jobs:
         run: |
           set -euo pipefail
           title='Weekly live check: upstream drift'
-          if [ -s live/report.md ]; then cp live/report.md body.md; else
+          if [ -s live/report.md.issue.md ]; then cp live/report.md.issue.md body.md; else
             printf 'The weekly live check failed before writing its report.\n\nRun: %s\n' "$RUN_URL" > body.md
           fi
           printf '\n---\n_Opened by the weekly live check (.github/workflows/weekly.yml)._\n' >> body.md
-          number=$(gh api "repos/$REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
-            --jq "map(select(.pull_request == null and .title == \"$title\"))[0].number // empty")
+          printf 'The weekly live check found drift, but its report could not be posted; see the run.\n\nRun: %s\n' "$RUN_URL" > short.md
+          number=$(gh api "repos/$REPO/issues?state=open&per_page=100" \
+            --jq "map(select(.pull_request == null and .user.login == \"github-actions[bot]\" and .title == \"$title\"))[0].number // empty")
           if [ -n "$number" ]; then
-            gh api "repos/$REPO/issues/$number/comments" -F body=@body.md --jq .html_url
+            gh api "repos/$REPO/issues/$number/comments" -F body=@body.md --jq .html_url ||
+              gh api "repos/$REPO/issues/$number/comments" -F body=@short.md --jq .html_url
           else
-            gh api "repos/$REPO/issues" -f title="$title" -F body=@body.md --jq .html_url
+            gh api "repos/$REPO/issues" -f title="$title" -F body=@body.md --jq .html_url ||
+              gh api "repos/$REPO/issues" -f title="$title" -F body=@short.md --jq .html_url
           fi
       - name: Fail the run on drift
         if: steps.check.outcome == 'failure'

@@ -28,8 +28,12 @@ export const I7_ROUTES = [
   '/ensembl/transcript/ENST00000288602',
 ];
 
-/** Issue bodies are capped at 65,536 characters; the full diff goes in the run's artifact. */
+/** Issue bodies are capped at 65,536 characters; the full report and diff go in the run's artifact. */
 export const DIFF_LIMIT = 40_000;
+/** Failures listed per step; the rest are counted. */
+export const FAILURE_LIMIT = 30;
+/** The whole report, below GitHub's 65,536 with room for the workflow's footer. */
+export const REPORT_LIMIT = 60_000;
 
 /** A problem with one route's answer to a known ID, or null when it answered HTTP 200 with JSON. */
 export function routeProblem(status, body) {
@@ -87,6 +91,17 @@ export function truncate(diff, limit = DIFF_LIMIT) {
   return `${diff.slice(0, cut > 0 ? cut : limit)}\n… (cut at ${limit} characters; the full diff is in the run's artifact)`;
 }
 
+/** A code fence longer than any run of backticks in `text`, so upstream text can't close it. */
+export function fence(text) {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  return '`'.repeat(Math.max(3, longest + 1));
+}
+
+/** Upstream text outside a code block, with `@` broken by a zero-width space so it notifies no one. */
+export function quiet(text) {
+  return text.replace(/@/g, '@\u200b');
+}
+
 /** The markdown report. `steps` is a list of { name, ok, failures }. */
 export function report({ date, runUrl, routes, steps, diffStat, diff }) {
   const drift = routes.length > 0 || steps.some((s) => !s.ok) || diff.trim() !== '';
@@ -94,19 +109,23 @@ export function report({ date, runUrl, routes, steps, diffStat, diff }) {
   if (runUrl) lines.push('', `Run: ${runUrl}`);
   lines.push('', '### I7 routes, known IDs', '');
   if (routes.length === 0) lines.push('Every route answered HTTP 200 with JSON on both builds.');
-  for (const r of routes) lines.push(`- ${r.build}: \`${r.url}\`: ${r.problem}`);
+  for (const r of routes) lines.push(`- ${r.build}: \`${r.url}\`: ${quiet(r.problem)}`);
   lines.push('', '### Tests and steps on live data', '');
   for (const s of steps) {
     lines.push(`- \`${s.name}\`: ${s.ok ? 'passed' : 'failed'}`);
-    for (const f of s.failures) lines.push(`  - ${f}`);
+    for (const f of s.failures.slice(0, FAILURE_LIMIT)) lines.push(`  - ${quiet(f)}`);
+    if (s.failures.length > FAILURE_LIMIT) lines.push(`  - … and ${s.failures.length - FAILURE_LIMIT} more; see the run's artifact`);
   }
   lines.push('', '### Behaviour snapshots', '');
   if (diff.trim() === '') {
     lines.push('No snapshot changed.');
   } else {
-    lines.push('Changed snapshots:', '', '```', diffStat.trimEnd(), '```', '', '<details><summary>Diff</summary>', '', '```diff', truncate(diff).trimEnd(), '```', '', '</details>');
+    const shown = truncate(diff).trimEnd();
+    const [stat, block] = [fence(diffStat), fence(shown)];
+    lines.push('Changed snapshots:', '', stat, diffStat.trimEnd(), stat, '', '<details><summary>Diff</summary>', '', `${block}diff`, shown, block, '', '</details>');
   }
-  return { drift, text: `${lines.join('\n')}\n` };
+  const text = `${lines.join('\n')}\n`;
+  return { drift, text, issue: text.length <= REPORT_LIMIT ? text : `${text.slice(0, text.lastIndexOf('\n', REPORT_LIMIT))}\n\n… (the report is cut at ${REPORT_LIMIT} characters; the whole report is in the run's artifact)\n` };
 }
 
 function run(command, args, env = {}) {
@@ -138,7 +157,7 @@ function vitestStep(name, args, file, env) {
 async function main() {
   const out = process.argv[process.argv.indexOf('--out') + 1];
   if (!process.argv.includes('--out') || !out) {
-    console.error('Usage: node scripts/live-check.mjs --out <report.md>  (writes <report.md>.diff too; exit 1 on drift)');
+    console.error('Usage: node scripts/live-check.mjs --out <report.md>  (writes <report.md>.issue.md, cut to fit an issue, and <report.md>.diff too; exit 1 on drift)');
     process.exit(2);
   }
   const routes = await checkRoutes();
@@ -152,7 +171,7 @@ async function main() {
   const diff = capture(['diff', '--no-color', '--', 'test/behavior']);
   const added = capture(['ls-files', '--others', '--exclude-standard', '--', 'test/behavior']);
   const diffStat = capture(['diff', '--stat', '--no-color', '--', 'test/behavior']) + added.split('\n').filter(Boolean).map((f) => ` ${f} (new)\n`).join('');
-  const { drift, text } = report({
+  const { drift, text, issue } = report({
     date: new Date().toISOString().slice(0, 10),
     runUrl: process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` : '',
     routes,
@@ -162,6 +181,7 @@ async function main() {
   });
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, text);
+  writeFileSync(`${out}.issue.md`, issue);
   writeFileSync(`${out}.diff`, diff);
   console.error(`\n${text}`);
   process.exit(drift ? 1 : 0);

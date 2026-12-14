@@ -4,6 +4,10 @@ export interface Step { name: string; ok: boolean; failures: string[] }
 export const BUILDS: Record<string, string>;
 export const I7_ROUTES: string[];
 export const DIFF_LIMIT: number;
+export const FAILURE_LIMIT: number;
+export const REPORT_LIMIT: number;
+export function fence(text: string): string;
+export function quiet(text: string): string;
 export function routeProblem(status: number, body: string): string | null;
 export function checkRoutes(
   fetchFn?: (url: string, init: RequestInit) => Promise<Response>,
@@ -19,4 +23,4 @@ export function report(input: {
   steps: Step[];
   diffStat: string;
   diff: string;
-}): { drift: boolean; text: string };
+}): { drift: boolean; text: string; issue: string };
