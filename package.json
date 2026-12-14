@@ -22,7 +22,7 @@
     "check": "npm run typecheck && npm run lint && npm run test",
     "smoke": "node scripts/smoke.mjs",
     "snapshots:update": "GN_RECORD= vitest run test/behavior.test.ts --update",
-    "fixtures:record": "node -e \"require('node:fs').rmSync('test/fixtures/upstream', { recursive: true, force: true })\" && GN_RECORD=1 vitest run --testTimeout=120000 test/upstream.test.ts test/annotate.test.ts test/genehotspots.test.ts test/genelookup.test.ts"
+    "fixtures:record": "node -e \"require('node:fs').rmSync('test/fixtures/upstream', { recursive: true, force: true })\" && GN_RECORD=1 vitest run --testTimeout=120000 test/upstream.test.ts test/annotate.test.ts test/genehotspots.test.ts test/genelookup.test.ts test/domains.test.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

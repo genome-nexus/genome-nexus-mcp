@@ -56,13 +56,13 @@ export const annotateVariantInput = z.strictObject(
  */
 export const annotateVariantAdvertisedInput = z.looseObject({}).meta(withoutDialect(z.toJSONSchema(annotateVariantInput, { io: 'input', target: 'draft-7' })));
 
-function withoutDialect(schema: Record<string, unknown>): Record<string, unknown> {
+export function withoutDialect(schema: Record<string, unknown>): Record<string, unknown> {
   const rest = { ...schema };
   delete rest['$schema'];
   return rest;
 }
 
-const nullableString = z.string().nullable();
+export const nullableString = z.string().nullable();
 const hotspotHit = z.object({
   transcript_id: nullableString.describe("The transcript the hit is keyed to; its residue numbering can differ from the selected transcript's."),
   residue: nullableString,

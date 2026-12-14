@@ -1,0 +1,43 @@
+{
+  "arguments": {
+    "gene": "MALAT1",
+    "genome_build": "GRCh37"
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "MALAT1 mskcc transcript ENST00000534336 on GRCh37: ENST00000534336 codes for no protein, so it has no Pfam domains."
+      },
+      {
+        "type": "text",
+        "text": "{\"gene\":\"MALAT1\",\"transcript_id\":\"ENST00000534336\",\"protein_id\":null,\"protein_length\":null,\"domains\":[],\"note\":\"ENST00000534336 codes for no protein, so it has no Pfam domains.\",\"warnings\":[],\"provenance\":{\"build\":\"GRCh37\",\"build_defaulted\":false,\"upstream_host\":\"www.genomenexus.org\",\"genome_nexus_version\":\"2.2.3\",\"transcript_id\":\"ENST00000534336\",\"isoform_source\":\"mskcc\",\"data_notes\":[],\"data_sources\":[{\"source\":\"Ensembl\",\"version\":null,\"licence_url\":\"https://www.ensembl.org/info/about/legal/disclaimer.html\"}]}}"
+      }
+    ],
+    "structuredContent": {
+      "gene": "MALAT1",
+      "transcript_id": "ENST00000534336",
+      "protein_id": null,
+      "protein_length": null,
+      "domains": [],
+      "note": "ENST00000534336 codes for no protein, so it has no Pfam domains.",
+      "warnings": [],
+      "provenance": {
+        "build": "GRCh37",
+        "build_defaulted": false,
+        "upstream_host": "www.genomenexus.org",
+        "genome_nexus_version": "2.2.3",
+        "transcript_id": "ENST00000534336",
+        "isoform_source": "mskcc",
+        "data_notes": [],
+        "data_sources": [
+          {
+            "source": "Ensembl",
+            "version": null,
+            "licence_url": "https://www.ensembl.org/info/about/legal/disclaimer.html"
+          }
+        ]
+      }
+    }
+  }
+}

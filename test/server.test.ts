@@ -12,7 +12,8 @@ import { GnError } from '../src/errors.js';
 import { start } from '../src/main.js';
 import { INCLUDES } from '../src/enrich.js';
 import { annotateVariantInput, annotateVariantOutput, getCancerHotspotsInput, getCancerHotspotsOutput, getServerInfoInput, getServerInfoOutput, lookupGeneInput, lookupGeneOutput } from '../src/schemas.js';
-import { ANNOTATE_VARIANT_DESCRIPTION, GET_CANCER_HOTSPOTS_DESCRIPTION, GET_SERVER_INFO_DESCRIPTION, LOOKUP_GENE_DESCRIPTION, createServer, failure, serverInstructions } from '../src/server.js';
+import { ANNOTATE_VARIANT_DESCRIPTION, GET_CANCER_HOTSPOTS_DESCRIPTION, GET_PROTEIN_DOMAINS_DESCRIPTION, GET_SERVER_INFO_DESCRIPTION, LOOKUP_GENE_DESCRIPTION, createServer, failure, serverInstructions } from '../src/server.js';
+import { getProteinDomainsInput, getProteinDomainsOutput } from '../src/domainschemas.js';
 import { replayFetch } from './support/replay.js';
 
 async function connect(env: Record<string, string> = {}, fetch: FetchLike = replayFetch()) {
@@ -57,7 +58,7 @@ describe('server', () => {
     expect(client.getInstructions()).toBe(instructions);
     expect(instructions).toMatch(/^genome-nexus-mcp annotates human variants with the Genome Nexus API, on GRCh37 \(www\.genomenexus\.org\) and GRCh38 \(grch38\.genomenexus\.org\)\.\n/);
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(['annotate_variant', 'get_cancer_hotspots', 'lookup_gene', 'get_server_info']);
+    expect(tools.map((t) => t.name)).toEqual(['annotate_variant', 'get_cancer_hotspots', 'lookup_gene', 'get_protein_domains', 'get_server_info']);
     const tool = tools[0];
     expect(tool?.description).toBe(ANNOTATE_VARIANT_DESCRIPTION);
     for (const text of [instructions, ANNOTATE_VARIANT_DESCRIPTION]) {
@@ -415,6 +416,61 @@ describe('lookup_gene tool (A16)', () => {
     const r = await call({ gene: 'NOTAGENE1' });
     const text = (r.content as { text: string }[])[0]?.text ?? '';
     expect(text).toMatch(/^NOT_FOUND: Gene symbol NOTAGENE1 is not known to Genome Nexus on GRCh37\./);
+    expect(text).toContain('Build: GRCh37 (the configured default).');
+  });
+});
+
+describe('get_protein_domains tool (A17)', () => {
+  const call = async (args: Record<string, unknown>, fetch?: FetchLike) =>
+    (await (await connect({}, fetch)).callTool({ name: 'get_protein_domains', arguments: args })) as CallToolResult;
+
+  it('is read-only and advertises the schema it validates with', async () => {
+    const { tools } = await (await connect({}, noUpstream)).listTools();
+    const tool = tools.find((t) => t.name === 'get_protein_domains');
+    expect(tool?.description).toBe(GET_PROTEIN_DOMAINS_DESCRIPTION);
+    expect(tool?.annotations).toMatchObject({ readOnlyHint: true, idempotentHint: true, destructiveHint: false });
+    const withoutDialect = (schema: object) => Object.fromEntries(Object.entries(schema).filter(([key]) => key !== '$schema'));
+    expect(withoutDialect(tool?.inputSchema ?? {})).toEqual(withoutDialect(z.toJSONSchema(getProteinDomainsInput, { io: 'input', target: 'draft-7' })));
+  });
+
+  it('returns structured content that fits its output schema, a summary and the same JSON', async () => {
+    const r = await call({ gene: 'BRAF', genome_build: 'GRCh37' });
+    expect(r.isError).toBeUndefined();
+    expect(getProteinDomainsOutput.parse(r.structuredContent)).toEqual(r.structuredContent);
+    const [summary, copy] = r.content as { text: string }[];
+    expect(summary?.text).toBe('BRAF mskcc transcript ENST00000288602 (766 aa) on GRCh37: 3 Pfam domains: PF02196 RBD 156-227; PF00130 C1_1 235-280; PF07714 Pkinase_Tyr 458-712.');
+    expect(JSON.parse(copy?.text ?? '')).toEqual(r.structuredContent);
+  });
+
+  it('summarizes a transcript with no domains with its note', async () => {
+    const r = await call({ transcript_id: 'ENST00000534336', genome_build: 'GRCh37' });
+    expect((r.content as { text: string }[])[0]?.text).toBe('MALAT1 transcript ENST00000534336 on GRCh37: ENST00000534336 codes for no protein, so it has no Pfam domains.');
+  });
+
+  it('returns INVALID_INPUT for both or neither of gene and transcript_id, a bad ID, build or isoform source, isoform_source with transcript_id, or an unknown argument, without calling upstream (X1)', async () => {
+    for (const args of [
+      {},
+      { gene: 'BRAF', transcript_id: 'ENST00000288602' },
+      { gene: 'ENST00000288602' },
+      { gene: '673' },
+      { transcript_id: 'BRAF' },
+      { transcript_id: 'ENST00000288602:c.1799T>A' },
+      { transcript_id: 'NM_004333' },
+      { transcript_id: 'ENST00000288602', isoform_source: 'uniprot' },
+      { gene: 'BRAF', genome_build: 'hg19' },
+      { gene: 'BRAF', isoform_source: 'ensembl' },
+      { gene: 'BRAF', domain: 'PF07714' },
+    ]) {
+      const r = await call(args, noUpstream);
+      expect([args, r.isError]).toEqual([args, true]);
+      expect((r.content as { text: string }[])[0]?.text).toMatch(/^INVALID_INPUT: /);
+    }
+  });
+
+  it('names the default build in an error (B3, B4)', async () => {
+    const r = await call({ transcript_id: 'ENST00000000001' });
+    const text = (r.content as { text: string }[])[0]?.text ?? '';
+    expect(text).toMatch(/^NOT_FOUND: Transcript ENST00000000001 is not known to Genome Nexus on GRCh37\./);
     expect(text).toContain('Build: GRCh37 (the configured default).');
   });
 });

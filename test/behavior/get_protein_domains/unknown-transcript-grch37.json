@@ -1,0 +1,15 @@
+{
+  "arguments": {
+    "transcript_id": "ENST00000000001",
+    "genome_build": "GRCh37"
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "NOT_FOUND: Transcript ENST00000000001 is not known to Genome Nexus on GRCh37. Check the transcript ID and the build.\nBuild: GRCh37 (as given)."
+      }
+    ],
+    "isError": true
+  }
+}

@@ -24,6 +24,8 @@ import {
 import { serverInfo, type ServerInfo } from './serverinfo.js';
 import { geneHotspots, type GeneHotspotsResult } from './genehotspots.js';
 import { lookupGene, type LookupGeneResult } from './genelookup.js';
+import { proteinDomains, type ProteinDomainsResult } from './domains.js';
+import { getProteinDomainsAdvertisedInput, getProteinDomainsInput, getProteinDomainsOutput } from './domainschemas.js';
 import { changeLabel } from './rsid.js';
 
 export const RESEARCH_USE = 'For research use only; not a diagnostic device. Do not use its output for clinical decisions.';
@@ -81,6 +83,12 @@ export const GET_CANCER_HOTSPOTS_DESCRIPTION = [
 export const LOOKUP_GENE_DESCRIPTION = [
   "Look up a gene by HGNC symbol or Entrez gene ID: its official symbol, Entrez and Ensembl gene IDs, and the isoform source's transcript with its protein ID, RefSeq ID and protein length.",
   "When the other isoform source picks a different transcript (on GRCh38, BRAF's mskcc ENST00000646891 against uniprot's ENST00000288602), it is returned too, since protein positions on it may be numbered differently.",
+  'Uses the server\'s default build unless genome_build is given.',
+].join(' ');
+
+export const GET_PROTEIN_DOMAINS_DESCRIPTION = [
+  "List the Pfam domains of a gene's isoform-source transcript, or of a named Ensembl transcript: each domain's accession, name and start and end residues.",
+  "Residues are in that transcript's own protein numbering, which can differ between transcripts (on GRCh38, ENST00000288602's kinase domain starts 40 residues later than the mskcc transcript's).",
   'Uses the server\'s default build unless genome_build is given.',
 ].join(' ');
 
@@ -150,6 +158,27 @@ export function createServer(config: Config, client: GenomeNexusClient): McpServ
       try {
         const result = await lookupGene(client, config, parsed.data, deadlineFor(config, extra.signal));
         return success(summarizeGene(result), lookupGeneOutput.parse(result));
+      } catch (err) {
+        return failure(err, { build, buildDefaulted: parsed.data.genome_build === undefined });
+      }
+    },
+  );
+  server.registerTool(
+    'get_protein_domains',
+    {
+      title: "A transcript's protein domains",
+      description: GET_PROTEIN_DOMAINS_DESCRIPTION,
+      inputSchema: getProteinDomainsAdvertisedInput,
+      outputSchema: getProteinDomainsOutput,
+      annotations: READ_ONLY,
+    },
+    async (raw, extra) => {
+      const parsed = getProteinDomainsInput.safeParse(raw);
+      if (!parsed.success) return failure(new GnError('INVALID_INPUT', parsed.error.issues.map((i) => i.message).join(' ')));
+      const build = parsed.data.genome_build ?? config.defaultBuild;
+      try {
+        const result = await proteinDomains(client, config, parsed.data, deadlineFor(config, extra.signal));
+        return success(summarizeDomains(result), getProteinDomainsOutput.parse(result));
       } catch (err) {
         return failure(err, { build, buildDefaulted: parsed.data.genome_build === undefined });
       }
@@ -267,6 +296,21 @@ function summarizeGene(r: LookupGeneResult): string {
   const lines = [
     `${r.gene.symbol} on ${build}${ids.length > 0 ? ` (${ids.join(', ')})` : ''}: ${r.provenance.isoform_source} transcript ${t.transcript_id}` +
       `${t.protein_id === null ? '' : `, protein ${t.protein_id}`}${t.protein_length === null ? '' : ` (${t.protein_length} aa)`}${t.refseq_mrna_id === null ? '' : `, RefSeq ${t.refseq_mrna_id}`}.`,
+  ];
+  for (const warning of r.warnings) lines.push(`Warning: ${warning}`);
+  return lines.join('\n');
+}
+
+function summarizeDomains(r: ProteinDomainsResult): string {
+  const build = `${r.provenance.build}${r.provenance.build_defaulted ? ', the configured default' : ''}`;
+  const transcript = `${r.gene === null ? '' : `${r.gene} `}${r.provenance.isoform_source === null ? '' : `${r.provenance.isoform_source} `}transcript ${r.transcript_id}` +
+    `${r.protein_length === null ? '' : ` (${r.protein_length} aa)`}`;
+  const lines = [
+    r.domains === null
+      ? `${transcript} on ${build}: Pfam domains unavailable.`
+      : r.domains.length === 0
+        ? `${transcript} on ${build}: ${r.note ?? 'no Pfam domains.'}`
+        : `${transcript} on ${build}: ${r.domains.length} Pfam domains: ${r.domains.map((d) => `${d.accession}${d.name === null ? '' : ` ${d.name}`} ${d.start ?? '?'}-${d.end ?? '?'}`).join('; ')}.`,
   ];
   for (const warning of r.warnings) lines.push(`Warning: ${warning}`);
   return lines.join('\n');

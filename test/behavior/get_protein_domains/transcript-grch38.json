@@ -1,0 +1,72 @@
+{
+  "arguments": {
+    "transcript_id": "ENST00000288602",
+    "genome_build": "GRCh38"
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "BRAF transcript ENST00000288602 (806 aa) on GRCh38: 3 Pfam domains: PF02196 RBD 157-225; PF00130 C1_1 235-281; PF07714 Pkinase_Tyr 497-752."
+      },
+      {
+        "type": "text",
+        "text": "{\"gene\":\"BRAF\",\"transcript_id\":\"ENST00000288602\",\"protein_id\":\"ENSP00000288602\",\"protein_length\":806,\"domains\":[{\"accession\":\"PF02196\",\"name\":\"RBD\",\"description\":\"Raf-like Ras-binding domain\",\"start\":157,\"end\":225},{\"accession\":\"PF00130\",\"name\":\"C1_1\",\"description\":\"Phorbol esters/diacylglycerol binding domain (C1 domain)\",\"start\":235,\"end\":281},{\"accession\":\"PF07714\",\"name\":\"Pkinase_Tyr\",\"description\":\"Protein tyrosine kinase\",\"start\":497,\"end\":752}],\"note\":null,\"warnings\":[],\"provenance\":{\"build\":\"GRCh38\",\"build_defaulted\":false,\"upstream_host\":\"grch38.genomenexus.org\",\"genome_nexus_version\":\"1.4.1\",\"transcript_id\":\"ENST00000288602\",\"isoform_source\":null,\"data_notes\":[\"GRCh38 results come from older Genome Nexus server software and data, with VEP taken live from Ensembl, so they can change without notice.\"],\"data_sources\":[{\"source\":\"Ensembl\",\"version\":null,\"licence_url\":\"https://www.ensembl.org/info/about/legal/disclaimer.html\"},{\"source\":\"Pfam\",\"version\":\"32\",\"licence_url\":\"https://pfam-docs.readthedocs.io/en/latest/\"}]}}"
+      }
+    ],
+    "structuredContent": {
+      "gene": "BRAF",
+      "transcript_id": "ENST00000288602",
+      "protein_id": "ENSP00000288602",
+      "protein_length": 806,
+      "domains": [
+        {
+          "accession": "PF02196",
+          "name": "RBD",
+          "description": "Raf-like Ras-binding domain",
+          "start": 157,
+          "end": 225
+        },
+        {
+          "accession": "PF00130",
+          "name": "C1_1",
+          "description": "Phorbol esters/diacylglycerol binding domain (C1 domain)",
+          "start": 235,
+          "end": 281
+        },
+        {
+          "accession": "PF07714",
+          "name": "Pkinase_Tyr",
+          "description": "Protein tyrosine kinase",
+          "start": 497,
+          "end": 752
+        }
+      ],
+      "note": null,
+      "warnings": [],
+      "provenance": {
+        "build": "GRCh38",
+        "build_defaulted": false,
+        "upstream_host": "grch38.genomenexus.org",
+        "genome_nexus_version": "1.4.1",
+        "transcript_id": "ENST00000288602",
+        "isoform_source": null,
+        "data_notes": [
+          "GRCh38 results come from older Genome Nexus server software and data, with VEP taken live from Ensembl, so they can change without notice."
+        ],
+        "data_sources": [
+          {
+            "source": "Ensembl",
+            "version": null,
+            "licence_url": "https://www.ensembl.org/info/about/legal/disclaimer.html"
+          },
+          {
+            "source": "Pfam",
+            "version": "32",
+            "licence_url": "https://pfam-docs.readthedocs.io/en/latest/"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "https://www.genomenexus.org/pfam/domain",
+    "body": "[\"PF07710\",\"PF08563\",\"PF00870\"]"
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "retryAfter": null,
+    "body": "[{\"pfamAccession\":\"PF00870\",\"name\":\"P53\",\"description\":\"P53 DNA-binding domain\"},{\"pfamAccession\":\"PF07710\",\"name\":\"P53_tetramer\",\"description\":\"P53 tetramerisation motif\"},{\"pfamAccession\":\"PF08563\",\"name\":\"P53_TAD\",\"description\":\"P53 transactivation motif\"}]"
+  }
+}

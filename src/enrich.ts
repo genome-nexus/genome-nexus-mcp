@@ -313,6 +313,8 @@ const SOURCES = {
   // upstream doesn't report; symbols and Entrez IDs from HGNC.
   ensembl: { source: 'Ensembl', id: null, licence: 'https://www.ensembl.org/info/about/legal/disclaimer.html' },
   hgnc: { source: 'HGNC', id: 'hgnc', licence: 'https://www.genenames.org/about/license/' },
+  // get_protein_domains (A17): domain ranges from Genome Nexus's Ensembl data, names from its Pfam mirror.
+  pfam: { source: 'Pfam', id: 'pfam', licence: 'https://pfam-docs.readthedocs.io/en/latest/' },
 } as const;
 
 /** E2's licence URL for a source by upstream's id in /version's annotationSourcesInfo, or null for one this server doesn't list. */
@@ -360,6 +362,10 @@ export function hotspotSources(hits: readonly HotspotHit[], versionBody: unknown
 /** E2 for lookup_gene (A16): Ensembl for the transcripts, HGNC for the gene's symbol and IDs. */
 export function geneSources(versionBody: unknown): DataSource[] {
   return listSources(['ensembl', 'hgnc'], [], versionBody);
+}
+/** E2 for get_protein_domains: Ensembl for the transcript record, and Pfam when a domain name was asked for. */
+export function domainSources(versionBody: unknown, pfam: boolean): DataSource[] {
+  return listSources(pfam ? ['ensembl', 'pfam'] : ['ensembl'], [], versionBody);
 }
 
 function listSources(keys: readonly (keyof typeof SOURCES)[], hits: readonly HotspotHit[], versionBody: unknown): DataSource[] {
