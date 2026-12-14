@@ -172,6 +172,7 @@ export const annotateVariantOutput = z.object({
             protein_change: nullableString.describe('The protein change Mutation Assessor scored, in its UniProt numbering.'),
           }),
           z.object({ status: z.literal('none_found') }),
+          unavailable,
         ])
         .optional(),
     })

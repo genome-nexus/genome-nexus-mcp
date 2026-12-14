@@ -75,7 +75,8 @@ export type PtmsEnrichment = { readonly status: 'found'; readonly ptms: readonly
 
 export type MutationAssessor =
   | { readonly status: 'found'; readonly score: number | null; readonly impact: string | null; readonly protein_change: string | null }
-  | { readonly status: 'none_found' };
+  | { readonly status: 'none_found' }
+  | Unavailable;
 
 export interface Enrichments {
   readonly clinvar?: ClinvarEnrichment | undefined;
@@ -108,16 +109,20 @@ export function enrichments(
     ptms?: PtmsEnrichment;
     mutation_assessor?: MutationAssessor;
   } = {};
-  // Upstream sends no hotspots or ptms block when there is nothing to key a record to (no transcript, or
-  // for PTMs no protein position), and no mutation_assessor block when it has no score. Otherwise a
-  // missing block means unavailable: upstream sends one for every coding variant, empty lists included.
+  // Recorded on both builds (#48): upstream sends no hotspots or ptms block for an intergenic variant
+  // (no transcript to key a record to), but sends ptms for every TP53 variant recorded (intronic, splice,
+  // nonsense, synonymous, in-frame deletion, frameshift, start-lost, missense). It sends no mutation_assessor block
+  // for those that aren't missense, nor for the intergenic one, and none for some missense changes it
+  // does score (BRAF V600E on GRCh38). Otherwise a missing block means unavailable.
   const selected = record(record(body['annotation_summary'])['transcriptConsequenceSummary']);
-  const noProtein = selectedTranscript === null || num(record(selected['proteinPosition'])['start']) === null;
+  // Mutation Assessor scores only missense changes: with no transcript, or a classification other than
+  // missense, a missing block is "no score"; with no classification it can't be told, so it's unavailable.
+  const classification = text(selected['variantClassification']);
+  const notScored = selectedTranscript === null || (classification !== null && classification !== 'Missense_Mutation');
   const sent = (include: Include) =>
     UPSTREAM_FIELD[include] in body ||
-    include === 'mutation_assessor' ||
-    (include === 'hotspots' && selectedTranscript === null) ||
-    (include === 'ptms' && noProtein);
+    (include === 'mutation_assessor' && notScored) ||
+    ((include === 'hotspots' || include === 'ptms') && selectedTranscript === null);
   for (const include of includes) {
     if (sent(include)) continue;
     warnings.push(`Upstream sent no ${NAMES[include]} data for this call, so it is unavailable here; that does not mean there is no record.`);
@@ -142,7 +147,7 @@ export function enrichments(
   }
   if (includes.includes('ptms')) out.ptms = sent('ptms') ? ptms(record(body['ptms'])['annotation'], selected, warnings) : { status: 'unavailable' };
   if (includes.includes('mutation_assessor')) {
-    out.mutation_assessor = mutationAssessor(body['mutation_assessor']);
+    out.mutation_assessor = sent('mutation_assessor') ? mutationAssessor(body['mutation_assessor']) : { status: 'unavailable' };
     const ours = text(selected['hgvspShort']);
     if (out.mutation_assessor.status === 'found' && out.mutation_assessor.protein_change !== null && ours !== null && out.mutation_assessor.protein_change !== ours) {
       warnings.push(

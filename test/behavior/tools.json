@@ -793,6 +793,20 @@
                       "status"
                     ],
                     "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "unavailable",
+                        "description": "This enrichment could not be checked for this call (see warnings); this does not mean no record."
+                      }
+                    },
+                    "required": [
+                      "status"
+                    ],
+                    "additionalProperties": false
                   }
                 ]
               }
