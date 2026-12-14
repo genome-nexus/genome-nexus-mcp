@@ -2,7 +2,9 @@
 // Builds the container image and checks it (docs/plan.md T6.3): it serves MCP over HTTP, runs as a
 // non-root user, has no package manager or compiler, holds only the compiled server, carries no
 // credentials in its environment, and stops promptly on `docker stop`. Needs Docker; no network
-// beyond the image build. Exit 1 on any failure.
+// beyond the image build. Exit 1 on any failure. Behind a TLS-intercepting proxy, set
+// CONTAINER_BUILD_CA to its CA bundle, and CONTAINER_BUILD_NETWORK=host if only the host's network
+// reaches the npm registry.
 import { execFileSync } from 'node:child_process';
 
 const TAG = 'genome-nexus-mcp:check';
@@ -16,7 +18,9 @@ const check = (ok, what) => {
 };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-docker('build', '-q', '-t', TAG, '.');
+const network = process.env.CONTAINER_BUILD_NETWORK;
+const ca = process.env.CONTAINER_BUILD_CA;
+docker('build', '-q', ...(network ? ['--network', network] : []), ...(ca ? ['--secret', `id=ca,src=${ca}`] : []), '-t', TAG, '.');
 const id = docker('run', '-d', '-p', `127.0.0.1:${PORT}:3000`, TAG);
 try {
   let logs = '';
