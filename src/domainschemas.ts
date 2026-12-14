@@ -24,7 +24,7 @@ const proteinDomainsShape = z.strictObject(
     isoform_source: z
       .enum(ISOFORMS, { error: 'isoform_source must be "mskcc" or "uniprot".' })
       .optional()
-      .describe('With gene, which isoform source picks the transcript: "mskcc" (default unless configured otherwise) or "uniprot". Not used with transcript_id.'),
+      .describe('With gene, which isoform source picks the transcript: "mskcc" (default unless configured otherwise) or "uniprot". Leave it out with transcript_id.'),
   },
   {
     error: (issue) =>
