@@ -31,9 +31,14 @@ export function isLocalhost(host: string): boolean {
   return family !== 0 && LOOPBACK.check(h, family === 4 ? 'ipv4' : 'ipv6');
 }
 
-/** The `Host` values a client of this machine sends: its own names, with the port, and without it on 80 and 443. */
-export function localHosts(port: number): string[] {
+/**
+ * The `Host` values a client of this machine sends: its own names and the loopback address it is
+ * bound to, with the port, and also without it on 80 and 443.
+ */
+export function localHosts(port: number, bound?: string): string[] {
   const names = ['localhost', '127.0.0.1', '[::1]'];
+  const own = bound === undefined || isIP(bound) === 0 ? null : isIP(bound) === 6 ? `[${bound.toLowerCase()}]` : bound;
+  if (own !== null && !names.includes(own)) names.push(own);
   return [...names.map((h) => `${h}:${port}`), ...(port === 80 || port === 443 ? names : [])];
 }
 
@@ -74,7 +79,7 @@ function hosts(env: Env, host: string, port: number): string[] | null {
   const given = list(env, name);
   if (given === undefined) {
     // DNS-rebinding protection: on localhost, accept only the names this machine uses for itself.
-    return isLocalhost(host) ? localHosts(port) : null;
+    return isLocalhost(host) ? localHosts(port, host) : null;
   }
   return given.map((value) => {
     if (!/^([a-z0-9.-]+|\[[0-9a-f:.]+\])(:\d{1,5})?$/i.test(value)) {
