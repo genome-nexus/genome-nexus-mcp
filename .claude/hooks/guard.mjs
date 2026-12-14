@@ -334,7 +334,8 @@ const BRANCH_OWNER = /^(origin|upstream|claude|refs|heads|remotes|feature|fix)$/
 // edit is denied, so the hook stays within its timeout (#99, #101).
 const LOOKUP_BUDGET_MS = 20000;
 // One budget, origin, SHA cache and login per command (decide) or MCP call, shared by all its gh api segments (#99, #101).
-export const newLookups = () => ({ deadline: Date.now() + LOOKUP_BUDGET_MS, known: new Map(), origin: undefined, login: undefined });
+// skipped: SHAs not looked up because the budget was already spent.
+export const newLookups = () => ({ deadline: Date.now() + LOOKUP_BUDGET_MS, known: new Map(), skipped: new Set(), origin: undefined, login: undefined });
 // A call's timeout: its own cap, cut to what is left of the budget.
 export const within = (cap, deadline) => Math.max(1, Math.min(cap, (deadline ?? Infinity) - Date.now()));
 // Who wrote a post, and who we are, within the budget; the login is read once per command (#101).
@@ -365,7 +366,8 @@ export function unresolvedShas(texts, ctx) {
       const sha = m[0].toLowerCase();
       if (!known.has(sha)) {
         let ok = false;
-        try { ok = Date.now() < deadline && Boolean(ctx.commitExists(sha, { origin, deadline })); } catch { /* unresolved */ }
+        if (Date.now() >= deadline) st.skipped?.add(sha);
+        else try { ok = Boolean(ctx.commitExists(sha, { origin, deadline })); } catch { /* unresolved */ }
         known.set(sha, ok);
       }
       if (!known.get(sha)) bad.add(sha);
@@ -376,9 +378,10 @@ export function unresolvedShas(texts, ctx) {
 function checkShas(texts, ctx) {
   const bad = unresolvedShas(texts, ctx);
   if (!bad.length) return null;
-  // Past the budget a SHA may exist and just not have been looked up: say so, not that it's wrong.
-  if (Date.now() >= (ctx.lookups?.deadline ?? Infinity)) return deny(`could not check commit ${bad.join(', ')}: the lookup budget was spent (#101)`);
-  return deny(`commit ${bad.join(', ')} not found in this repository, locally or on GitHub: copy SHAs from `
+  // A SHA not looked up because the budget was spent may exist: say so, not that it's wrong.
+  const notFound = bad.filter((sha) => !ctx.lookups?.skipped?.has(sha));
+  if (!notFound.length) return deny(`could not check commit ${bad.join(', ')}: the lookup budget was spent (#101)`);
+  return deny(`commit ${notFound.join(', ')} not found in this repository, locally or on GitHub: copy SHAs from `
     + 'git log or git rev-parse output (AGENTS.md), and mark another repository\'s as owner/repo@sha (#75)');
 }
 // The files a gh api write reads: an absolute path, or relative to where the command may run (the latest cd first).
@@ -890,7 +893,7 @@ export function decideMcp(toolName, input, ctx) {
   return deny(`${tool} is not on the guard's allowlist (docs/process.md §5)`);
 }
 
-function defaultContext(cwd) {
+export function defaultContext(cwd) {
   return {
     cwd,
     projectDir: process.env.CLAUDE_PROJECT_DIR || cwd,
