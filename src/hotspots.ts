@@ -59,7 +59,7 @@ export interface VariantFacts {
  */
 function kindOf(term: string, facts: VariantFacts): Kind | null {
   const type = facts.variantType?.toUpperCase() ?? null;
-  if (type === null && !term.includes('splice')) return null;
+  if (type === null && TERM_KINDS[term] !== 'splice') return null;
   if (term === 'protein_altering_variant' || term === 'coding_sequence_variant') {
     if (type !== 'INS' && type !== 'DEL') return 'missense';
     const length = (a: string | null) => (a === null || a === '-' ? 0 : a.length);
@@ -114,14 +114,25 @@ export interface CrossCheck {
   readonly warnings: readonly string[];
 }
 
-/** Every hotspot keyed to any of the gene's transcripts, each listed once. */
-async function geneHotspots(client: GenomeNexusClient, build: Build, gene: string, deadline: Deadline): Promise<HotspotHit[]> {
-  const listed = await client.request(build, { path: path`/ensembl/transcript`, query: { hugoSymbol: gene } }, deadline);
-  const ids = [...new Set((Array.isArray(listed) ? listed : []).map((t) => text(record(t)['transcriptId'])).filter((id): id is string => id !== null))];
-  if (ids.length === 0) return [];
-  const body = await client.request(build, { method: 'POST', path: path`/cancer_hotspots/transcript`, body: ids }, deadline);
-  const found = hotspots((Array.isArray(body) ? body : []).map((entry) => record(entry)['hotspots']));
-  return found.status === 'found' ? [...found.hits] : [];
+/** The gene's hotspots, or 'failed' when a request failed before the call's deadline. */
+export type GeneHotspots = readonly HotspotHit[] | 'failed';
+
+/**
+ * Every hotspot keyed to any of the gene's transcripts, each listed once. A failed request gives
+ * 'failed'; a call past its deadline still fails as a whole (E5b).
+ */
+async function geneHotspots(client: GenomeNexusClient, build: Build, gene: string, deadline: Deadline): Promise<GeneHotspots> {
+  try {
+    const listed = await client.request(build, { path: path`/ensembl/transcript`, query: { hugoSymbol: gene } }, deadline);
+    const ids = [...new Set((Array.isArray(listed) ? listed : []).map((t) => text(record(t)['transcriptId'])).filter((id): id is string => id !== null))];
+    if (ids.length === 0) return [];
+    const body = await client.request(build, { method: 'POST', path: path`/cancer_hotspots/transcript`, body: ids }, deadline);
+    const found = hotspots((Array.isArray(body) ? body : []).map((entry) => record(entry)['hotspots']));
+    return found.status === 'found' ? [...found.hits] : [];
+  } catch (e) {
+    if (!(e instanceof GnError) || deadline.signal.aborted) throw e;
+    return 'failed';
+  }
 }
 
 const unversioned = (id: string | null): string | null => id?.replace(/\.\d+$/, '') ?? null;
@@ -129,14 +140,10 @@ const unversioned = (id: string | null): string | null => id?.replace(/\.\d+$/, 
 /**
  * A5. A match is confirmed only on GRCh37, keyed to the transcript the variant was annotated on, in
  * that transcript's own numbering; any other match is possible. A failed request makes hotspots
- * unavailable; a call past its deadline still fails as a whole (E5b).
+ * unavailable.
  */
-export async function crossCheck(client: GenomeNexusClient, build: Build, gene: string, variants: readonly Compared[], deadline: Deadline): Promise<CrossCheck> {
-  let hits: HotspotHit[];
-  try {
-    hits = await geneHotspots(client, build, gene, deadline);
-  } catch (e) {
-    if (!(e instanceof GnError) || deadline.signal.aborted) throw e;
+export function crossCheck(build: Build, gene: string, variants: readonly Compared[], hits: GeneHotspots): CrossCheck {
+  if (hits === 'failed') {
     return {
       hotspots: { status: 'unavailable' },
       warnings: [`Upstream's hotspot annotation found none, and the cross-check across ${gene}'s transcripts failed, so hotspots are unavailable for this call.`],
@@ -161,11 +168,12 @@ export async function crossCheck(client: GenomeNexusClient, build: Build, gene: 
     );
   }
   if (possible.length > 0) {
-    const transcripts = [...new Set(possible.map((p) => p.hit.transcript_id ?? 'an unnamed transcript'))].join(', ');
+    const keyed = [...new Set(possible.map((p) => p.hit.transcript_id ?? 'an unnamed transcript'))];
+    const transcripts = keyed.join(', ');
     const how = [...new Set(possible.map((p) => `${p.by.label} on ${p.by.transcriptId ?? 'its transcript'} (${p.by.isoform === 'mskcc' ? 'mskcc' : 'selected'})`))].join(' and ');
     warnings.push(
       `Possible hotspot${confirmed.length > 0 ? ' too' : ''}: upstream's hotspot annotation found none, but the cross-check across ${gene}'s transcripts matched ${how} with ${list(possible.map((p) => p.hit))}, keyed to ${transcripts}. ` +
-        `That transcript's numbering may differ from this variant's${build === 'GRCh38' ? ', and on GRCh38 the hotspot data may use another version of it' : ''}, so this is not confirmed.`,
+        `${keyed.length === 1 ? "That transcript's" : "Those transcripts'"} numbering may differ from this variant's${build === 'GRCh38' ? `, and on GRCh38 the hotspot data may use another version of ${keyed.length === 1 ? 'it' : 'them'}` : ''}, so this is not confirmed.`,
     );
   }
   return confirmed.length > 0
@@ -173,22 +181,49 @@ export async function crossCheck(client: GenomeNexusClient, build: Build, gene: 
     : { hotspots: { status: 'possible', found_by: 'cross_check', hits: possible.map((p) => p.hit) }, warnings };
 }
 
+/** The variant A5 compares, on one transcript. */
+export interface CrossCheckVariant {
+  readonly gene: string | null;
+  readonly selected: Record<string, unknown>;
+  readonly facts: VariantFacts;
+}
+
 /**
- * A5 applied to a mapped annotation, when upstream found no hotspot and the variant has a gene and a
- * change A5 can match. Drops A3's GRCh38 "may be wrong" warning when the cross-check finds one.
+ * Starts A5's requests for a mapped annotation when upstream found no hotspot and the variant has a
+ * gene and a change A5 can match on the selected transcript, or may on the `mskcc` one (`mskccToCome`),
+ * whose summary comes later from A8's reference request. Null when A5 doesn't apply. Started without
+ * waiting for A8, so a late reference request leaves A5 to finish (A8, E5b).
  */
-export async function withCrossCheck(
+export function startCrossCheck(
   client: GenomeNexusClient,
   build: Build,
   enriched: Enrichments,
-  variant: { readonly gene: string | null; readonly selected: Record<string, unknown>; readonly mskcc: Record<string, unknown> | null; readonly facts: VariantFacts },
-  warnings: string[],
+  variant: CrossCheckVariant,
+  mskccToCome: boolean,
   deadline: Deadline,
+): Promise<GeneHotspots> | null {
+  if (enriched.hotspots?.status !== 'none_found' || variant.gene === null) return null;
+  if (!mskccToCome && compared(variant.selected, 'selected', variant.facts) === null) return null;
+  const fetching = geneHotspots(client, build, variant.gene, deadline);
+  fetching.catch(() => undefined); // awaited in withCrossCheck, unless neither transcript compares
+  return fetching;
+}
+
+/**
+ * A5 applied to a mapped annotation, with the `mskcc` summary when A8 got one. Drops A3's GRCh38 "may
+ * be wrong" warning when the cross-check finds one.
+ */
+export async function withCrossCheck(
+  build: Build,
+  enriched: Enrichments,
+  variant: CrossCheckVariant & { readonly mskcc: Record<string, unknown> | null },
+  fetching: Promise<GeneHotspots> | null,
+  warnings: string[],
 ): Promise<Enrichments> {
   const { facts } = variant;
   const variants = [compared(variant.selected, 'selected', facts), variant.mskcc === null ? null : compared(variant.mskcc, 'mskcc', facts)].filter((v): v is Compared => v !== null);
-  if (enriched.hotspots?.status !== 'none_found' || variant.gene === null || variants.length === 0) return enriched;
-  const checked = await crossCheck(client, build, variant.gene, variants, deadline);
+  if (fetching === null || variant.gene === null || variants.length === 0) return enriched;
+  const checked = crossCheck(build, variant.gene, variants, await fetching);
   const stale = warnings.indexOf(GRCH38_HOTSPOTS_MISSED);
   if (checked.hotspots.status !== 'none_found' && stale >= 0) warnings.splice(stale, 1);
   warnings.push(...checked.warnings);

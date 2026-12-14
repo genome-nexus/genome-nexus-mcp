@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compared, matches, type Compared, type VariantFacts } from '../src/hotspots.js';
+import { compared, crossCheck, matches, type Compared, type VariantFacts } from '../src/hotspots.js';
 
 // Summaries shaped as upstream gives them (fields checked live on 2026-12-14, #67).
 const summary = (fields: Record<string, unknown>) => ({ transcriptId: 'ENST1', ...fields });
@@ -44,9 +44,13 @@ describe('A5: the variant as the cross-check compares it', () => {
     expect([...of({ ...frameshift, hgvspShort: 'p.E746K' }, { variantType: 'DNP', ref: 'GA', alt: 'AG' }).kinds]).toEqual(['missense']);
   });
 
-  it('counts only splice terms when upstream gives no variant type', () => {
+  it('counts only splice terms when upstream gives no variant type, the whole list A5 names', () => {
+    const none = { variantType: null, ref: null, alt: null };
     const fields = { proteinPosition: { start: 1010, end: 1010 }, consequenceTerms: 'missense_variant,splice_region_variant' };
-    expect([...of(fields, { variantType: null, ref: null, alt: null }).kinds]).toEqual(['splice']);
+    expect([...of(fields, none).kinds]).toEqual(['splice']);
+    expect([...of({ ...fields, consequenceTerms: 'exon_loss_variant' }, none).kinds]).toEqual(['splice']);
+    expect([...of({ ...fields, consequenceTerms: 'transcript_ablation' }, none).kinds]).toEqual(['splice']);
+    expect(compared(summary({ ...fields, consequenceTerms: 'inframe_deletion' }), 'selected', none)).toBeNull();
   });
 
   it('has nothing to compare for a synonymous, nonsense or frameshift change, or one with no protein position', () => {
@@ -115,5 +119,35 @@ describe('A5: matching a hotspot record', () => {
 
   it('matches no record of a type A5 does not name', () => {
     expect(matches(v600e, hit('V600', 'some new type'))).toBe(false);
+  });
+
+  it("skips the amino acid check where upstream doesn't give one amino acid per position, so overlap and type decide", () => {
+    const missing = of({ hgvspShort: 'p.V600E', proteinPosition: { start: 600, end: 600 }, consequenceTerms: 'missense_variant' });
+    expect(missing).toMatchObject({ ref: null, alt: null });
+    expect(matches(missing, hit('A600', 'single residue'))).toBe(true);
+    const short = of({ hgvspShort: 'p.V600_K601delinsEE', proteinPosition: { start: 600, end: 601 }, aminoAcidRef: 'V', aminoAcidAlt: 'EE', consequenceTerms: 'missense_variant' });
+    expect(short).toMatchObject({ ref: null, alt: null });
+    expect(matches(short, hit('A601', '3d'))).toBe(true);
+  });
+});
+
+describe('A5: confirmed or possible', () => {
+  const at = (transcriptId: string, isoform: Compared['isoform']): Compared => ({ ...of({ hgvspShort: 'p.V600E', proteinPosition: { start: 600, end: 600 }, aminoAcidRef: 'V', aminoAcidAlt: 'E', consequenceTerms: 'missense_variant' }), transcriptId, isoform });
+  const v600 = (transcript_id: string) => ({ transcript_id, residue: 'V600', type: 'single residue', tumor_count: 897, version: 'v2' });
+
+  it('confirms only a match on GRCh37, keyed to the selected transcript', () => {
+    expect(crossCheck('GRCh37', 'BRAF', [at('ENST1.4', 'selected')], [v600('ENST1')]).hotspots).toMatchObject({ status: 'found', found_by: 'cross_check' });
+    expect(crossCheck('GRCh38', 'BRAF', [at('ENST1', 'selected')], [v600('ENST1')]).hotspots.status).toBe('possible');
+    // The mskcc transcript's match, keyed to that transcript, is in its numbering, not the annotated one's.
+    expect(crossCheck('GRCh37', 'BRAF', [at('ENST9', 'selected'), at('ENST1', 'mskcc')], [v600('ENST1')]).hotspots.status).toBe('possible');
+  });
+
+  it('names every transcript a possible match is keyed to', () => {
+    const { warnings } = crossCheck('GRCh38', 'BRAF', [at('ENST9', 'selected')], [v600('ENST1'), v600('ENST2')]);
+    expect(warnings).toEqual([expect.stringMatching(/keyed to ENST1, ENST2\. Those transcripts' numbering may differ from this variant's, and on GRCh38 the hotspot data may use another version of them, so this is not confirmed\.$/)]);
+  });
+
+  it('makes hotspots unavailable when a request failed', () => {
+    expect(crossCheck('GRCh37', 'BRAF', [at('ENST1', 'selected')], 'failed').hotspots).toEqual({ status: 'unavailable' });
   });
 });

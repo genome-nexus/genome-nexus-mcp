@@ -1512,10 +1512,19 @@ describe('the hotspot cross-check (A5, T3.4)', () => {
     const { fetch, urls } = watched();
     const a = await annotate({ variant: '7:g.140753336A>T', genome_build: 'GRCh38', isoform_source: 'uniprot', include: ['hotspots'] }, {}, fetch);
     expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000288602', protein_change: 'p.V640E' });
-    if (crossChecked(urls)) {
-      expect(a.enrichments?.hotspots).toMatchObject({ status: 'possible', found_by: 'cross_check' });
-      expect(a.warnings.join(' ')).toContain('matched p.V600E on ENST00000646891 (mskcc)');
-    }
+    // Recorded: upstream's own annotation found none on ENST00000288602 in V640 numbering.
+    expect(crossChecked(urls)).toBe(true);
+    expect(a.enrichments?.hotspots).toMatchObject({ status: 'possible', found_by: 'cross_check' });
+    expect(a.warnings.join(' ')).toContain('matched p.V600E on ENST00000646891 (mskcc)');
+  });
+
+  it('cross-checks each candidate of a needs_disambiguation row on its selected transcript: BRAF p.K601N on GRCh38 (A5, I4)', async () => {
+    const { fetch, urls } = watched();
+    const a = await annotate({ variant: 'BRAF p.K601N', genome_build: 'GRCh38', include: ['hotspots'] }, {}, fetch);
+    expect(a.status).toBe('needs_disambiguation');
+    expect(crossChecked(urls)).toBe(true);
+    expect(a.enrichments?.hotspots).toMatchObject({ status: 'possible', found_by: 'cross_check' });
+    expect(a.warnings.join(' ')).toMatch(/Possible hotspot: .*matched p\.K601N on ENST00000646891 \(selected\)/);
   });
 
   it('makes no cross-check for a synonymous change at a hotspot residue: BRAF p.V600= stays none found (A5, #67)', async () => {
@@ -1535,17 +1544,41 @@ describe('the hotspot cross-check (A5, T3.4)', () => {
     expect(a.warnings).toEqual([]);
   });
 
-  /** Upstream finds no hotspot for BRAF p.V600E on ENST1; the gene's transcripts and hotspots are given. */
-  function upstream(hotspots: unknown, build = 'GRCh37') {
+  const V600E = {
+    transcriptId: 'ENST1',
+    hugoGeneSymbol: 'BRAF',
+    hgvsp: 'p.Val600Glu',
+    hgvspShort: 'p.V600E',
+    proteinPosition: { start: 600, end: 600 },
+    aminoAcidRef: 'V',
+    aminoAcidAlt: 'E',
+    consequenceTerms: 'missense_variant',
+    variantClassification: 'Missense_Mutation',
+  };
+  interface Fake {
+    /** The gene's transcripts, from /ensembl/transcript. */
+    readonly transcripts?: unknown;
+    /** The selected transcript's summary, by isoform source (default V600E on ENST1 for every source). */
+    readonly summaries?: Readonly<Record<string, Record<string, unknown>>>;
+    /** Requests that never answer, until the call's deadline aborts them. */
+    readonly hang?: (path: string, isoform: string | null) => boolean;
+  }
+  /** Upstream finds no hotspot for the variant; the gene's transcripts and hotspots are given. */
+  function upstream(hotspots: unknown, fake: Fake = {}) {
     const calls: string[] = [];
     const fetch: FetchLike = (url, init) => {
-      const p = new URL(url).pathname;
-      calls.push(`${init.method ?? 'GET'} ${p}`);
+      const u = new URL(url);
+      const p = u.pathname;
+      const isoform = u.searchParams.get('isoformOverrideSource');
+      calls.push(`${init.method ?? 'GET'} ${p}${isoform === null ? '' : ` ${isoform}`}`);
+      if (fake.hang?.(p, isoform) === true) {
+        return new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true }));
+      }
       const json =
         p === '/version'
           ? { genomeNexus: { server: { version: '9.9' } } }
           : p === '/ensembl/transcript'
-            ? [{ transcriptId: 'ENST1' }, { transcriptId: 'ENST2' }]
+            ? (fake.transcripts ?? [{ transcriptId: 'ENST1' }, { transcriptId: 'ENST2' }])
             : p === '/cancer_hotspots/transcript'
               ? hotspots
               : {
@@ -1553,25 +1586,20 @@ describe('the hotspot cross-check (A5, T3.4)', () => {
                   annotation_summary: {
                     variantType: 'SNP',
                     genomicLocation: { chromosome: '7', start: 1, end: 1, referenceAllele: 'A', variantAllele: 'T' },
-                    transcriptConsequenceSummary: {
-                      transcriptId: 'ENST1',
-                      hugoGeneSymbol: 'BRAF',
-                      hgvsp: 'p.Val600Glu',
-                      hgvspShort: 'p.V600E',
-                      proteinPosition: { start: 600, end: 600 },
-                      aminoAcidRef: 'V',
-                      aminoAcidAlt: 'E',
-                      consequenceTerms: 'missense_variant',
-                      variantClassification: 'Missense_Mutation',
-                    },
+                    transcriptConsequenceSummary: fake.summaries?.[isoform ?? ''] ?? V600E,
                   },
                   hotspots: { annotation: [[]] },
                 };
       if (json instanceof Error) return Promise.resolve(new Response('', { status: 500 }));
       return Promise.resolve(new Response(JSON.stringify(json), { status: 200 }));
     };
-    return { fetch, calls, build };
+    return { fetch, calls };
   }
+  /** annotateVariant with a short call deadline. */
+  const annotateBy = (ms: number, args: AnnotateArgs, fetch: FetchLike) => {
+    const { client, config } = setup({}, fetch);
+    return annotateVariant(client, config, args, callDeadline(ms));
+  };
   const v600 = (transcriptId: string) => ({ transcriptId, residue: 'V600', type: 'single residue', tumorCount: 897, version: 'v2' });
 
   it("confirms a match on GRCh37 keyed to the annotated transcript, in its own numbering, and says the cross-check found it (A5)", async () => {
@@ -1610,5 +1638,54 @@ describe('the hotspot cross-check (A5, T3.4)', () => {
     const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['hotspots'] }, {}, fetch);
     expect(a.enrichments?.hotspots).toEqual({ status: 'unavailable' });
     expect(a.warnings).toContain("Upstream's hotspot annotation found none, and the cross-check across BRAF's transcripts failed, so hotspots are unavailable for this call.");
+    // E2: a source whose data the row doesn't report isn't listed.
+    expect(a.provenance.data_sources.map((d) => d.source)).not.toContain('Cancer Hotspots');
+    expect(a.provenance.data_sources.map((d) => d.source)).not.toContain('3D Hotspots');
+  });
+
+  it('finds none, without asking for hotspots, when upstream lists no transcript for the gene (A5)', async () => {
+    const { fetch, calls } = upstream(new Error('not asked'), { transcripts: [] });
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['hotspots'] }, {}, fetch);
+    expect(a.enrichments?.hotspots).toEqual({ status: 'none_found' });
+    expect(calls).toContain('GET /ensembl/transcript');
+    expect(calls).not.toContain('POST /cancer_hotspots/transcript');
+    expect(a.warnings).toEqual([]);
+  });
+
+  it('fails the call when the deadline passes during the cross-check (A5, E5b)', async () => {
+    const { fetch } = upstream([], { hang: (p) => p === '/cancer_hotspots/transcript' });
+    const e = await failure(annotateBy(100, { variant: '7:g.1A>T', genome_build: 'GRCh37', include: ['hotspots'] }, fetch));
+    expect(e.code).toBe('UPSTREAM_TIMEOUT');
+  });
+
+  it("doesn't wait for A8's reference request: a late one leaves the cross-check to finish and the call to succeed (A5, A8, E5b)", async () => {
+    const hotspots = [{ transcriptId: 'ENST1', hotspots: [v600('ENST1')] }];
+    for (const isoform of ['mskcc', 'uniprot'] as const) {
+      const reference = isoform === 'mskcc' ? 'uniprot' : 'mskcc';
+      const { fetch, calls } = upstream(hotspots, { hang: (p, source) => p.startsWith('/annotation/') && source === reference });
+      const a = await annotateBy(300, { variant: '7:g.1A>T', genome_build: 'GRCh37', isoform_source: isoform, include: ['hotspots'] }, fetch);
+      expect(calls).toContain('POST /cancer_hotspots/transcript');
+      expect(a.enrichments?.hotspots).toMatchObject({ status: 'found', found_by: 'cross_check' });
+      expect(a.warnings.join(' ')).toContain("Protein numbering wasn't checked against");
+    }
+  });
+
+  it("compares the mskcc transcript when uniprot's has no protein change, with no A8 warning (A5, A8)", async () => {
+    const intronic = { transcriptId: 'ENST2', hugoGeneSymbol: 'BRAF', consequenceTerms: 'intron_variant', variantClassification: 'Intron' };
+    const { fetch, calls } = upstream([{ transcriptId: 'ENST1', hotspots: [v600('ENST1')] }], { summaries: { uniprot: intronic } });
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', isoform_source: 'uniprot', include: ['hotspots'] }, {}, fetch);
+    expect(a.transcript).toMatchObject({ transcript_id: 'ENST2', protein_change: null });
+    expect(calls.filter((c) => c.endsWith(' mskcc'))).toHaveLength(1);
+    // Keyed to the mskcc transcript, not the one the variant was annotated on, so only possible.
+    expect(a.enrichments?.hotspots).toMatchObject({ status: 'possible', found_by: 'cross_check' });
+    expect(a.warnings).toEqual([expect.stringMatching(/^Possible hotspot: .*matched p\.V600E on ENST1 \(mskcc\) with V600 \(single residue\), keyed to ENST1\./)]);
+  });
+
+  it("asks for no reference when uniprot's transcript has no protein change and hotspots aren't included (A8)", async () => {
+    const intronic = { transcriptId: 'ENST2', hugoGeneSymbol: 'BRAF', consequenceTerms: 'intron_variant', variantClassification: 'Intron' };
+    const { fetch, calls } = upstream([], { summaries: { uniprot: intronic } });
+    const a = await annotate({ variant: '7:g.1A>T', genome_build: 'GRCh37', isoform_source: 'uniprot' }, {}, fetch);
+    expect(a.warnings).toEqual([]);
+    expect(calls.filter((c) => c.endsWith(' mskcc'))).toEqual([]);
   });
 });

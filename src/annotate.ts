@@ -8,7 +8,7 @@ import type { Build, Config, IsoformSource } from './config.js';
 import { GnError } from './errors.js';
 import { isCoordinateInput, parseVariant, type VariantInput } from './input.js';
 import { INCLUDES, dataSources, enrichments, sentBlocks, upstreamFields, type DataSource, type Enrichments, type Include } from './enrich.js';
-import { withCrossCheck } from './hotspots.js';
+import { startCrossCheck, withCrossCheck } from './hotspots.js';
 import { num, record, text } from './fields.js';
 import { geneTranscript, threeLetter, type GeneTranscript } from './resolve.js';
 import { REF_MISMATCH, TRANSCRIPT_MISMATCH, otherTranscript, transcriptError, transcriptVariant } from './genomic.js';
@@ -155,7 +155,7 @@ async function annotate(
   build: Build,
   defaulted: boolean,
   deadline: Deadline,
-  // False for I4's candidates: A8 and A5 don't apply to a needs_disambiguation row.
+  // False for I4's candidates: A8 doesn't apply to a needs_disambiguation row, so A5 compares the selected transcript alone.
   checkNumbering = true,
 ): Promise<Annotation> {
   const isoform = args.isoform_source ?? config.defaultIsoform;
@@ -170,11 +170,13 @@ async function annotate(
   const target = annotationPath(input, resolved);
 
   const main = client.request(build, { path: target, query }, deadline);
+  // A5 compares mskcc's numbering when uniprot is selected, from A8's reference request.
+  const mskccForA5 = checkNumbering && isoform === 'uniprot' && includes.includes('hotspots');
   // A8's reference request starts as soon as the main one is back, alongside /version.
   const numbering = main.then((r) => {
     const s = record(record(record(r)['annotation_summary'])['transcriptConsequenceSummary']);
-    const change = record(r)['successfully_annotated'] === true ? proteinChangeOf(s) : null;
-    if (change === null || !checkNumbering) return null;
+    const change = proteinChangeOf(s);
+    if (record(r)['successfully_annotated'] !== true || !checkNumbering || (change === null && !mskccForA5)) return null;
     // For a gene and change too: with the other isoform source, upstream annotates the same input on that source's transcript.
     const ids = { transcriptId: text(s['transcriptId']), proteinChange: change, gene: text(s['hugoGeneSymbol']) };
     return numberingWarning(client, build, target, isoform, ids, deadline);
@@ -234,13 +236,14 @@ async function annotate(
   const mapped = includes.length > 0 ? enrichments(variantBody, build, includes, transcriptId, warnings) : null;
   let enriched: Enrichments | null = mapped !== null && clinvarUnsure ? { ...mapped, clinvar: { status: 'unavailable' } } : mapped;
   const sent = sentBlocks(variantBody, includes).filter((i) => !(clinvarUnsure && i === 'clinvar'));
+  // A5 starts before A8's reference request is awaited, so a late reference request doesn't hold it up.
+  const facts = { variantType: text(summary['variantType']), ref: text(location['referenceAllele']), alt: text(location['variantAllele']) };
+  const crossChecking = enriched === null ? null : startCrossCheck(client, build, enriched, { gene, selected, facts }, mskccForA5, deadline);
   const reference = await numbering;
   if (reference?.note != null) warnings.push(reference.note);
-  // A5, with mskcc's numbering from A8's reference request when uniprot is selected.
-  if (enriched !== null && checkNumbering) {
-    const mskcc = isoform === 'uniprot' && reference?.other?.gene === gene ? (reference?.other?.summary ?? null) : null;
-    const facts = { variantType: text(summary['variantType']), ref: text(location['referenceAllele']), alt: text(location['variantAllele']) };
-    enriched = await withCrossCheck(client, build, enriched, { gene, selected, mskcc, facts }, warnings, deadline);
+  if (enriched !== null) {
+    const mskcc = mskccForA5 && reference?.other?.gene === gene ? (reference?.other?.summary ?? null) : null;
+    enriched = await withCrossCheck(build, enriched, { gene, selected, facts, mskcc }, crossChecking, warnings);
   }
 
   return {
@@ -293,7 +296,8 @@ async function annotate(
           alphamissense: num(alphaMissense['score']) !== null || text(alphaMissense['pathogenicity']) !== null,
         },
         enriched,
-        sent,
+        // E2: a source whose data this row doesn't report isn't listed.
+        enriched?.hotspots?.status === 'unavailable' ? sent.filter((i) => i !== 'hotspots') : sent,
         versionBody,
       ),
     },
@@ -304,13 +308,14 @@ async function annotate(
  * A8: compare the selected transcript's protein change with the reference transcript's, which is the
  * one upstream selects by default (`uniprot`), or the `mskcc` one when `uniprot` is selected. A failed
  * or late reference request gives a warning and never fails the call (A8 takes precedence over E5b).
+ * With no selected protein change, the request is only for A5's mskcc numbering, and gives no note.
  */
 async function numberingWarning(
   client: GenomeNexusClient,
   build: Build,
   target: UpstreamPath,
   isoform: IsoformSource,
-  selected: { readonly transcriptId: string | null; readonly proteinChange: string; readonly gene: string | null },
+  selected: { readonly transcriptId: string | null; readonly proteinChange: string | null; readonly gene: string | null },
   deadline: Deadline,
 ): Promise<{ readonly note: string | null; readonly other: Reference | null }> {
   const reference: IsoformSource = isoform === 'uniprot' ? 'mskcc' : 'uniprot';
@@ -321,13 +326,13 @@ async function numberingWarning(
   } catch (e) {
     if (!(e instanceof GnError)) throw e;
     const why = e.code === 'UPSTREAM_TIMEOUT' ? "that request didn't finish in time" : 'that request failed';
-    return { note: `Protein numbering wasn't checked against ${named}: ${why}.`, other: null };
+    return { note: selected.proteinChange === null ? null : `Protein numbering wasn't checked against ${named}: ${why}.`, other: null };
   }
-  if (body['successfully_annotated'] !== true) return { note: `Protein numbering wasn't checked against ${named}: that request failed.`, other: null };
+  if (body['successfully_annotated'] !== true) return { note: selected.proteinChange === null ? null : `Protein numbering wasn't checked against ${named}: that request failed.`, other: null };
   const other = record(record(body['annotation_summary'])['transcriptConsequenceSummary']);
   const otherChange = proteinChangeOf(other);
   const found: Reference = { transcriptId: text(other['transcriptId']), proteinChange: otherChange, gene: text(other['hugoGeneSymbol']), summary: other };
-  return { note: numberingNote(selected, found, isoform, reference), other: found };
+  return { note: selected.proteinChange === null ? null : numberingNote({ ...selected, proteinChange: selected.proteinChange }, found, isoform, reference), other: found };
 }
 
 /** The reference transcript's change, for A8's note and A5's mskcc numbering. */
