@@ -2,7 +2,7 @@
 // responses (re-record: npm run fixtures:record) and fakes.
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import type { CallToolResult } from '@modelcontextprotocol/server';
 import { describe, expect, it } from 'vitest';
 import * as z from 'zod';
 import { annotateVariant, type AnnotateArgs, type Annotation } from '../src/annotate.js';
