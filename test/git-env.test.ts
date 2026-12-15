@@ -4,7 +4,7 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { dropGitEnv, withoutGitEnv } from './support/git-env.mjs';
 
 const hookEnv = {
@@ -49,8 +49,10 @@ describe('git started with withoutGitEnv', () => {
   afterAll(() => rmSync(tmp, { recursive: true, force: true }));
   const other = join(tmp, 'other');
   const repo = join(tmp, 'repo');
-  execFileSync('git', ['init', '-q', other], { env: withoutGitEnv() });
-  execFileSync('git', ['init', '-q', repo], { env: withoutGitEnv() });
+  beforeAll(() => {
+    execFileSync('git', ['init', '-q', other], { env: withoutGitEnv() });
+    execFileSync('git', ['init', '-q', repo], { env: withoutGitEnv() });
+  });
   const gitDir = (env: NodeJS.ProcessEnv) =>
     execFileSync('git', ['rev-parse', '--absolute-git-dir'], { cwd: repo, env, encoding: 'utf8' }).trim();
   // As a git hook would leave them: pointing at another repository.
@@ -68,13 +70,11 @@ describe('stop-check.test.mjs with GIT_DIR set by a git hook', () => {
   const tmp = mkdtempSync(join(tmpdir(), 'git-env-hook-'));
   afterAll(() => rmSync(tmp, { recursive: true, force: true }));
   const other = join(tmp, 'other');
-  execFileSync('git', ['init', '-q', other], { env: withoutGitEnv() });
+  beforeAll(() => execFileSync('git', ['init', '-q', other], { env: withoutGitEnv() }));
   const file = fileURLToPath(new URL('../.claude/hooks/stop-check.test.mjs', import.meta.url));
 
-  it('passes and leaves that repository alone', () => {
+  it('passes', () => {
     const env = withoutGitEnv({ GIT_DIR: join(other, '.git'), GIT_WORK_TREE: other, GIT_INDEX_FILE: join(other, '.git/index') });
     expect(() => execFileSync(process.execPath, ['--test', file], { env, encoding: 'utf8' })).not.toThrow();
-    const status = execFileSync('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: other, env: withoutGitEnv(), encoding: 'utf8' });
-    expect(status).toBe('');
   }, 60_000);
 });

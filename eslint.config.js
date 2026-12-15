@@ -55,7 +55,7 @@ export default tseslint.config(
           "CallExpression[callee.object.name='Object'] > MemberExpression.arguments[object.name='process'][property.name='env']",
         ].map((selector) => ({
           selector,
-          message: 'Give a child process withoutGitEnv(extra) from test/support/git-env.mjs, not a copy of process.env (#157).',
+          message: 'For a child process, use withoutGitEnv(extra) from test/support/git-env.mjs, not process.env (#157); disable with a reason for other uses.',
         })),
       ],
     },
