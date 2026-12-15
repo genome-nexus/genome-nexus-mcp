@@ -1,4 +1,4 @@
-// The MCP server: server instructions (E3, E8, B7) and the tools (spec §5),
+// The MCP server: server instructions (E3, E8, B7), the tools (spec §5) and the workflow skill (§5a),
 // with failures returned as `isError` results carrying an E4 code.
 import { McpServer, type CallToolResult } from '@modelcontextprotocol/server';
 import { annotateVariant, chosenBuild, type Annotation } from './annotate.js';
@@ -22,6 +22,7 @@ import {
   getServerInfoOutput,
 } from './schemas.js';
 import { serverInfo, type ServerInfo } from './serverinfo.js';
+import { attachSkill } from './skill.js';
 import { geneHotspots, type GeneHotspotsResult } from './genehotspots.js';
 import { lookupGene, type LookupGeneResult } from './genelookup.js';
 import { proteinDomains, type ProteinDomainsResult } from './domains.js';
@@ -103,6 +104,8 @@ const READ_ONLY = { readOnlyHint: true, idempotentHint: true, destructiveHint: f
 
 export function createServer(config: Config, client: GenomeNexusClient): McpServer {
   const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: serverInstructions(config) });
+  // K1: the workflow skill, for clients that support the skills extension; it replaces no description (K3).
+  attachSkill(server);
   server.registerTool(
     'annotate_variant',
     {
