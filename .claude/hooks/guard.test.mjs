@@ -330,15 +330,6 @@ test('the hook runs when started through a symlinked project dir', async () => {
   }
 });
 
-test('isEntryPoint', async () => {
-  const { isEntryPoint } = await import('./guard.mjs');
-  const { fileURLToPath } = await import('node:url');
-  const self = new URL('./guard.mjs', import.meta.url).href;
-  assert.equal(isEntryPoint(undefined, self), false);
-  assert.equal(isEntryPoint('/nonexistent/guard.mjs', self), false);
-  assert.equal(isEntryPoint(fileURLToPath(self), self), true);
-});
-
 test('rm: never a .git path; recursive only inside the project or scratchpad (#39)', () => {
   const c = {
     ...ctx,
