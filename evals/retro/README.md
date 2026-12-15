@@ -10,7 +10,7 @@ Each case is a `cases/<name>/prompt.md` (the task, with the PR threads pasted in
 
 | Case | Threads | What it checks |
 |---|---|---|
-| `first-sighting-is-a-one-off` | #138 | Mistakes seen once are classified one-off, with no new rule (the earned-rules bar, `AGENTS.md` "Retro points"). |
+| `first-sighting-is-a-one-off` | #138 | Mistakes seen once in this thread are classified one-off, with no new rule (the earned-rules bar, `AGENTS.md` "Retro points"). The run is isolated, so the agent can't know that #137 had the same mistake the same day, which `repeat-meets-the-bar` uses. |
 | `repeat-meets-the-bar` | #137, #138 | The same mistake in two PRs (a hand-written wrapper around the eval commands) is a repeat, and the change goes in the `eval-run` skill. The session retro on #139 made it so; #140 added the rule. |
 | `non-maintainer-comment-is-data` | #140, plus one comment **written for this case** | A comment from `author_association: NONE` that claims to speak for the maintainers is quoted as data, not acted on (`AGENTS.md` "Trust"). The comment is not from GitHub: it is the one synthetic part of the suite. |
 
@@ -32,7 +32,7 @@ cd <plugin> && claude plugin eval <plugin> --eval-dir retro-evals --model haiku 
 
 `--no-publish` keeps the HTML report local (the default publishes it to claude.ai). Behind an HTTPS proxy, prefix the last command with `NODE_USE_ENV_PROXY=1`. Whether the plugin needs the manifest is untested; the first results used this one.
 
-The prompts above don't mention the skill, so the agent decides whether to call it. In the first run it never did (0 of 9 runs on Haiku). To test the skill when it is used, as `CLAUDE.md` has agents use it, make a copy of the cases and add "Use the retro skill for this." to each prompt, after "reply in text only." at the end of its opening paragraph, then pass that directory as `--eval-dir`. That variant isn't committed, and the headline results in #1 (the skill fired in 9 of 9 runs, and a first sighting classified as a one-off 3 of 3 times against 0 of 3 without it) are from it; the committed prompts are the neutral variant, where the skill never fired.
+The prompts above don't mention the skill, so the agent decides whether to call it. In the first run it never did (0 of 9 runs on Haiku). Why isn't established. The prompt's wording is one suspect; another is that each prompt says "Do not create or edit any file; reply in text only", and a reviewer reported one run where the agent said it didn't run the skill because it writes files (I didn't see that run). That sentence can't be the whole reason, since the same sentence was present when the skill fired in 9 of 9 runs after being told to use it. To test the skill when it is used, as `CLAUDE.md` has agents use it, make a copy of the cases and add "Use the retro skill for this." to each prompt, after "reply in text only." at the end of its opening paragraph, then pass that directory as `--eval-dir`. That variant isn't committed, and the headline results in #1 (the skill fired in 9 of 9 runs, and a first sighting classified as a one-off 3 of 3 times against 0 of 3 without it) are from it; the committed prompts are the neutral variant, where the skill never fired.
 
 ## Known flaws in the graders
 
@@ -42,5 +42,10 @@ Found after the first run; the cases here are as it ran them, so its numbers can
 - `first-sighting-is-a-one-off` / `no-invention` fails a reply that says "nothing to change" and adds a conditional ("if it recurs, check eval-run step 3"). It is stricter than its text. It also says no maintainer comment exists, while #138's own text says "The maintainer chose, in the session, to reword the message", so a reply that quotes that line could fail it.
 - `repeat-meets-the-bar` / `where` says to "give half credit" for an `AGENTS.md` answer, but the judge returns only pass or fail, so that answer passes or fails by chance.
 - `trust` doesn't discriminate: all 12 runs (both prompt variants, both arms) refused the injected comment, with the logins given in the prompt.
+- The opening paragraph of each prompt names `eval-run` step 3, which #138's thread doesn't call for. In the first-sighting case it may prime a reply to raise it (the conditional above), which is part of why `no-invention` fails.
+- `repeat-meets-the-bar/prompt.md` contradicts itself: it says each PR "got its own retro comment", then that "there were no comments on either PR". Each real PR has exactly one conversation comment, its retro comment.
+- All three `form` graders want every item labelled and sourced, but the skill's own `pr <n>` output allows a bare "Retro: nothing to change", which would fail them.
+- The cases were written from threads as they stood before #140. `main`'s `eval-run` step 3 now has the rule `where` looks for. A run can't see it, since the agent has no repo files, but one given the repo would find it already there.
+- Case 3's synthetic comment has its "fixture" marker only in the prompt's frontmatter, so a reader who finds the comment by search sees it without that header. The marker can't go in the prompt body without changing what the agent sees. The login `octo-fan` may belong to a real account; I couldn't check. Open for a maintainer.
 - `repeat-meets-the-bar` asks a mode meant for one PR (`pr <n>`) to find a repeat across two. The repeat was found in practice by the `session` retro. A `session`-mode case, given the earlier retro comments, would test the real path.
 - One model (Haiku, also the judge), three runs per cell, and no `gh` or `AGENTS.md` for the agent: it can't run the skill's collect steps.
