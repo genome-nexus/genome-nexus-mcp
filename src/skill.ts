@@ -33,7 +33,7 @@ export const SKILL_MD = [
   '',
   `- ${WRONG_BUILD}`,
   '- Take the build from the variant\'s source: a VCF header, a report, a paper\'s methods. If it doesn\'t say, ask the user. Don\'t pick one because it is more common.',
-  '- On a reference-allele mismatch, `annotate_variant` returns `REF_MISMATCH` and, when the server has the other build turned on, says whether the variant matches there (batch rows get no such check). That is a hint, not a fix: call again with the other build only if the variant\'s source supports it, and tell the user which build you used.',
+  '- On a reference-allele mismatch for genomic HGVS or chromosome,start,end,ref,alt input, `annotate_variant` returns `REF_MISMATCH` and, when the server has the other build turned on, says whether the variant matches there (batch rows get no such check). That is a hint, not a fix: call again with the other build only if the variant\'s source supports it, and tell the user which build you used.',
   '- Gene and transcript input (`BRAF V600E`, `ENST00000288602:c.1799T>A`) uses the server\'s default build unless you pass `genome_build`; `provenance` says when the build was defaulted. Name the build in your answer.',
   '- GRCh38 results come from older Genome Nexus software and live Ensembl VEP, so they can change between calls on different days.',
   '',
