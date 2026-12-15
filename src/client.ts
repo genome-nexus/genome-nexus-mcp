@@ -69,6 +69,12 @@ export interface Deadline {
   readonly ms: number;
   /** A12: caps the upstream requests in flight across a batch call; each request holds a slot until it settles. */
   readonly limit?: Limiter | undefined;
+  /**
+   * A8: called each time an attempt at one of these requests (E5's retry is a second attempt) ends other than by being
+   * aborted: answered with any status, or failed to connect. Not for an attempt that times out, nor for a request
+   * refused before it's sent.
+   */
+  readonly settled?: (() => void) | undefined;
 }
 
 export function callDeadline(ms: number): Deadline {
@@ -200,7 +206,7 @@ export class GenomeNexusClient {
     for (let attempt = 0; attempt < 2; attempt++) {
       if (attempt > 0) await this.pause(deadline.signal);
       if (deadline.signal.aborted) throw callTimedOut(deadline);
-      const result = await this.attempt(url, init, deadline.signal);
+      const result = await this.attempt(url, init, deadline);
       if (deadline.signal.aborted) throw callTimedOut(deadline);
       if ('ok' in result) return parseBody(build, result.text, req.allowEmpty === true);
       if (result.kind === 'status' && !RETRY_STATUSES.has(result.status)) throw statusError(build, result);
@@ -218,10 +224,10 @@ export class GenomeNexusClient {
       : new GnError('UPSTREAM_ERROR', `Genome Nexus (${build}) could not be reached, after one retry. Try again later.`);
   }
 
-  private async attempt(url: string, init: RequestInit, call: AbortSignal): Promise<{ ok: true; text: string } | Failure> {
+  private async attempt(url: string, init: RequestInit, deadline: Deadline): Promise<{ ok: true; text: string } | Failure> {
     const timeout = new AbortController();
     const timer = setTimeout(() => timeout.abort(), this.config.timeoutMs);
-    const signal = AbortSignal.any([call, timeout.signal]);
+    const signal = AbortSignal.any([deadline.signal, timeout.signal]);
     try {
       const res = await this.fetch(url, { ...init, signal });
       const text = await res.text();
@@ -240,6 +246,7 @@ export class GenomeNexusClient {
       return signal.aborted ? { kind: 'timeout' } : { kind: 'network' };
     } finally {
       clearTimeout(timer);
+      if (!signal.aborted) deadline.settled?.();
     }
   }
 

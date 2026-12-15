@@ -91,13 +91,15 @@ export async function annotateBatch(client: GenomeNexusClient, config: Config, a
   let versionBody: Promise<unknown> | undefined;
   const versionOnce = (): Promise<unknown> => (versionBody ??= version(client, build, deadline));
   // A8: every row's reference comes from the batch's one reference request.
-  const refs = new BatchReferences(client, build, args.variants.length, deadline);
+  const refs = new BatchReferences(client, build, args.variants.length, deadline, config.timeoutMs);
   const options = (index: number): AnnotateOptions => ({ diagnose: false, version: versionOnce(), reference: (variant, source) => refs.request(index, variant, source) });
   // A row's result, once final: the reference request no longer waits for it.
   const final = (row: BatchRow): BatchRow => (refs.finished(row.index), row);
   const failed = (index: number, item: string, err: unknown): Promise<BatchRow> => Promise.resolve(final(errorRow(index, item, err)));
+  // A8: each attempt at an upstream request made for rows, unless it times out, restarts the quiet period while any of them isn't late.
+  const madeFor = (indexes: readonly number[]): Deadline => ({ ...deadline, settled: () => refs.progress(indexes) });
   const annotated = (index: number, item: string, extra: AnnotateOptions = {}): Promise<BatchRow> =>
-    settle(index, item, annotateVariant(client, config, rowArgs(item), deadline, { ...options(index), ...extra }), ends).then(final);
+    settle(index, item, annotateVariant(client, config, rowArgs(item), madeFor([index]), { ...options(index), ...extra }), ends).then(final);
 
   const rows: Promise<BatchRow>[] = new Array<Promise<BatchRow>>(args.variants.length);
   const bulk: Bulk[] = [];
@@ -159,7 +161,7 @@ export async function annotateBatch(client: GenomeNexusClient, config: Config, a
   const bulkRows = chunks(bulk).map(async (chunk) => {
     let items: unknown[];
     try {
-      items = await sendChunk(client, build, chunk, query, deadline);
+      items = await sendChunk(client, build, chunk, query, madeFor(chunk.map((b) => b.index)));
     } catch (err) {
       for (const b of chunk) rows[b.index] = failed(b.index, b.item, timedOut(err, ends));
       return;
@@ -172,14 +174,22 @@ export async function annotateBatch(client: GenomeNexusClient, config: Config, a
       else rows[b.index] = annotated(b.index, b.item, { body: item });
     });
   });
-  await Promise.all(bulkRows);
-  const single = await singles.close();
   const copies = (b: Bulk, row: Promise<BatchRow>): [number, Promise<BatchRow>][] =>
     (same.get(b.sent) ?? [b]).map((d) => [d.index, d === b ? row : row.then((r) => ({ ...r, index: d.index, input: d.item }))]);
-  for (const [b, row] of single.done) for (const [index, copy] of copies(b, row)) rows[index] = copy;
+  let single: Awaited<ReturnType<typeof singles.close>>;
+  let done: BatchRow[];
+  try {
+    await Promise.all(bulkRows);
+    single = await singles.close();
+    for (const [b, row] of single.done) for (const [index, copy] of copies(b, row)) rows[index] = copy;
+    done = await Promise.all(rows);
+  } finally {
+    // A8: clear the quiet-period timer when the call ends. On the normal path every row has finished, so none can
+    // ask again and start a new one; settle catches row errors, so nothing above is expected to throw.
+    refs.close();
+  }
 
   const warnings: string[] = [];
-  const done = await Promise.all(rows);
   const mismatched = single.done.filter(([b]) => done[b.index]?.error?.code === 'REF_MISMATCH').length;
   if (mismatched >= MISMATCH_LIMIT) {
     warnings.push(

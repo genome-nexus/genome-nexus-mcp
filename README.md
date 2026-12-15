@@ -74,7 +74,7 @@ All are optional environment variables, from [`docs/spec.md` §9](docs/spec.md#9
 | `GENOME_NEXUS_BASE_URL_GRCH37` | `https://www.genomenexus.org`; `disabled` turns the build off |
 | `GENOME_NEXUS_BASE_URL_GRCH38` | `https://grch38.genomenexus.org`; `disabled` turns the build off |
 | `GENOME_NEXUS_DEFAULT_ISOFORM` | `mskcc` (`mskcc` or `uniprot`) |
-| `GENOME_NEXUS_TIMEOUT_MS` | `30000`, per upstream request |
+| `GENOME_NEXUS_TIMEOUT_MS` | `30000`, per upstream request; also the quiet period after which a batch's protein-numbering reference request stops waiting for unfinished rows (spec A8) |
 | `GENOME_NEXUS_CALL_TIMEOUT_MS` | `60000`, per tool call other than `annotate_variants_batch` |
 | `GENOME_NEXUS_BATCH_MAX` | `200`, the most variants per `annotate_variants_batch` call |
 | `GENOME_NEXUS_BATCH_TIMEOUT_MS` | `60000`, per `annotate_variants_batch` call |
