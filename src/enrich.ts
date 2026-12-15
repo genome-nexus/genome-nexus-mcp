@@ -18,11 +18,6 @@ export function upstreamFields(includes: readonly Include[]): string {
   return ['annotation_summary', ...includes.map((i) => UPSTREAM_FIELD[i])].join(',');
 }
 
-/** The requested enrichments upstream sent a block for: only their sources are in the response (E2). */
-export function sentBlocks(body: Record<string, unknown>, includes: readonly Include[]): Include[] {
-  return includes.filter((i) => UPSTREAM_FIELD[i] in body);
-}
-
 export type ClinvarEnrichment =
   | {
       readonly status: 'found';
@@ -117,9 +112,11 @@ export function enrichments(
   } = {};
   // Recorded on both builds (#48): upstream sends no hotspots or ptms block for an intergenic variant
   // (no transcript to key a record to), but sends ptms for every TP53 variant recorded (intronic, splice,
-  // nonsense, synonymous, in-frame deletion, frameshift, start-lost, missense). It sends no mutation_assessor block
-  // for those that aren't missense, nor for the intergenic one, and none for some missense changes it
-  // does score (BRAF V600E on GRCh38). Otherwise a missing block means unavailable.
+  // nonsense, synonymous, in-frame deletion, frameshift, start-lost, missense), and for the KRAS and SMIM1
+  // ones. It sends no mutation_assessor block for those that aren't missense (KRAS 3'UTR and in-frame
+  // insertion too), nor for the intergenic one, and none for some missense changes it does score (BRAF
+  // V600E on GRCh38; KRAS p.G12D from a two-base change, which it scores from an SNV) or that it may not
+  // (a SMIM1 missense SNV). Otherwise a missing block means unavailable.
   const selected = record(record(body['annotation_summary'])['transcriptConsequenceSummary']);
   // Mutation Assessor scores only missense changes: with no transcript, or a classification other than
   // missense, a missing block is "no score"; with no classification it can't be told, so it's unavailable.
@@ -337,19 +334,22 @@ export interface Carried {
 
 /**
  * E2: every source whose data the response carries, with upstream's version for it (null if unknown). An
- * enrichment's source is listed only when upstream sent its block, even if that block holds no record.
- * Hotspot hits carry their own data versions, which win over /version's: every version they carry is listed.
+ * enrichment's source is listed by the enrichment's final status: whenever it has a result, "none found"
+ * included, whether or not upstream sent its block (A4's exceptions, #48), and never when it is unavailable,
+ * even if upstream sent its block (A4's PTM version check, A5's failed cross-check; #154). I4's disagreeing
+ * candidates never reach here: `disambiguate.ts` drops their sources itself. Hotspot hits carry their own data versions, which win over /version's: every version they carry is listed.
  */
-export function dataSources(carried: Carried, enriched: Enrichments | null, sent: readonly Include[], versionBody: unknown): DataSource[] {
+export function dataSources(carried: Carried, enriched: Enrichments | null, versionBody: unknown): DataSource[] {
   const hits = enriched?.hotspots?.status === 'found' || enriched?.hotspots?.status === 'possible' ? enriched.hotspots.hits : [];
+  const listed = INCLUDES.filter((i) => enriched?.[i] !== undefined && enriched[i].status !== 'unavailable');
   const keys: (keyof typeof SOURCES)[] = [
     'vep',
     ...(carried.sift ? (['sift'] as const) : []),
     ...(carried.polyphen ? (['polyphen'] as const) : []),
     ...(carried.alphamissense ? (['alphamissense'] as const) : []),
-    ...sent,
+    ...listed,
     // Upstream's hotspots block covers both datasets, so "none found" rests on 3D Hotspots too.
-    ...(sent.includes('hotspots') ? (['hotspots3d'] as const) : []),
+    ...(listed.includes('hotspots') ? (['hotspots3d'] as const) : []),
   ];
   return listSources(keys, hits, versionBody);
 }
