@@ -174,15 +174,21 @@ export async function annotateBatch(client: GenomeNexusClient, config: Config, a
       else rows[b.index] = annotated(b.index, b.item, { body: item });
     });
   });
-  await Promise.all(bulkRows);
-  const single = await singles.close();
   const copies = (b: Bulk, row: Promise<BatchRow>): [number, Promise<BatchRow>][] =>
     (same.get(b.sent) ?? [b]).map((d) => [d.index, d === b ? row : row.then((r) => ({ ...r, index: d.index, input: d.item }))]);
-  for (const [b, row] of single.done) for (const [index, copy] of copies(b, row)) rows[index] = copy;
+  let single: Awaited<ReturnType<typeof singles.close>>;
+  let done: BatchRow[];
+  try {
+    await Promise.all(bulkRows);
+    single = await singles.close();
+    for (const [b, row] of single.done) for (const [index, copy] of copies(b, row)) rows[index] = copy;
+    done = await Promise.all(rows);
+  } finally {
+    // A8: no quiet-period timer outlives the call, however it ends.
+    refs.close();
+  }
 
   const warnings: string[] = [];
-  const done = await Promise.all(rows);
-  refs.close();
   const mismatched = single.done.filter(([b]) => done[b.index]?.error?.code === 'REF_MISMATCH').length;
   if (mismatched >= MISMATCH_LIMIT) {
     warnings.push(

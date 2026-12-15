@@ -885,6 +885,24 @@ describe('BatchReferences (A8)', () => {
     }
   });
 
+  it('restarts a running quiet period on each ask from a row that isn\'t late (A8)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const { refs, bodies } = answering(3, 100);
+      // Row 0 asks at 0 ms and row 1 at 90 ms, while row 2 is open: the quiet period runs from 90 ms, to 190 ms.
+      void refs.request(0, '7:g.1A>T', 'uniprot');
+      await vi.advanceTimersByTimeAsync(90);
+      void refs.request(1, '7:g.2A>T', 'uniprot');
+      await vi.advanceTimersByTimeAsync(99);
+      expect(bodies).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(bodies).toEqual([['7:g.1A>T', '7:g.2A>T']]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("restarts the quiet period when a request of a row that isn't late finishes, while asks wait, and for no late row (A8)", async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
