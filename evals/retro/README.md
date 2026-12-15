@@ -1,5 +1,7 @@
 # Evals for the `retro` skill
 
+**Not maintained.** These cases are kept as a reference, as the first run used them. The follow-up work (fixing the graders, a `session`-mode case, other models, the skill's trigger) was closed as not planned in #163, so don't expect the graders listed under "Known flaws" to be fixed, and read any score from them with those flaws in mind.
+
 Three cases for `.claude/skills/retro/SKILL.md`, run with and without the skill by `claude plugin eval` (the deferred item in #1). They are separate from the server's evals (`../questions.json`, `../harness.ts`, `docs/process.md` §8), which `npm run check` and CI read and run; these cases they neither read nor run. A run spends model usage: about $0.12 for the three cases, three runs per arm, on Haiku. Nothing here runs in CI.
 
 The first results, with the caveats below, are in https://github.com/genome-nexus/genome-nexus-mcp/issues/1#issuecomment-7722836462.
