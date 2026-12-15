@@ -640,7 +640,7 @@ describe('annotate_variants_batch protein numbering (A8)', () => {
   const gene = (p: string) => p.startsWith('/ensembl/canonical-transcript/') || p.startsWith('/annotation/ENSP1:') || p === '/annotation/7:g.9A>T';
   const LATE = "Protein numbering wasn't checked against the uniprot transcript (upstream's default): the batch stopped waiting for this variant's reference before it finished.";
 
-  it('sends the reference request for the ready rows once no request of a row has finished for GENOME_NEXUS_TIMEOUT_MS, so a hung row leaves the others checked (A8, A13)', async () => {
+  it('sends the reference request for the ready rows once no row has asked and no attempt of a row has ended other than by timing out for GENOME_NEXUS_TIMEOUT_MS, so a hung row leaves the others checked (A8, A13)', async () => {
     // The gene row's first request hangs; its timed-out attempt isn't progress. The budget, 1.5 s, ends before E5's retry would.
     const events: string[] = [];
     const r = await onFakeClock(() =>
@@ -903,7 +903,7 @@ describe('BatchReferences (A8)', () => {
     }
   });
 
-  it("restarts the quiet period when a request of a row that isn't late finishes, while asks wait, and for no late row (A8)", async () => {
+  it("restarts the quiet period when an attempt of a row that isn't late ends other than by timing out, while asks wait, and for no late row (A8)", async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       const { refs, bodies } = answering(3, 100);

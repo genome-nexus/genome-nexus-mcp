@@ -184,7 +184,8 @@ export async function annotateBatch(client: GenomeNexusClient, config: Config, a
     for (const [b, row] of single.done) for (const [index, copy] of copies(b, row)) rows[index] = copy;
     done = await Promise.all(rows);
   } finally {
-    // A8: no quiet-period timer outlives the call, however it ends.
+    // A8: clear the quiet-period timer when the call ends. On the normal path every row has finished, so none can
+    // ask again and start a new one; settle catches row errors, so nothing above is expected to throw.
     refs.close();
   }
 
