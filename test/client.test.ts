@@ -117,6 +117,33 @@ describe('GenomeNexusClient', () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("calls the deadline's settled once per request when it finishes, answered or failed after E5's retry, and not when it's refused before it's sent (A8)", async () => {
+    const counted = (): { deadline: Deadline; count: () => number } => {
+      let n = 0;
+      return { deadline: { ...call(), settled: () => n++ }, count: () => n };
+    };
+    // Answered at once; answered on the retry; failed with a status after the retry; timed out twice (50 ms each).
+    const cases: [Step[], number][] = [
+      [[json({})], 1],
+      [[json({}, 503), json({})], 2],
+      [[json({}, 503)], 2],
+      [['hang'], 2],
+    ];
+    for (const [steps, attempts] of cases) {
+      const { fn, calls } = fakeFetch(...steps);
+      const { deadline, count } = counted();
+      await client(fn).request('GRCh37', { path: path`/version` }, deadline).catch(() => null);
+      expect([calls.length, count()]).toEqual([attempts, 1]);
+    }
+    // Refused before it's sent: a disabled build, and a slot wait cut short by a deadline already past (A12).
+    const { fn, calls } = fakeFetch(json({}));
+    const disabled = counted();
+    await client(fn, { GENOME_NEXUS_BASE_URL_GRCH38: 'disabled' }).request('GRCh38', { path: path`/version` }, disabled.deadline).catch(() => null);
+    const past = counted();
+    await client(fn).request('GRCh37', { path: path`/version` }, { ...past.deadline, signal: AbortSignal.abort(), limit: new Limiter(1) }).catch(() => null);
+    expect([calls.length, disabled.count(), past.count()]).toEqual([0, 0, 0]);
+  });
+
   it('asks for JSON, which spec I7 relies on (F24)', async () => {
     const { fn, calls } = fakeFetch(json({}));
     await client(fn).request('GRCh37', { path: path`/version` }, call());

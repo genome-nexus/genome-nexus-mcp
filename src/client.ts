@@ -69,6 +69,8 @@ export interface Deadline {
   readonly ms: number;
   /** A12: caps the upstream requests in flight across a batch call; each request holds a slot until it settles. */
   readonly limit?: Limiter | undefined;
+  /** A8: called each time one of these requests finishes, answered or failed (after E5's retry), but not when it's refused before it's sent. */
+  readonly settled?: (() => void) | undefined;
 }
 
 export function callDeadline(ms: number): Deadline {
@@ -192,6 +194,7 @@ export class GenomeNexusClient {
       return await this.send(build, url, init, req, deadline);
     } finally {
       release?.();
+      deadline.settled?.();
     }
   }
 

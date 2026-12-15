@@ -1,9 +1,10 @@
 // A8 for annotate_variants_batch: every row's reference annotation comes from one more `POST /annotation`, by
 // HGVS-g (or, with none, the variant the row was annotated by), sent once every unfinished row that isn't late is
-// waiting for its reference, or once no row that isn't late has asked for GENOME_NEXUS_TIMEOUT_MS (A5's mskcc
-// summary comes from it too). A row that, at such a quiet-period send, hasn't finished and has never had an ask
-// sent is late: its asks are refused. Every item was annotated on this build already, so even 200 of them answer well within the per-request
-// timeout (#88: about 3 s on GRCh37, 12 s on GRCh38).
+// waiting for its reference, or after a quiet period of GENOME_NEXUS_TIMEOUT_MS in which no row that isn't late has
+// asked and none of its upstream requests has finished (A5's mskcc summary comes from it too). A row that, at such a
+// quiet-period send, hasn't finished and has never had an ask sent is late: its asks are refused. Every item was
+// annotated on this build already, so even 200 of them answer well within the per-request timeout (#88: about 3 s on
+// GRCh37, 12 s on GRCh38).
 import { path, type Deadline, type GenomeNexusClient } from './client.js';
 import type { Build, IsoformSource } from './config.js';
 import { GnError } from './errors.js';
@@ -34,7 +35,7 @@ export class BatchReferences {
     private readonly build: Build,
     rows: number,
     private readonly deadline: Deadline,
-    /** A8: the quiet period, with no ask from a row that isn't late, after which the request stops waiting (GENOME_NEXUS_TIMEOUT_MS). */
+    /** A8: the quiet period, with no ask from a row that isn't late and none of its requests finishing, after which the request stops waiting (GENOME_NEXUS_TIMEOUT_MS). */
     private readonly quietMs: number,
   ) {
     this.open = new Set(Array.from({ length: rows }, (_, i) => i));
@@ -51,10 +52,14 @@ export class BatchReferences {
       this.waiting.set(row, [...(this.waiting.get(row) ?? []), { variant, source, resolve, reject }]);
       this.askers.get(row)?.();
       // Every ask from a row that isn't late starts the quiet period again.
-      clearTimeout(this.timer);
-      this.timer = setTimeout(() => this.send(true), this.quietMs);
+      this.quiet();
       this.sendWhenReady();
     });
+  }
+
+  /** One of `rows`' upstream requests finished: while asks wait, the quiet period starts again if any of them isn't late. */
+  progress(rows: readonly number[]): void {
+    if (this.timer !== undefined && rows.some((row) => !this.late.has(row))) this.quiet();
   }
 
   /** Resolves once row `row` asks for a reference (or never, for a row that doesn't). */
@@ -72,6 +77,11 @@ export class BatchReferences {
   close(): void {
     clearTimeout(this.timer);
     this.timer = undefined;
+  }
+
+  private quiet(): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.send(true), this.quietMs);
   }
 
   private sendWhenReady(): void {
@@ -96,6 +106,8 @@ export class BatchReferences {
     try {
       // Each variant once: GRCh38 answers a repeated item once.
       const sent = [...new Set(pending.map((p) => p.variant))];
+      // Its finishing restarts no quiet period: once one request is sent, every unfinished row has an ask sent or is
+      // late, so later quiet-period sends make no row late.
       const answer = await this.client.request(
         this.build,
         { method: 'POST', path: path`/annotation`, query: { isoformOverrideSource: source, fields: 'annotation_summary' }, body: sent },

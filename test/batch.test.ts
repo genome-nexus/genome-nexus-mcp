@@ -27,6 +27,29 @@ function logged(fetch: FetchLike): { fetch: FetchLike; calls: { method: string; 
   };
 }
 
+/**
+ * Runs `run` on a fake clock: setTimeout, Date and AbortSignal.timeout (which vitest's fake timers don't drive), so
+ * A8's and A13's timings are exact. The clock moves in 10 ms steps until `run` settles, for at most a minute.
+ */
+async function onFakeClock<T>(run: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    const c = new AbortController();
+    setTimeout(() => c.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError')), ms);
+    return c.signal;
+  });
+  try {
+    let settled = false;
+    const result = run().finally(() => (settled = true));
+    for (let ms = 0; !settled && ms < 60_000; ms += 10) await vi.advanceTimersByTimeAsync(10);
+    if (!settled) throw new Error('still running after a minute on the fake clock');
+    return await result;
+  } finally {
+    timeout.mockRestore();
+    vi.useRealTimers();
+  }
+}
+
 async function failure(p: Promise<unknown>): Promise<GnError> {
   try {
     await p;
@@ -586,81 +609,142 @@ describe('annotate_variants_batch protein numbering (A8)', () => {
     ]);
     expect(calls.filter((c) => c.method === 'GET' && decodeURIComponent(new URL(c.url).pathname).startsWith('/annotation/7:g.'))).toEqual([]);
   });
-  // The gene row (BRAF V600E) takes two requests, each answering after `ms`; the genomic rows ask for their
-  // reference at once. GENOME_NEXUS_TIMEOUT_MS is 1 s: once no row has asked for 1 s, the request goes out.
-  const slowGene = (ms: number | 'hang', events: string[]): FetchLike => {
+
+  // A8's timings, on a fake clock: GENOME_NEXUS_TIMEOUT_MS is 1 s, both the quiet period and each attempt's timeout
+  // (E5). A gene row (BRAF V600E) takes three requests (canonical transcript, ENSP1, I5's check of the HGVS-g it
+  // built) before it asks; the genomic rows ask once their chunk answers. `delay` gives each request's answer time
+  // (by path, attempt and, for a POST, isoform source), or 'hang' until it's aborted; `events` gets the fake time of each delayed answer, and of
+  // each chunk and reference request as it's sent.
+  const timed = (delay: (path: string, n: number, post: string | null) => number | 'hang', events: string[]): FetchLike => {
     const inner = a8Fake();
+    const start = Date.now();
+    const attempts = new Map<string, number>();
     return async (url, init) => {
-      const u = decodeURIComponent(new URL(url).pathname);
-      const gene = u.startsWith('/ensembl/canonical-transcript/') || u.startsWith('/annotation/ENSP1:');
-      if (gene) {
-        if (ms === 'hang') return new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(new Error('aborted'))));
-        await new Promise((resolve) => setTimeout(resolve, ms));
+      const u = new URL(url);
+      const p = decodeURIComponent(u.pathname);
+      const n = (attempts.get(p) ?? 0) + 1;
+      attempts.set(p, n);
+      if (u.searchParams.get('isoformOverrideSource') === 'uniprot') events.push(`${Date.now() - start} reference request ${String(init.body)}`);
+      else if (init.method === 'POST') events.push(`${Date.now() - start} chunk ${String(init.body)}`);
+      const ms = p === '/version' ? 0 : delay(p, n, init.method === 'POST' ? u.searchParams.get('isoformOverrideSource') : null);
+      if (ms !== 0) {
+        await new Promise((resolve, reject) => {
+          const timer = ms === 'hang' ? undefined : setTimeout(resolve, ms);
+          init.signal?.addEventListener('abort', () => (clearTimeout(timer), reject(new Error('aborted'))));
+        });
+        events.push(`${Date.now() - start} ${p} answered`);
       }
-      if (new URL(url).searchParams.get('isoformOverrideSource') === 'uniprot') events.push(`reference request ${String(init.body)}`);
-      const res = await inner(url, init);
-      if (u.startsWith('/annotation/ENSP1:')) events.push('gene row annotated');
-      return res;
+      return inner(url, init);
     };
   };
-  const LATE = "Protein numbering wasn't checked against the uniprot transcript (upstream's default): this variant finished after the batch's reference request was sent.";
+  const gene = (p: string) => p.startsWith('/ensembl/canonical-transcript/') || p.startsWith('/annotation/ENSP1:') || p === '/annotation/7:g.9A>T';
+  const LATE = "Protein numbering wasn't checked against the uniprot transcript (upstream's default): the batch stopped waiting for this variant's reference before it finished.";
 
-  it('sends the reference request for the ready rows once no row has asked for GENOME_NEXUS_TIMEOUT_MS, so a hung row leaves the others checked (A8, A13)', async () => {
+  it('sends the reference request for the ready rows once no request of a row has finished for GENOME_NEXUS_TIMEOUT_MS, so a hung row leaves the others checked (A8, A13)', async () => {
+    // The gene row's first request hangs; its timed-out attempt isn't progress. The budget, 1.5 s, ends before E5's retry would.
     const events: string[] = [];
-    const r = await batch({ variants: ['7:g.1A>T', 'BRAF V600E', '7:g.2A>T'], genome_build: 'GRCh37' }, { GENOME_NEXUS_TIMEOUT_MS: '1000', GENOME_NEXUS_BATCH_TIMEOUT_MS: '1500' }, slowGene('hang', events));
+    const r = await onFakeClock(() =>
+      batch({ variants: ['7:g.1A>T', 'BRAF V600E', '7:g.2A>T'], genome_build: 'GRCh37' }, { GENOME_NEXUS_TIMEOUT_MS: '1000', GENOME_NEXUS_BATCH_TIMEOUT_MS: '1500' }, timed((p) => (gene(p) ? 'hang' : 0), events)),
+    );
     expect(r.rows.map((row) => [row.status, row.error?.code ?? null, row.annotation?.warnings.at(-1) ?? null])).toEqual([
       ['annotated', null, NUMBERING],
       ['error', 'UPSTREAM_TIMEOUT', null],
       ['annotated', null, NUMBERING],
     ]);
-    expect(events).toEqual(['reference request ["7:g.1A>T","7:g.2A>T"]']);
+    expect(events).toEqual(['0 chunk ["7:g.1A>T","7:g.2A>T"]', '1000 reference request ["7:g.1A>T","7:g.2A>T"]']);
   });
 
-  it('returns a row that finishes after the reference request went out with its numbering unchecked, and one that asks within the quiet period checked (A8)', async () => {
-    for (const [ms, expected] of [
-      // 2 x 400 ms: the gene row asks 0.8 s after the genomic rows, within the quiet period, and goes in the one request.
-      [400, { warning: NUMBERING, events: ['gene row annotated', 'reference request ["7:g.1A>T","7:g.9A>T","7:g.2A>T"]'] }],
-      // 2 x 600 ms: no row asks for 1 s first; the request carries the genomic rows only, and the gene row is late.
-      [600, { warning: LATE, events: ['reference request ["7:g.1A>T","7:g.2A>T"]', 'gene row annotated'] }],
-    ] as const) {
-      const events: string[] = [];
-      const { fetch, calls } = logged(slowGene(ms, events));
-      const r = await batch({ variants: ['7:g.1A>T', 'BRAF V600E', '7:g.2A>T'], genome_build: 'GRCh37' }, { GENOME_NEXUS_TIMEOUT_MS: '1000' }, fetch);
-      expect(r.rows.map((row) => [row.status, row.annotation?.warnings.at(-1)])).toEqual([
-        ['annotated', NUMBERING],
-        ['annotated', expected.warning],
-        ['annotated', NUMBERING],
-      ]);
-      expect(events).toEqual(expected.events);
-      // One reference request either way: none for the late row.
-      expect(calls.filter((c) => new URL(c.url).searchParams.get('isoformOverrideSource') === 'uniprot')).toHaveLength(1);
-    }
-  });
-  it('keeps waiting while rows keep asking, past GENOME_NEXUS_TIMEOUT_MS after the first ask, so none goes late (A8, A12)', async () => {
-    // Three gene rows; the k-th canonical-transcript lookup answers after 0.7 s, 1.4 s and 2.1 s, so the rows ask
-    // 0.7 s apart, each within the 1 s quiet period, the last 2.1 s after the genomic row's ask.
+  it("keeps waiting while a row's requests keep answering, past GENOME_NEXUS_TIMEOUT_MS after the last ask, so the row stays checked (A8)", async () => {
+    // Each of the gene row's three requests answers after 0.9 s: it asks 2.7 s after the genomic rows did.
     const events: string[] = [];
-    const delays = [700, 1400, 2100];
-    const inner = a8Fake();
-    const stepping: FetchLike = async (url, init) => {
-      if (new URL(url).pathname.startsWith('/ensembl/canonical-transcript/')) await new Promise((resolve) => setTimeout(resolve, delays.shift()));
-      if (new URL(url).searchParams.get('isoformOverrideSource') === 'uniprot') events.push(`reference request ${String(init.body)}`);
-      return inner(url, init);
-    };
-    const r = await batch({ variants: ['7:g.1A>T', 'BRAF V600E', 'BRAF V600E', 'BRAF V600E'], genome_build: 'GRCh37' }, { GENOME_NEXUS_TIMEOUT_MS: '1000', GENOME_NEXUS_UPSTREAM_CONCURRENCY: '8' }, stepping);
-    expect(r.rows.map((row) => [row.status, row.annotation?.warnings.at(-1)])).toEqual(Array.from({ length: 4 }, () => ['annotated', NUMBERING]));
-    expect(events).toEqual(['reference request ["7:g.1A>T","7:g.9A>T"]']);
+    const { fetch, calls } = logged(timed((p) => (gene(p) ? 900 : 0), events));
+    const r = await onFakeClock(() => batch({ variants: ['7:g.1A>T', 'BRAF V600E', '7:g.2A>T'], genome_build: 'GRCh37' }, { GENOME_NEXUS_TIMEOUT_MS: '1000' }, fetch));
+    expect(r.rows.map((row) => [row.status, row.annotation?.warnings.at(-1)])).toEqual([
+      ['annotated', NUMBERING],
+      ['annotated', NUMBERING],
+      ['annotated', NUMBERING],
+    ]);
+    expect(events).toEqual([
+      '0 chunk ["7:g.1A>T","7:g.2A>T"]',
+      '900 /ensembl/canonical-transcript/hgnc/BRAF answered',
+      '1800 /annotation/ENSP1:p.Val600Glu answered',
+      '2700 /annotation/7:g.9A>T answered',
+      '2700 reference request ["7:g.1A>T","7:g.9A>T","7:g.2A>T"]',
+    ]);
+    expect(calls.filter((c) => new URL(c.url).searchParams.get('isoformOverrideSource') === 'uniprot')).toHaveLength(1);
+  });
+
+  it("makes a row late when its request answers only on E5's retry, after a quiet period with no answer, and returns it unchecked (A8, E5)", async () => {
+    // The canonical-transcript lookup's first attempt hangs and times out at 1 s, as the quiet period ends; its retry answers 0.1 s later.
+    const events: string[] = [];
+    const { fetch, calls } = logged(timed((p, n) => (p.startsWith('/ensembl/canonical-transcript/') ? (n === 1 ? 'hang' : 100) : 0), events));
+    const r = await onFakeClock(() => batch({ variants: ['7:g.1A>T', 'BRAF V600E', '7:g.2A>T'], genome_build: 'GRCh37' }, { GENOME_NEXUS_TIMEOUT_MS: '1000' }, fetch));
+    expect(r.rows.map((row) => [row.status, row.annotation?.warnings.at(-1)])).toEqual([
+      ['annotated', NUMBERING],
+      ['annotated', LATE],
+      ['annotated', NUMBERING],
+    ]);
+    expect(events).toEqual(['0 chunk ["7:g.1A>T","7:g.2A>T"]', '1000 reference request ["7:g.1A>T","7:g.2A>T"]', '1100 /ensembl/canonical-transcript/hgnc/BRAF answered']);
+    // None for the late row.
+    expect(calls.filter((c) => new URL(c.url).searchParams.get('isoformOverrideSource') === 'uniprot')).toHaveLength(1);
+  });
+
+  it("counts a chunk's answer as progress for its rows, so a row annotated alone after it stays checked (A8, E7)", async () => {
+    // The gene row asks at once. The chunk answers after 0.6 s, failing its item without a cause; E7's single
+    // annotation answers 0.6 s later, and the row asks 1.2 s after the gene row did.
+    const events: string[] = [];
+    const r = await onFakeClock(() =>
+      batch({ variants: ['BRAF V600E', '7:g.1C>G'], genome_build: 'GRCh37' }, { GENOME_NEXUS_TIMEOUT_MS: '1000' }, timed((p, _n, post) => (post === 'mskcc' || p === '/annotation/7:g.1C>G' ? 600 : 0), events)),
+    );
+    expect(r.rows.map((row) => [row.status, row.annotation?.warnings.at(-1)])).toEqual([
+      ['annotated', NUMBERING],
+      ['annotated', NUMBERING],
+    ]);
+    expect(events).toEqual([
+      '0 chunk ["7:g.1C>G"]',
+      '600 /annotation answered',
+      '1200 /annotation/7:g.1C>G answered',
+      '1200 reference request ["7:g.9A>T","7:g.1C>G"]',
+    ]);
+  });
+
+  it('keeps rows queued under the concurrency limit checked while the queue keeps moving, though they ask more than GENOME_NEXUS_TIMEOUT_MS apart (A8, A12)', async () => {
+    // One request at a time; each of the two gene rows' three requests answers after 0.4 s, so their requests take
+    // turns with the chunk's: the genomic row asks 0.8 s in, the gene rows 1.2 s and 1.6 s after it.
+    const events: string[] = [];
+    const r = await onFakeClock(() =>
+      batch({ variants: ['7:g.1A>T', 'BRAF V600E', 'BRAF V600E'], genome_build: 'GRCh37' }, { GENOME_NEXUS_TIMEOUT_MS: '1000', GENOME_NEXUS_UPSTREAM_CONCURRENCY: '1' }, timed((p) => (gene(p) ? 400 : 0), events)),
+    );
+    expect(r.rows.map((row) => [row.status, row.annotation?.warnings.at(-1)])).toEqual(Array.from({ length: 3 }, () => ['annotated', NUMBERING]));
+    expect(events).toEqual([
+      '400 /ensembl/canonical-transcript/hgnc/BRAF answered',
+      '800 /ensembl/canonical-transcript/hgnc/BRAF answered',
+      '800 chunk ["7:g.1A>T"]',
+      '1200 /annotation/ENSP1:p.Val600Glu answered',
+      '1600 /annotation/ENSP1:p.Val600Glu answered',
+      '2000 /annotation/7:g.9A>T answered',
+      '2400 /annotation/7:g.9A>T answered',
+      '2400 reference request ["7:g.1A>T","7:g.9A>T"]',
+    ]);
   });
 
   it("gives A5 no mskcc summary for a late row, and says why (A5, A8)", async () => {
     // uniprot selected, with hotspots: the reference request is mskcc's, and A5 compares on its summary too. The
-    // gene row's two requests take 600 ms each, past the 1 s wait; the cross-check's own requests find nothing.
+    // gene row's first request answers only on E5's retry, after the quiet period; the cross-check's own requests find nothing.
     const none = (v: string) => ({ ...annotated(v), hotspots: { annotation: [] } });
+    const attempts = new Map<string, number>();
     const fetch: FetchLike = async (url, init) => {
       const u = new URL(url);
       const p = decodeURIComponent(u.pathname);
-      if (p.startsWith('/ensembl/canonical-transcript/') || p.startsWith('/annotation/ENSP1:')) await new Promise((resolve) => setTimeout(resolve, 600));
-      if (p.startsWith('/ensembl/canonical-transcript/')) return json({ transcriptId: 'ENST1', proteinId: 'ENSP1', hugoSymbols: ['BRAF'] });
+      if (p.startsWith('/ensembl/canonical-transcript/')) {
+        const n = (attempts.get(p) ?? 0) + 1;
+        attempts.set(p, n);
+        await new Promise((resolve, reject) => {
+          const timer = n === 1 ? undefined : setTimeout(resolve, 100);
+          init.signal?.addEventListener('abort', () => (clearTimeout(timer), reject(new Error('aborted'))));
+        });
+        return json({ transcriptId: 'ENST1', proteinId: 'ENSP1', hugoSymbols: ['BRAF'] });
+      }
       if (p.startsWith('/annotation/ENSP1:')) return json({ ...none('x'), hgvsg: null, annotation_summary: { ...annotated('x').annotation_summary, genomicLocation: { chromosome: '7', start: 9, end: 9, referenceAllele: 'A', variantAllele: 'T' } } });
       if (init.method === 'POST' && p === '/annotation') return json((JSON.parse(String(init.body)) as string[]).map((v) => none(v)));
       if (p === '/version') return json({});
@@ -668,8 +752,8 @@ describe('annotate_variants_batch protein numbering (A8)', () => {
       if (p.startsWith('/annotation/7:g.')) return json(none(p.replace('/annotation/', '')));
       return json([]);
     };
-    const r = await batch({ variants: ['7:g.1A>T', 'BRAF V600E'], genome_build: 'GRCh37', isoform_source: 'uniprot', include: ['hotspots'] }, { GENOME_NEXUS_TIMEOUT_MS: '1000' }, fetch);
-    const late = "this variant finished after the batch's reference request was sent";
+    const r = await onFakeClock(() => batch({ variants: ['7:g.1A>T', 'BRAF V600E'], genome_build: 'GRCh37', isoform_source: 'uniprot', include: ['hotspots'] }, { GENOME_NEXUS_TIMEOUT_MS: '1000' }, fetch));
+    const late = "the batch stopped waiting for this variant's reference before it finished";
     expect(r.rows.map((row) => [row.status, row.error])).toEqual([
       ['annotated', null],
       ['annotated', null],
@@ -677,7 +761,7 @@ describe('annotate_variants_batch protein numbering (A8)', () => {
     expect(r.rows[0]?.annotation?.warnings.filter((w) => w.includes(late))).toEqual([]);
     expect(r.rows[1]?.annotation?.warnings).toEqual([
       `Protein numbering wasn't checked against the mskcc transcript: ${late}.`,
-      `Upstream's hotspot annotation found none, and the cross-check could compare this variant only on the mskcc transcript, which wasn't available (it wasn't requested: ${late}), so hotspots are unavailable for this call.`,
+      `Upstream's hotspot annotation found none, and the cross-check could compare this variant only on the mskcc transcript, which wasn't available (it wasn't requested, because ${late}), so hotspots are unavailable for this call.`,
     ]);
     expect(r.rows[1]?.annotation?.enrichments?.hotspots).toEqual({ status: 'unavailable' });
   });
@@ -738,6 +822,72 @@ describe('BatchReferences (A8)', () => {
     await expect(next).resolves.toEqual({ originalVariantQuery: '7:g.4A>T', successfully_annotated: true });
     expect(bodies).toEqual([['7:g.1A>T', '7:g.2A>T'], ['7:g.3A>T'], ['7:g.4A>T']]);
     refs.close();
+  });
+
+  /** A BatchReferences over a client that answers every reference request at once, recording each body. */
+  const answering = (rows: number, quietMs: number): { refs: BatchReferences; bodies: string[][] } => {
+    const bodies: string[][] = [];
+    const client = {
+      request: (_build: string, req: { body?: unknown }) => {
+        bodies.push(req.body as string[]);
+        return Promise.resolve((req.body as string[]).map((v) => ({ originalVariantQuery: v, successfully_annotated: true })));
+      },
+    } as unknown as GenomeNexusClient;
+    return { refs: new BatchReferences(client, 'GRCh37', rows, { signal: new AbortController().signal, ms: 60_000 }, quietMs), bodies };
+  };
+
+  it("sends an ask at once when every unfinished row that hasn't asked is late, and counts a late row's refused ask as asked (A8)", async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const { refs, bodies } = answering(2, 100);
+      const asked = refs.asked(1);
+      // Row 1 never asks: 100 ms after row 0's ask, it goes out alone, and row 1 is late.
+      const first = refs.request(0, '7:g.1A>T', 'uniprot');
+      await vi.advanceTimersByTimeAsync(100);
+      await first;
+      expect(bodies).toEqual([['7:g.1A>T']]);
+      // Row 0 asks again (as an I3 row does): row 1, unfinished, is late, so nothing is waited for.
+      void refs.request(0, '7:g.3A>T', 'uniprot');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(bodies).toEqual([['7:g.1A>T'], ['7:g.3A>T']]);
+      expect(vi.getTimerCount()).toBe(0);
+      // A late row's ask is refused, but it has asked: E7's next single annotation needn't wait for it.
+      let resolved = false;
+      void asked.then(() => (resolved = true));
+      await expect(refs.request(1, '7:g.2A>T', 'uniprot')).rejects.toBeInstanceOf(LateReference);
+      expect(resolved).toBe(true);
+      expect(bodies).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("restarts the quiet period when a request of a row that isn't late finishes, while asks wait, and for no late row (A8)", async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const { refs, bodies } = answering(3, 100);
+      // No ask waits: a finished request starts no quiet period.
+      refs.progress([0]);
+      expect(vi.getTimerCount()).toBe(0);
+      // Rows 0 and 2 ask; row 1 doesn't, and is late once the request goes out at 100 ms.
+      void refs.request(0, '7:g.1A>T', 'uniprot');
+      void refs.request(2, '7:g.2A>T', 'uniprot');
+      await vi.advanceTimersByTimeAsync(100);
+      expect(bodies).toEqual([['7:g.1A>T', '7:g.2A>T']]);
+      // Row 0 asks again at 100 ms and waits for row 2, which isn't late. A request of rows 1 and 2 finishing at
+      // 150 ms restarts the quiet period; one of row 1 alone, at 249 ms, doesn't, so the ask goes out at 250 ms.
+      void refs.request(0, '7:g.3A>T', 'uniprot');
+      await vi.advanceTimersByTimeAsync(50);
+      refs.progress([1, 2]);
+      await vi.advanceTimersByTimeAsync(99);
+      expect(bodies).toHaveLength(1);
+      refs.progress([1]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(bodies).toEqual([['7:g.1A>T', '7:g.2A>T'], ['7:g.3A>T']]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('refuses a late row\'s asks without sending them, and leaves no timer when closed (A8)', async () => {

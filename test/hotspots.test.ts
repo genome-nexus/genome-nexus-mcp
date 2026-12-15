@@ -158,7 +158,7 @@ describe("A5: when the mskcc transcript can't be compared", () => {
   it('takes the mskcc summary from the reference only in the same gene, and says why it is missing', () => {
     expect(mskccSummary({ gene: 'BRAF', summary: V600E }, 'BRAF')).toBe(V600E);
     expect(mskccSummary(null, 'BRAF')).toEqual({ missing: "its annotation request failed or didn't finish in time" });
-    expect(mskccSummary(null, 'BRAF', true)).toEqual({ missing: "it wasn't requested: this variant finished after the batch's reference request was sent" });
+    expect(mskccSummary(null, 'BRAF', true)).toEqual({ missing: "it wasn't requested, because the batch stopped waiting for this variant's reference before it finished" });
     expect(mskccSummary({ gene: 'OTHER', summary: V600E }, 'BRAF')).toEqual({ missing: 'upstream annotates the variant on it in another gene, OTHER' });
   });
 

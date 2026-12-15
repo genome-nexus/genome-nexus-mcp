@@ -4,12 +4,12 @@ import { GnError } from './errors.js';
 import { record, text } from './fields.js';
 
 /** Why a late batch row's reference isn't checked (A8), or A5's mskcc summary isn't there. */
-export const LATE = "this variant finished after the batch's reference request was sent";
+export const LATE = "the batch stopped waiting for this variant's reference before it finished";
 
-/** A8: a batch row that finished after the batch's reference request was sent, so none is sent for it. */
+/** A8: a late batch row's ask: no reference request is sent for it. */
 export class LateReference extends Error {
   constructor() {
-    super("the batch's reference request was sent before this row finished");
+    super(LATE);
     this.name = 'LateReference';
   }
 }

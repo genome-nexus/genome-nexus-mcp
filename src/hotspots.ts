@@ -243,7 +243,7 @@ export type MskccSummary = Record<string, unknown> | null | { readonly missing: 
 
 /** The `mskcc` summary A5 compares, from A8's reference request (`other`), when uniprot is selected; none was sent for a late batch row (A8). */
 export function mskccSummary(other: { readonly gene: string | null; readonly summary: Record<string, unknown> } | null, gene: string | null, late = false): MskccSummary {
-  if (late) return { missing: `it wasn't requested: ${LATE}` };
+  if (late) return { missing: `it wasn't requested, because ${LATE}` };
   if (other === null) return { missing: "its annotation request failed or didn't finish in time" };
   if (other.gene !== gene) return { missing: `upstream annotates the variant on it in another gene, ${other.gene ?? 'unnamed'}` };
   return other.summary;
