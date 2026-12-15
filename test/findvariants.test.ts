@@ -200,6 +200,12 @@ describe('find_variants on answers no recording shows', () => {
     expect([r.found_by, r.candidates.map((c) => c.hgvsg), r.note]).toEqual(['search', ['1:g.99_100del'], null]);
   });
 
+  it('gives every deletion that causes the change, sorted, when the only SNV search gives causes another (I3, A15, #143)', async () => {
+    const hits = [['1:g.99_100del', ['ENSP1:p.Gln61Ter']], ['1:g.100C>A', ['ENSP1:p.Gln61Lys']], ['1:g.97_98del', ['ENSP1:p.Gln61Ter']]] as const;
+    const r = await find({ query: 'G Q61*', genome_build: 'GRCh37' }, {}, searchFake(hits, { '1:g.97_98del': stop, '1:g.99_100del': stop }));
+    expect([r.found_by, r.candidates.map((c) => c.hgvsg)]).toEqual(['search', ['1:g.97_98del', '1:g.99_100del']]);
+  });
+
   it('gives only the SNV when an SNV and a deletion both cause the change, and an empty list when neither does (I3, E9, #143)', async () => {
     const both = await find({ query: 'G Q61*', genome_build: 'GRCh37' }, {}, searchFake([['1:g.100C>T', ['ENSP1:p.Gln61Ter']], ['1:g.99_100del', ['ENSP1:p.Gln61Ter']]], { '1:g.100C>T': stop, '1:g.99_100del': stop }));
     expect(both.candidates.map((c) => c.hgvsg)).toEqual(['1:g.100C>T']);
