@@ -628,10 +628,21 @@ describe('cancellation (A13, E5b)', () => {
   // Each tool hands the client's cancellation to its upstream requests: through deadlineFor (E5b),
   // or straight to the batch's own budget (A13). Long timeouts, so only the cancellation can abort.
   const env = { GENOME_NEXUS_TIMEOUT_MS: '600000', GENOME_NEXUS_CALL_TIMEOUT_MS: '600000', GENOME_NEXUS_BATCH_TIMEOUT_MS: '600000' };
-  for (const [name, args] of [
-    ['lookup_gene', { gene: 'BRAF', genome_build: 'GRCh37' }],
+  // Every tool, since each handler passes the signal on itself.
+  const CANCELLED = [
+    ['annotate_variant', { variant: '7:g.140453136A>T', genome_build: 'GRCh37' }],
     ['annotate_variants_batch', { variants: ['7:g.140453136A>T'], genome_build: 'GRCh37' }],
-  ] as const) {
+    ['find_variants', { query: 'BRAF V600E', genome_build: 'GRCh37' }],
+    ['get_cancer_hotspots', { gene: 'BRAF', genome_build: 'GRCh37' }],
+    ['lookup_gene', { gene: 'BRAF', genome_build: 'GRCh37' }],
+    ['get_protein_domains', { gene: 'BRAF', genome_build: 'GRCh37' }],
+    ['get_server_info', {}],
+  ] as const;
+  it('covers every tool', async () => {
+    const listed = (await (await connect()).listTools()).tools.map((t) => t.name);
+    expect(CANCELLED.map(([name]) => name).sort()).toEqual(listed.sort());
+  });
+  for (const [name, args] of CANCELLED) {
     it(`aborts ${name}'s upstream request when the client cancels the call`, async () => {
       const { fetch, signals } = hangingFetch();
       const client = await connect(env, fetch);

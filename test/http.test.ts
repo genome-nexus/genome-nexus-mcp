@@ -172,6 +172,17 @@ describe('JSON logs (H5)', () => {
     expect(lines.join('\n')).not.toMatch(/140453136|rs113488022/);
   });
 
+  it('answers and logs a tools/call whose arguments are not an object as a JSON-RPC -32602 error', async () => {
+    const { base, lines, logged } = await serve({}, {}, noUpstream);
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'annotate_variant', arguments: '7:g.140453136A>T' } });
+    const res = await post(`${base}/mcp`, body);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { error?: { code?: unknown } }).error?.code).toBe(-32602);
+    await vi.waitFor(() => expect(lines).toHaveLength(1));
+    expect(logged()[0]).toEqual({ tool: 'annotate_variant', build: null, latency_ms: expect.any(Number), status: 'rpc error -32602' });
+    expect(lines.join('\n')).not.toMatch(/140453136/);
+  });
+
   it("logs a refused request with its HTTP status, and nothing for a request without a tool call or a client's stream probe", async () => {
     const { base, lines, logged } = await serve({}, {}, noUpstream);
     await post(`${base}/mcp`, initialize);
