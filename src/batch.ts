@@ -124,52 +124,61 @@ export async function annotateBatch(client: GenomeNexusClient, config: Config, a
 
   const includes = INCLUDES.filter((i) => args.include?.includes(i));
   const query = { isoformOverrideSource: isoform, fields: upstreamFields(includes) };
-  const requery: Bulk[] = [];
+  // E7: items upstream failed without a cause are annotated alone, as each chunk answers, until three of those give
+  // REF_MISMATCH. A repeated item is annotated alone once, and its row copied to the others, which don't wait for a reference.
+  const same = new Map<string, Bulk[]>();
+  const stopped = new Set<string>();
+  const unchecked = (d: Bulk): Promise<BatchRow> => {
+    const message = text(record(d.body)['errorMessage']);
+    return failed(
+      d.index,
+      d.item,
+      new GnError('UPSTREAM_ERROR', `Genome Nexus (${build}) could not annotate ${d.item}, and it wasn't annotated alone to find out why.`, message === null ? {} : { upstreamText: message }),
+    );
+  };
+  const singles = reQueries(config.upstreamConcurrency, (b) => {
+    const row = annotated(b.index, b.item);
+    // A row waiting for its reference annotated, so it isn't a REF_MISMATCH: the next can start.
+    return { row, paused: Promise.race([row, refs.asked(b.index)]).then((r) => (r === undefined ? null : r)) };
+  }, (b) => {
+    stopped.add(b.sent);
+    for (const d of same.get(b.sent) ?? [b]) rows[d.index] = unchecked(d);
+  });
+  const requery = (b: Bulk): void => {
+    const group = same.get(b.sent);
+    if (group === undefined) {
+      same.set(b.sent, [b]);
+      singles.add(b);
+      return;
+    }
+    group.push(b);
+    if (stopped.has(b.sent)) rows[b.index] = unchecked(b);
+    else refs.finished(b.index);
+  };
   if (bulk.length > 0) void versionOnce();
   const bulkRows = chunks(bulk).map(async (chunk) => {
     let items: unknown[];
     try {
       items = await sendChunk(client, build, chunk, query, deadline);
     } catch (err) {
-      return chunk.map((b) => ({ b, row: failed(b.index, b.item, timedOut(err, ends)) }));
+      for (const b of chunk) rows[b.index] = failed(b.index, b.item, timedOut(err, ends));
+      return;
     }
-    return chunk.map((b, i) => {
+    chunk.forEach((b, i) => {
       const item = record(items[i]);
       const message = text(item['errorMessage']);
-      if (item['successfully_annotated'] !== true && message !== null && NO_CAUSE.test(message)) {
-        requery.push({ ...b, body: item });
-        return { b, row: null };
-      }
+      if (item['successfully_annotated'] !== true && message !== null && NO_CAUSE.test(message)) requery({ ...b, body: item });
       // A successful item is mapped as annotate_variant would; a failed one gets E7's code, with no B6 call.
-      return { b, row: annotated(b.index, b.item, { body: item }) };
+      else rows[b.index] = annotated(b.index, b.item, { body: item });
     });
   });
-  for (const chunk of await Promise.all(bulkRows)) for (const { b, row } of chunk) if (row !== null) rows[b.index] = row;
-
-  // E7: items upstream failed without a cause are annotated alone, until three of those give REF_MISMATCH.
-  // A repeated item is annotated alone once, and its row copied to the others, which don't wait for a reference.
-  const same = new Map<string, Bulk[]>();
-  for (const b of requery) same.set(b.sent, [...(same.get(b.sent) ?? []), b]);
-  for (const group of same.values()) for (const d of group.slice(1)) refs.finished(d.index);
+  await Promise.all(bulkRows);
+  const single = await singles.close();
   const copies = (b: Bulk, row: Promise<BatchRow>): [number, Promise<BatchRow>][] =>
     (same.get(b.sent) ?? [b]).map((d) => [d.index, d === b ? row : row.then((r) => ({ ...r, index: d.index, input: d.item }))]);
-  const warnings: string[] = [];
-  const single = await reQuery([...same.values()].map((group) => group[0] as Bulk), config.upstreamConcurrency, (b) => {
-    const row = annotated(b.index, b.item);
-    // A row waiting for its reference annotated, so it isn't a REF_MISMATCH: the next can start.
-    return { row, paused: Promise.race([row, refs.asked(b.index)]).then((r) => (r === undefined ? null : r)) };
-  }, (b) => {
-    const message = text(record(b.body)['errorMessage']);
-    for (const d of same.get(b.sent) ?? [b]) {
-      rows[d.index] = failed(
-        d.index,
-        d.item,
-        new GnError('UPSTREAM_ERROR', `Genome Nexus (${build}) could not annotate ${d.item}, and it wasn't annotated alone to find out why.`, message === null ? {} : { upstreamText: message }),
-      );
-    }
-  });
   for (const [b, row] of single.done) for (const [index, copy] of copies(b, row)) rows[index] = copy;
 
+  const warnings: string[] = [];
   const done = await Promise.all(rows);
   const mismatched = single.done.filter(([b]) => done[b.index]?.error?.code === 'REF_MISMATCH').length;
   if (mismatched >= MISMATCH_LIMIT) {
@@ -226,22 +235,37 @@ async function sendChunk(client: GenomeNexusClient, build: Build, chunk: readonl
 }
 
 /**
- * E7's single annotations, at most `concurrency` at once. None is started once MISMATCH_LIMIT have given
- * REF_MISMATCH; those already started keep their results. A row that annotated and waits for the batch's
- * reference request (A8) can't be a REF_MISMATCH, so its worker moves on rather than wait for it.
+ * E7's single annotations, at most `concurrency` at once, in the order they are added. None is started once
+ * MISMATCH_LIMIT have given REF_MISMATCH; those already started keep their results. A row that annotated and
+ * waits for the batch's reference request (A8) can't be a REF_MISMATCH, so its worker moves on rather than wait
+ * for it. Items are added as chunks answer; `close` says no more will come, and resolves once every one is started or skipped.
  */
-async function reQuery(
-  items: readonly Bulk[],
+function reQueries(
   concurrency: number,
   run: (b: Bulk) => { row: Promise<BatchRow>; paused: Promise<BatchRow | null> },
   skip: (b: Bulk) => void,
-): Promise<{ done: [Bulk, Promise<BatchRow>][]; skipped: Bulk[] }> {
-  const queue = [...items].sort((a, b) => a.index - b.index);
+): { add: (b: Bulk) => void; close: () => Promise<{ done: [Bulk, Promise<BatchRow>][]; skipped: Bulk[] }> } {
+  const queue: Bulk[] = [];
   const done: [Bulk, Promise<BatchRow>][] = [];
   const skipped: Bulk[] = [];
   let mismatches = 0;
+  let closed = false;
+  // Wakes idle workers when an item is added or the queue closes.
+  let wake = (): void => {};
+  let more = new Promise<void>((resolve) => (wake = resolve));
+  const signal = (): void => {
+    const woken = wake;
+    more = new Promise<void>((resolve) => (wake = resolve));
+    woken();
+  };
   const worker = async (): Promise<void> => {
-    for (let b = queue.shift(); b !== undefined; b = queue.shift()) {
+    for (;;) {
+      const b = queue.shift();
+      if (b === undefined) {
+        if (closed) return;
+        await more;
+        continue;
+      }
       if (mismatches >= MISMATCH_LIMIT) {
         skipped.push(b);
         skip(b);
@@ -252,8 +276,19 @@ async function reQuery(
       if ((await paused)?.error?.code === 'REF_MISMATCH') mismatches++;
     }
   };
-  await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker));
-  return { done, skipped };
+  const workers = Promise.all(Array.from({ length: concurrency }, worker));
+  return {
+    add: (b) => {
+      queue.push(b);
+      signal();
+    },
+    close: async () => {
+      closed = true;
+      signal();
+      await workers;
+      return { done, skipped };
+    },
+  };
 }
 
 /** A row from one input's annotation; any failure is the row's own error (A11). */

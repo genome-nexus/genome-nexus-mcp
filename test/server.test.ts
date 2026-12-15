@@ -67,6 +67,8 @@ describe('server', () => {
       expect(text).toContain('For research use only; not a diagnostic device.');
       expect(text).toContain('a wrong build can annotate silently when the reference base happens to match');
     }
+    // #111: short protein notation is the one-letter form annotate_variant returns.
+    expect(instructions).toContain("Short protein notation is one-letter (p.G12D), as annotate_variant's protein_change gives it.");
     expect(tool?.annotations).toMatchObject({ readOnlyHint: true, idempotentHint: true, destructiveHint: false });
     // The advertised schema is the one the handler validates with.
     const withoutDialect = (schema: object) => Object.fromEntries(Object.entries(schema).filter(([key]) => key !== '$schema'));
@@ -95,7 +97,9 @@ describe('server', () => {
     );
     expect(client.getInstructions()).not.toContain('genomenexus.org');
     expect(client.getInstructions()).toContain('the server cannot check the other build, which is turned off here');
-    expect(serverInstructions(loadConfig({}))).toContain('the server checks the other build once');
+    expect(serverInstructions(loadConfig({}))).toContain(
+      'annotate_variant checks the other build once and says whether the variant matches there (rows of annotate_variants_batch get no such check)',
+    );
   });
 
   it('gives the location as chromosome:start ref>alt in the summary when upstream gives no HGVS-g', async () => {

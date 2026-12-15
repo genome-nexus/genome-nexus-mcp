@@ -172,6 +172,39 @@ describe('JSON logs (H5)', () => {
     expect(lines.join('\n')).not.toMatch(/140453136|rs113488022/);
   });
 
+  it("logs a batch call's row errors as a count after ok, and plain ok with none (H5, A11)", async () => {
+    // A fake upstream that annotates every item it is sent; 'x' and 'y' fail before going upstream (I1).
+    const annotating: FetchLike = (url, init) => {
+      const body = new URL(url).pathname === '/version' ? {} : (JSON.parse(String(init.body)) as string[]).map((v) => ({ originalVariantQuery: v, variant: v, hgvsg: v, successfully_annotated: true, annotation_summary: {} }));
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } }));
+    };
+    const { base, lines, logged } = await serve({}, {}, annotating);
+    for (const variants of [['7:g.140453136A>T'], ['x', '7:g.140453136A>T'], ['x', 'y', '7:g.140453136A>T'], ['x', 'y']]) {
+      const r = await call(`${base}/mcp`, { variants, genome_build: 'GRCh37' }, 'annotate_variants_batch');
+      expect(r.isError).not.toBe(true);
+    }
+    await vi.waitFor(() => expect(lines).toHaveLength(4));
+    expect(logged().map((l) => [l['tool'], l['build'], l['status']])).toEqual([
+      ['annotate_variants_batch', 'GRCh37', 'ok'],
+      ['annotate_variants_batch', 'GRCh37', 'ok (1 row error)'],
+      ['annotate_variants_batch', 'GRCh37', 'ok (2 row errors)'],
+      ['annotate_variants_batch', 'GRCh37', 'ok (2 row errors)'],
+    ]);
+    expect(lines.join('\n')).not.toMatch(/140453136/);
+  });
+
+  it("logs a batch call with a reused id as plain ok, since which answer is the batch's isn't known (H5)", async () => {
+    const { base, lines, logged } = await serve({}, {}, noUpstream);
+    // Both rows fail before going upstream (I1), so each batch has 2 row errors.
+    const batchOf = { jsonrpc: '2.0', id: 'r', method: 'tools/call', params: { name: 'annotate_variants_batch', arguments: { variants: ['x', 'y'], genome_build: 'GRCh37' } } };
+    await post(`${base}/mcp`, JSON.stringify([batchOf, batchOf]));
+    await vi.waitFor(() => expect(lines).toHaveLength(2));
+    expect(logged().map((l) => [l['tool'], l['build'], l['status']])).toEqual([
+      ['unknown', 'GRCh37', 'ok'],
+      ['unknown', 'GRCh37', 'ok'],
+    ]);
+  });
+
   it('answers and logs a tools/call whose arguments are not an object as a JSON-RPC -32602 error', async () => {
     const { base, lines, logged } = await serve({}, {}, noUpstream);
     const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'annotate_variant', arguments: '7:g.140453136A>T' } });
@@ -232,6 +265,11 @@ describe('JSON logs (H5)', () => {
     expect(outcome({ jsonrpc: '2.0', id: 1, error: { code: -32602, message: 'Tool x not found' } })).toEqual({ build: null, status: 'rpc error -32602' });
     // Only E4's codes are read from the text.
     expect(outcome(result({ isError: true, content: [{ type: 'text', text: 'BRAF_VALINE: x' }] }))).toEqual({ build: null, status: 'error' });
+    // Row errors are counted for the batch tool only, and only rows whose status is error.
+    const rows = { structuredContent: { provenance: { build: 'GRCh37' }, rows: [{ status: 'error' }, { status: 'annotated' }, { status: 'error' }, { status: 'needs_disambiguation' }] } };
+    expect(outcome(result(rows), 'annotate_variants_batch')).toEqual({ build: 'GRCh37', status: 'ok (2 row errors)' });
+    expect(outcome(result(rows), 'annotate_variant')).toEqual({ build: 'GRCh37', status: 'ok' });
+    expect(outcome(result({ structuredContent: { provenance: { build: 'GRCh37' }, rows: 'x' } }), 'annotate_variants_batch')).toEqual({ build: 'GRCh37', status: 'ok' });
   });
 
   it('serveHttp says where it listens, and logs an unexpected error by its type only, as JSON', async () => {

@@ -15,6 +15,7 @@ Node 22.13 or later, but not 23 or 25 (the toolchain's range is `engines` in `pa
 - `node scripts/live-check.mjs --out <report.md>`: the weekly live check (`.github/workflows/weekly.yml`, which opens an issue on drift). It checks I7's routes, re-records the fixtures, rewrites the snapshots and runs the unit tests, then writes a report and exits 1 on drift. It rewrites `test/` like the two commands above.
 - `node evals/harness.ts run …` and `… compare …` (Node 22.18 or later): the eval harness (`evals/README.md`), with headless Claude Code. Evals run in the session, not in CI.
 - `node --test .claude/hooks/*.test.mjs`: hook tests; run them when you change a hook.
+- `npm run pr:size [-- [--base <ref>] [--head <ref>]]`: a branch's committed changed lines from `HEAD` (or `--head`) against `origin/main` (or `--base`, for a stacked PR), counted as "Small PRs" counts them, with the breakdown by `src/`, tests, docs and other, and the lines left out (`test/fixtures/`, `test/behavior/`, `.json` under `evals/`, `dist/`, `coverage/`, lockfiles). Use it for the counts in a PR description (#105).
 
 The PR that adds or changes a command updates this section in the same PR.
 
