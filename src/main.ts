@@ -1,7 +1,7 @@
 // Startup: load the configuration, refusing to start on an invalid value (C1), then serve.
 // Over stdio, all logging goes to stderr and stdout carries protocol messages only (C2); over
 // HTTP, logs are JSON lines on stdout (H5).
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
+import type { Transport } from '@modelcontextprotocol/server';
 import { GenomeNexusClient } from './client.js';
 import { ConfigError, loadConfig, type Env } from './config.js';
 import { serveHttp } from './http.js';

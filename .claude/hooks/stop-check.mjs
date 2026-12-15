@@ -5,9 +5,9 @@
 // twice in a row and a failure that remains is still reported.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isEntryPoint } from './entry.mjs';
 
 const PASS_FILE = '.claude/.stop-check-pass';
 const MAX_REASON = 4000;
@@ -110,19 +110,6 @@ function main() {
         : { systemMessage: `${message}, and still fails after one attempt to fix it:\n${output}` },
     ),
   );
-}
-
-/** True when this file is the entry point, also when started through a symlink. */
-export function isEntryPoint(argv1, moduleUrl) {
-  if (!argv1) return false;
-  const real = (path) => {
-    try {
-      return realpathSync(path);
-    } catch {
-      return path;
-    }
-  };
-  return real(argv1) === real(fileURLToPath(moduleUrl));
 }
 
 if (isEntryPoint(process.argv[1], import.meta.url)) main();
