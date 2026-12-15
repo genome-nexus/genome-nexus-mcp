@@ -3,7 +3,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { CallToolResult } from '@modelcontextprotocol/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as z from 'zod';
 import { annotateVariant, type AnnotateArgs, type Annotation } from '../src/annotate.js';
 import { GenomeNexusClient, callDeadline, type FetchLike } from '../src/client.js';
@@ -610,4 +610,38 @@ describe('annotate_variants_batch tool (A10–A14)', () => {
     expect(text).toMatch(/^BUILD_UNAVAILABLE: GRCh38 is turned off on this server\./);
     expect(text).toContain('Build: GRCh38 (as given).');
   });
+});
+
+describe('cancellation (A13, E5b)', () => {
+  /** A fetch that never answers: it records each request's signal and rejects only once that signal aborts. */
+  function hangingFetch() {
+    const signals: AbortSignal[] = [];
+    const fetch: FetchLike = (_url, init) =>
+      new Promise((_resolve, reject) => {
+        const signal = init.signal as AbortSignal;
+        signals.push(signal);
+        signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+      });
+    return { fetch, signals };
+  }
+
+  // Each tool hands the client's cancellation to its upstream requests: through deadlineFor (E5b),
+  // or straight to the batch's own budget (A13). Long timeouts, so only the cancellation can abort.
+  const env = { GENOME_NEXUS_TIMEOUT_MS: '600000', GENOME_NEXUS_CALL_TIMEOUT_MS: '600000', GENOME_NEXUS_BATCH_TIMEOUT_MS: '600000' };
+  for (const [name, args] of [
+    ['lookup_gene', { gene: 'BRAF', genome_build: 'GRCh37' }],
+    ['annotate_variants_batch', { variants: ['7:g.140453136A>T'], genome_build: 'GRCh37' }],
+  ] as const) {
+    it(`aborts ${name}'s upstream request when the client cancels the call`, async () => {
+      const { fetch, signals } = hangingFetch();
+      const client = await connect(env, fetch);
+      const cancel = new AbortController();
+      const pending = client.callTool({ name, arguments: args }, undefined, { signal: cancel.signal });
+      await vi.waitFor(() => expect(signals.length).toBeGreaterThan(0));
+      expect(signals.some((s) => s.aborted)).toBe(false);
+      cancel.abort();
+      await expect(pending).rejects.toThrow();
+      await vi.waitFor(() => expect(signals.every((s) => s.aborted)).toBe(true));
+    });
+  }
 });
