@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withoutGitEnv } from '../../test/support/git-env.mjs';
 import { lastLine, needsInstall } from './install-deps.mjs';
 
 test('needsInstall: nothing to do without a lockfile', () => {
@@ -39,7 +40,7 @@ test('the hook runs when started through a symlinked project dir', () => {
     symlinkSync(dirname(fileURLToPath(import.meta.url)), join(tmp, 'hooks'));
     const out = execFileSync(process.execPath, [join(tmp, 'hooks', 'install-deps.mjs')], {
       encoding: 'utf8',
-      env: { ...process.env, CLAUDE_PROJECT_DIR: project },
+      env: withoutGitEnv({ CLAUDE_PROJECT_DIR: project }),
     });
     assert.equal(out, 'genome-nexus-mcp: dependencies up to date\n');
   } finally {

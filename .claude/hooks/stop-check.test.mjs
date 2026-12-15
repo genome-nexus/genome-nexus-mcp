@@ -5,7 +5,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { dropGitEnv, withoutGitEnv } from '../../test/support/git-env.mjs';
 import { decide, fingerprint, tail } from './stop-check.mjs';
+
+// fingerprint() and the git calls below inherit process.env; a GIT_DIR from a git hook would point
+// them at this repository instead of the temporary ones (#157).
+dropGitEnv();
 
 test('decide: on the loop guard pass it only warns, never blocks twice in a row', () => {
   assert.equal(decide({ stopHookActive: true, current: 'a', lastPass: 'b' }), 'warn');
@@ -34,8 +39,7 @@ test('the hook runs when started through a symlinked project dir', () => {
     writeFileSync(join(project, 'package.json'), '{}');
     symlinkSync(dirname(fileURLToPath(import.meta.url)), join(tmp, 'hooks'));
     // Without these, git could find a repository anyway (e.g. when run from a git hook) and the hook would run npm.
-    const env = { ...process.env, CLAUDE_PROJECT_DIR: project, GIT_CEILING_DIRECTORIES: tmp };
-    for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete env[name];
+    const env = withoutGitEnv({ CLAUDE_PROJECT_DIR: project, GIT_CEILING_DIRECTORIES: tmp });
     const out = execFileSync(process.execPath, [join(tmp, 'hooks', 'stop-check.mjs')], { input: '{}', encoding: 'utf8', env });
     assert.match(JSON.parse(out).systemMessage, /^Stop hook skipped npm run check: /);
   } finally {
