@@ -30,8 +30,8 @@ const SNV = /:g\.[0-9]+[ACGT]>[ACGTN]$/;
 
 /**
  * The genomic HGVS of every variant `/search` gives for `symbol change` that changes `change` on
- * `proteinId`, sorted, in I3's order: genomic HGVS IDs only, normalized and without duplicates; single
- * nucleotide ones only when there are any; then only those whose HGVS p. on `proteinId` is `change`.
+ * `proteinId`, sorted, in I3's order: genomic HGVS IDs only, normalized and without duplicates; only
+ * those whose HGVS p. on `proteinId` is `change`; then single-nucleotide ones only when any remain (#143).
  */
 export async function searchCandidates(
   client: GenomeNexusClient,
@@ -58,13 +58,11 @@ export async function searchCandidates(
       found.set(hgvsg, found.get(hgvsg) === true || hgvsp.some(onProtein));
     }
   }
-  const unique = [...found.keys()];
-  const single = unique.filter((h) => SNV.test(h));
+  const causing = [...found.keys()].filter((h) => found.get(h) === true);
+  const single = causing.filter((h) => SNV.test(h));
   // Sorted by position, then allele, so the list doesn't depend on the order search returns.
   const at = (h: string) => Number(/g\.(\d+)/.exec(h)?.[1] ?? 0);
-  return (single.length > 0 ? single : unique)
-    .filter((h) => found.get(h) === true)
-    .sort((a, b) => at(a) - at(b) || (a < b ? -1 : a > b ? 1 : 0));
+  return (single.length > 0 ? single : causing).sort((a, b) => at(a) - at(b) || (a < b ? -1 : a > b ? 1 : 0));
 }
 
 /** The ID as normalized genomic HGVS, or null when it isn't in §4's genomic HGVS format. */
@@ -111,7 +109,8 @@ export async function fromSearch(ctx: SearchContext): Promise<Annotation> {
   const searched = `Upstream couldn't resolve ${ctx.described} on ${gene.transcriptId} directly, so the genomic variant was found with Genome Nexus search`;
   // I2: the reported transcript is the selected isoform's, which the change was searched on; and search's
   // index can differ from upstream's live annotation (F21), so the change is checked too. A candidate that
-  // fails the check is left out (I3's last filter); any other failure fails the call.
+  // fails the check is left out (I3's HGVS p. filter, checked again on upstream's own annotation); any other
+  // failure fails the call.
   const annotated = async (hgvsg: string, args: AnnotateArgs, checkNumbering: boolean): Promise<Annotation | string> => {
     const a = await ctx.annotate(hgvsg, args, checkNumbering);
     const on = a.transcript.transcript_id?.replace(/\.[0-9]+$/, '') === gene.transcriptId.replace(/\.[0-9]+$/, '');

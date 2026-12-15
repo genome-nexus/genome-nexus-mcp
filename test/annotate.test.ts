@@ -463,6 +463,28 @@ describe('annotateVariant input and errors', () => {
     expect(a.warnings[0]).toContain('found with Genome Nexus search: 1:g.100_101delinsAA.');
   });
 
+  // #143: I3 keeps the candidates that cause the change before it prefers SNVs. Faked: no live keyword was found
+  // whose search gives an SNV causing another change beside a longer change causing the queried one (30 "GENE p.X123Y"
+  // keywords probed live on each build, stops and multi-nucleotide changes among them, on 2026-12-15).
+  const stop = { hgvspShort: 'p.Q61*', hgvsp: 'p.Gln61Ter' };
+  it('annotates a deletion that causes the change when the only SNV search gives causes another (I3, #143)', async () => {
+    const { fetch } = searchFake([hit('1:g.100C>A', ['ENSP1.2:p.Gln61Lys']), hit('1:g.99_100del', ['ENSP1.2:p.Gln61Ter'])], { '1:g.99_100del': stop });
+    const a = await annotate({ variant: 'G Q61*', genome_build: 'GRCh37' }, {}, fetch);
+    expect(a.status).toBe('annotated');
+    expect(a.warnings[0]).toBe("Upstream couldn't resolve G p.Q61* on ENST1 directly, so the genomic variant was found with Genome Nexus search: 1:g.99_100del.");
+  });
+
+  it('leaves out a deletion that causes the change when an SNV causes it too, and gives NOT_FOUND when neither does (I3, #143)', async () => {
+    const both = searchFake([hit('1:g.100C>T', ['ENSP1.2:p.Gln61Ter']), hit('1:g.99_100del', ['ENSP1.2:p.Gln61Ter'])], { '1:g.100C>T': stop, '1:g.99_100del': stop });
+    const a = await annotate({ variant: 'G Q61*', genome_build: 'GRCh37' }, {}, both.fetch);
+    expect(a.warnings[0]).toContain('found with Genome Nexus search: 1:g.100C>T.');
+    expect(both.urls.some((u) => decodeURIComponent(u).includes('g.99_100del'))).toBe(false);
+    const neither = searchFake([hit('1:g.100C>A', ['ENSP1.2:p.Gln61Lys']), hit('1:g.99_100del', ['ENSP2.1:p.Gln61Ter'])], {});
+    const e = await failure(annotate({ variant: 'G Q61*' }, {}, neither.fetch));
+    expect(e.code).toBe('NOT_FOUND');
+    expect(e.message).toContain('its search found no genomic variant that causes p.Q61* on ENSP1');
+  });
+
   it('does not search after a reference mismatch, or for a change other than a substitution (I3)', async () => {
     const mismatch = fake((url) =>
       isCanonical(url)
