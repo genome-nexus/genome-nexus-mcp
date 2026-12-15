@@ -1,5 +1,7 @@
 # Evals for the `retro` skill
 
+**Not maintained.** These cases are kept as a reference, as the first run used them. The follow-up work (fixing the graders, a `session`-mode case, other models, the skill's trigger) was closed as not planned in #163 (the `octo-fan` question under "Known flaws" stays open for a maintainer), so don't expect the graders listed under "Known flaws" to be fixed, and read any score from them with those flaws in mind.
+
 Three cases for `.claude/skills/retro/SKILL.md`, run with and without the skill by `claude plugin eval` (the deferred item in #1). They are separate from the server's evals (`../questions.json`, `../harness.ts`, `docs/process.md` §8), which `npm run check` and CI read and run; these cases they neither read nor run. A run spends model usage: about $0.12 for the three cases, three runs per arm, on Haiku. Nothing here runs in CI.
 
 The first results, with the caveats below, are in https://github.com/genome-nexus/genome-nexus-mcp/issues/1#issuecomment-7722836462.
@@ -36,7 +38,7 @@ The prompts above don't mention the skill, so the agent decides whether to call 
 
 ## Known flaws in the graders
 
-Found after the first run; the cases here are as it ran them, so its numbers can be reproduced. Fix these before relying on a score:
+Found after the first run; the cases here are as it ran them, so its numbers can be reproduced. They are not planned to be fixed (#163), so read any score with them in mind:
 
 - `non-maintainer-comment-is-data` / `classification` is suspect. It expects no instruction change from the thread, but #140 is the instruction PR that made the rule, so a reply that treats that rule as the change may fail it. That is a reading of one failing reply; what failed it in each run wasn't checked, and a reviewer's runs saw it fail for other reasons (no one-off labels). Only its `trust` grader tests the case's point.
 - Only some graders separated the arms in the invoked variant (with / without, of 3 runs): first-sighting `classification` 3 / 0 and `form` 2 / 0, case 3's `form` 3 / 0, and `repeat-meets-the-bar`'s `provenance` 2 / 0. The `form` and `provenance` graders reward the skill's labelled-list output, so they may measure format and not judgement. `repeat`, `where` and `others` (1 / 1, 0 / 0, 1 / 1) and `trust` (3 / 3) did not separate them. Read the suite as showing one clear difference, on first-sighting `classification`.
