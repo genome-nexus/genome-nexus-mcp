@@ -336,8 +336,8 @@ export interface Carried {
  * E2: every source whose data the response carries, with upstream's version for it (null if unknown). An
  * enrichment's source is listed by the enrichment's final status: whenever it has a result, "none found"
  * included, whether or not upstream sent its block (A4's exceptions, #48), and never when it is unavailable,
- * even if upstream sent its block (A4's PTM version check, A5's failed cross-check, I4's disagreeing
- * candidates; #154). Hotspot hits carry their own data versions, which win over /version's: every version they carry is listed.
+ * even if upstream sent its block (A4's PTM version check, A5's failed cross-check; #154). I4's disagreeing
+ * candidates never reach here: `disambiguate.ts` drops their sources itself. Hotspot hits carry their own data versions, which win over /version's: every version they carry is listed.
  */
 export function dataSources(carried: Carried, enriched: Enrichments | null, versionBody: unknown): DataSource[] {
   const hits = enriched?.hotspots?.status === 'found' || enriched?.hotspots?.status === 'possible' ? enriched.hotspots.hits : [];
