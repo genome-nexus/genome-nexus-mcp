@@ -145,7 +145,7 @@ export async function fromRsid(
     transcript_id: site.transcriptId,
     isoform_source: isoform,
     data_notes: build === 'GRCh38' ? [GRCH38_NOTE, ALPHAMISSENSE_NOTE] : [],
-    data_sources: dataSources({ sift: false, polyphen: false, alphamissense: false }, null, [], versionBody),
+    data_sources: dataSources({ sift: false, polyphen: false, alphamissense: false }, null, versionBody),
   });
 }
 
