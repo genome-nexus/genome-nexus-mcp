@@ -3,8 +3,8 @@
 // request only, and the upstream client (with its /version cache) is shared.
 import { createServer as createHttpServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
+import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
+import type { JSONRPCMessage } from '@modelcontextprotocol/server';
 import type { GenomeNexusClient } from './client.js';
 import { BUILDS, ConfigError, oneOf, type Build, type Config } from './config.js';
 import { ERROR_CODES } from './errors.js';
@@ -131,7 +131,7 @@ export function httpHandler(config: Config, client: GenomeNexusClient, http: Htt
         if (calls.has(msg.id)) reused.add(msg.id);
         calls.set(msg.id, [...(calls.get(msg.id) ?? []), typeof name === 'string' && registered.includes(name) ? name : 'unknown']);
       }
-      const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true }) // no sessionIdGenerator: stateless;
+      const transport = new NodeStreamableHTTPServerTransport({ enableJsonResponse: true }) // no sessionIdGenerator: stateless;
       const send = transport.send.bind(transport);
       transport.send = async (message, options) => {
         const id = 'id' in message ? message.id : undefined;

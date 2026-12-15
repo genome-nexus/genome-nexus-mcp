@@ -3,9 +3,9 @@
 // changed since the last install, or node_modules is missing. Prints one line when there is a lockfile.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isEntryPoint } from './entry.mjs';
 
 /** 'none' without a lockfile, 'current' when the last install used this lockfile, else 'install'. */
 export function needsInstall({ lockHash, installedHash, hasNodeModules }) {
@@ -39,19 +39,6 @@ function main() {
     const why = lastLine(`${run.stderr ?? ''}${run.error?.message ?? ''}`);
     console.log(`genome-nexus-mcp: npm ci failed; run it by hand before \`npm run check\`${why ? ` (${why})` : ''}`);
   }
-}
-
-/** True when this file is the entry point, also when started through a symlink. */
-export function isEntryPoint(argv1, moduleUrl) {
-  if (!argv1) return false;
-  const real = (path) => {
-    try {
-      return realpathSync(path);
-    } catch {
-      return path;
-    }
-  };
-  return real(argv1) === real(fileURLToPath(moduleUrl));
 }
 
 if (isEntryPoint(process.argv[1], import.meta.url)) main();

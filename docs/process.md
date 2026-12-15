@@ -26,7 +26,7 @@ All of these live in the repo and change only through PRs.
 | `.claude/rules/*.md` | Path-scoped rules (e.g. only for `src/tools/**`), loaded only when matching files are touched. |
 | `.claude/skills/` | Procedures: `retro` now; `milestone` and `eval-run` with the first code (§7). |
 | `.claude/agents/spec-reviewer.md` | Reviewer subagent that doesn't edit the checkout it reviews (§7). |
-| `.claude/settings.json`, `.claude/hooks/` | PreToolUse guard (`guard.mjs`), SessionStart sentinel and dependency install (`install-deps.mjs`), and the Stop hook (`stop-check.mjs`); hooks with logic have tests (§5). |
+| `.claude/settings.json`, `.claude/hooks/` | PreToolUse guard (`guard.mjs`), SessionStart sentinel and dependency install (`install-deps.mjs`), and the Stop hook (`stop-check.mjs`), which share one entry-point check (`entry.mjs`); hooks with logic have tests (§5). |
 | `.claude/trusted-reviewers` | Maintainers' GitHub logins (§6). A file, because the collaborator API is not readable from cloud sessions. |
 | `.github/workflows/` | CI on every PR and the weekly live check (§5). |
 | `.github/pull_request_template.md` | Linked issue, and for a bug fix the PR that introduced the bug; what and why; criteria covered; commands run with their results; eval report (§8); evidence for any claimed improvement; snapshot changes; changed expected answers; instruction changes; reviewer findings; assumptions; lessons (§7). |

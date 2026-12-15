@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { decide, fingerprint, tail } from './stop-check.mjs';
 
 test('decide: on the loop guard pass it only warns, never blocks twice in a row', () => {
@@ -23,19 +24,20 @@ test('decide: with no pass recorded it runs the check, even if src/ matches HEAD
   assert.equal(decide({ stopHookActive: false, current: 'a', lastPass: '' }), 'block');
 });
 
-test('isEntryPoint: follows symlinks', async () => {
-  const { mkdtempSync, symlinkSync, rmSync } = await import('node:fs');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
-  const { fileURLToPath } = await import('node:url');
-  const { isEntryPoint } = await import('./stop-check.mjs');
-  const self = new URL('./stop-check.mjs', import.meta.url).href;
+test('the hook runs when started through a symlinked project dir', () => {
+  // A project with package.json outside any git repository: fingerprint fails, so the hook reports
+  // a skip without running npm. No output would mean main() never ran.
   const tmp = mkdtempSync(join(tmpdir(), 'stop-'));
   try {
-    symlinkSync(fileURLToPath(self), join(tmp, 'stop-check.mjs'));
-    assert.equal(isEntryPoint(join(tmp, 'stop-check.mjs'), self), true);
-    assert.equal(isEntryPoint(undefined, self), false);
-    assert.equal(isEntryPoint(join(tmp, 'other.mjs'), self), false);
+    const project = join(tmp, 'project');
+    mkdirSync(project);
+    writeFileSync(join(project, 'package.json'), '{}');
+    symlinkSync(dirname(fileURLToPath(import.meta.url)), join(tmp, 'hooks'));
+    // Without these, git could find a repository anyway (e.g. when run from a git hook) and the hook would run npm.
+    const env = { ...process.env, CLAUDE_PROJECT_DIR: project, GIT_CEILING_DIRECTORIES: tmp };
+    for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete env[name];
+    const out = execFileSync(process.execPath, [join(tmp, 'hooks', 'stop-check.mjs')], { input: '{}', encoding: 'utf8', env });
+    assert.match(JSON.parse(out).systemMessage, /^Stop hook skipped npm run check: /);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

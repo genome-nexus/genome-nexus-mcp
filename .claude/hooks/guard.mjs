@@ -26,7 +26,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, join, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isEntryPoint } from './entry.mjs';
 
 const OWN_BRANCH = /^claude\/[\w.\/-]+$/;
 const PROTECTED_BRANCH = /^(main|master)$/;
@@ -990,19 +990,6 @@ function main() {
       permissionDecisionReason: `guard: ${decision.reason}`,
     },
   }));
-}
-
-/** True when this file is the entry point, also when it was started through a symlink (e.g. a symlinked project dir). */
-export function isEntryPoint(argv1, moduleUrl) {
-  if (!argv1) return false;
-  const real = (path) => {
-    try {
-      return realpathSync(path);
-    } catch {
-      return path;
-    }
-  };
-  return real(argv1) === real(fileURLToPath(moduleUrl));
 }
 
 if (isEntryPoint(process.argv[1], import.meta.url)) main();

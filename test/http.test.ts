@@ -164,10 +164,11 @@ describe('JSON logs (H5)', () => {
   it("logs an error call's E4 code and build, and a made-up tool name as unknown", async () => {
     const { base, lines, logged } = await serve({}, {}, noUpstream);
     await call(`${base}/mcp`, { variant: '7:g.140453136A>T' });
-    await call(`${base}/mcp`, { variant: 'x' }, 'rs113488022');
+    // An unknown tool is a JSON-RPC error (-32602), not a tool result.
+    await expect(call(`${base}/mcp`, { variant: 'x' }, 'rs113488022')).rejects.toMatchObject({ code: -32602 });
     await vi.waitFor(() => expect(lines).toHaveLength(2));
     expect(logged()[0]).toMatchObject({ tool: 'annotate_variant', build: null, status: 'INVALID_INPUT' });
-    expect(logged()[1]).toMatchObject({ tool: 'unknown', build: null });
+    expect(logged()[1]).toMatchObject({ tool: 'unknown', build: null, status: 'rpc error -32602' });
     expect(lines.join('\n')).not.toMatch(/140453136|rs113488022/);
   });
 
@@ -204,6 +205,17 @@ describe('JSON logs (H5)', () => {
     ]);
   });
 
+  it('answers and logs a tools/call whose arguments are not an object as a JSON-RPC -32602 error', async () => {
+    const { base, lines, logged } = await serve({}, {}, noUpstream);
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'annotate_variant', arguments: '7:g.140453136A>T' } });
+    const res = await post(`${base}/mcp`, body);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { error?: { code?: unknown } }).error?.code).toBe(-32602);
+    await vi.waitFor(() => expect(lines).toHaveLength(1));
+    expect(logged()[0]).toEqual({ tool: 'annotate_variant', build: null, latency_ms: expect.any(Number), status: 'rpc error -32602' });
+    expect(lines.join('\n')).not.toMatch(/140453136/);
+  });
+
   it("logs a refused request with its HTTP status, and nothing for a request without a tool call or a client's stream probe", async () => {
     const { base, lines, logged } = await serve({}, {}, noUpstream);
     await post(`${base}/mcp`, initialize);
@@ -224,7 +236,7 @@ describe('JSON logs (H5)', () => {
     await post(`${base}/mcp`, JSON.stringify([callOf('7:g.140453136A>T'), { ...callOf('x'), params: { name: 'nope', arguments: {} } }]));
     await vi.waitFor(() => expect(lines).toHaveLength(2));
     expect(logged().map((l) => l['tool'])).toEqual(['unknown', 'unknown']);
-    expect(logged().map((l) => l['status']).sort()).toEqual(['INVALID_INPUT', 'error']);
+    expect(logged().map((l) => l['status']).sort()).toEqual(['INVALID_INPUT', 'rpc error -32602']);
     const refused = await post(`${base}/mcp`, JSON.stringify(callOf('x')), { accept: 'text/plain' });
     expect(refused.status).toBe(406);
     await vi.waitFor(() => expect(lines).toHaveLength(3));
