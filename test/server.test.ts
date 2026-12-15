@@ -2,8 +2,8 @@
 // responses (re-record: npm run fixtures:record) and fakes.
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { describe, expect, it } from 'vitest';
+import type { CallToolResult } from '@modelcontextprotocol/server';
+import { describe, expect, it, vi } from 'vitest';
 import * as z from 'zod';
 import { annotateVariant, type AnnotateArgs, type Annotation } from '../src/annotate.js';
 import { GenomeNexusClient, callDeadline, type FetchLike } from '../src/client.js';
@@ -67,6 +67,8 @@ describe('server', () => {
       expect(text).toContain('For research use only; not a diagnostic device.');
       expect(text).toContain('a wrong build can annotate silently when the reference base happens to match');
     }
+    // #111: short protein notation is the one-letter form annotate_variant returns.
+    expect(instructions).toContain("Short protein notation is one-letter (p.G12D), as annotate_variant's protein_change gives it.");
     expect(tool?.annotations).toMatchObject({ readOnlyHint: true, idempotentHint: true, destructiveHint: false });
     // The advertised schema is the one the handler validates with.
     const withoutDialect = (schema: object) => Object.fromEntries(Object.entries(schema).filter(([key]) => key !== '$schema'));
@@ -95,7 +97,9 @@ describe('server', () => {
     );
     expect(client.getInstructions()).not.toContain('genomenexus.org');
     expect(client.getInstructions()).toContain('the server cannot check the other build, which is turned off here');
-    expect(serverInstructions(loadConfig({}))).toContain('the server checks the other build once');
+    expect(serverInstructions(loadConfig({}))).toContain(
+      'annotate_variant checks the other build once and says whether the variant matches there (rows of annotate_variants_batch get no such check)',
+    );
   });
 
   it('gives the location as chromosome:start ref>alt in the summary when upstream gives no HGVS-g', async () => {
@@ -610,4 +614,49 @@ describe('annotate_variants_batch tool (A10–A14)', () => {
     expect(text).toMatch(/^BUILD_UNAVAILABLE: GRCh38 is turned off on this server\./);
     expect(text).toContain('Build: GRCh38 (as given).');
   });
+});
+
+describe('cancellation (A13, E5b)', () => {
+  /** A fetch that never answers: it records each request's signal and rejects only once that signal aborts. */
+  function hangingFetch() {
+    const signals: AbortSignal[] = [];
+    const fetch: FetchLike = (_url, init) =>
+      new Promise((_resolve, reject) => {
+        const signal = init.signal as AbortSignal;
+        signals.push(signal);
+        signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+      });
+    return { fetch, signals };
+  }
+
+  // Each tool hands the client's cancellation to its upstream requests: through deadlineFor (E5b),
+  // or straight to the batch's own budget (A13). Long timeouts, so only the cancellation can abort.
+  const env = { GENOME_NEXUS_TIMEOUT_MS: '600000', GENOME_NEXUS_CALL_TIMEOUT_MS: '600000', GENOME_NEXUS_BATCH_TIMEOUT_MS: '600000' };
+  // Every tool, since each handler passes the signal on itself.
+  const CANCELLED = [
+    ['annotate_variant', { variant: '7:g.140453136A>T', genome_build: 'GRCh37' }],
+    ['annotate_variants_batch', { variants: ['7:g.140453136A>T'], genome_build: 'GRCh37' }],
+    ['find_variants', { query: 'BRAF V600E', genome_build: 'GRCh37' }],
+    ['get_cancer_hotspots', { gene: 'BRAF', genome_build: 'GRCh37' }],
+    ['lookup_gene', { gene: 'BRAF', genome_build: 'GRCh37' }],
+    ['get_protein_domains', { gene: 'BRAF', genome_build: 'GRCh37' }],
+    ['get_server_info', {}],
+  ] as const;
+  it('covers every tool', async () => {
+    const listed = (await (await connect()).listTools()).tools.map((t) => t.name);
+    expect(CANCELLED.map(([name]) => name).sort()).toEqual(listed.sort());
+  });
+  for (const [name, args] of CANCELLED) {
+    it(`aborts ${name}'s upstream request when the client cancels the call`, async () => {
+      const { fetch, signals } = hangingFetch();
+      const client = await connect(env, fetch);
+      const cancel = new AbortController();
+      const pending = client.callTool({ name, arguments: args }, undefined, { signal: cancel.signal });
+      await vi.waitFor(() => expect(signals.length).toBeGreaterThan(0));
+      expect(signals.some((s) => s.aborted)).toBe(false);
+      cancel.abort();
+      await expect(pending).rejects.toThrow();
+      await vi.waitFor(() => expect(signals.every((s) => s.aborted)).toBe(true));
+    });
+  }
 });

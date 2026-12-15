@@ -1,5 +1,5 @@
 {
-  "instructions": "genome-nexus-mcp annotates human variants with the Genome Nexus API, on GRCh37 (www.genomenexus.org) and GRCh38 (grch38.genomenexus.org).\n\nFor research use only; not a diagnostic device. Do not use its output for clinical decisions.\n\nPass genome_build for genomic coordinates. Coordinates mean different variants on GRCh37 and GRCh38, and a wrong build can annotate silently when the reference base happens to match, so confirm the build with the user when the variant's source does not state it. On a reference-allele mismatch for genomic coordinates the server checks the other build once and says whether the variant matches there; it never switches builds by itself.\n\nProtein numbering depends on the isoform source (mskcc by default, or uniprot): the same variant can be BRAF V600E on one transcript and V640E on another. Report the transcript with the protein change.\n\nEvery result has warnings[] and provenance (build, whether it was defaulted, transcript, isoform source, data notes). Pass the warnings on to the user. GRCh38 results come from older server software and live Ensembl VEP, so they can change.",
+  "instructions": "genome-nexus-mcp annotates human variants with the Genome Nexus API, on GRCh37 (www.genomenexus.org) and GRCh38 (grch38.genomenexus.org).\n\nFor research use only; not a diagnostic device. Do not use its output for clinical decisions.\n\nPass genome_build for genomic coordinates. Coordinates mean different variants on GRCh37 and GRCh38, and a wrong build can annotate silently when the reference base happens to match, so confirm the build with the user when the variant's source does not state it. On a reference-allele mismatch for genomic coordinates annotate_variant checks the other build once and says whether the variant matches there (rows of annotate_variants_batch get no such check); the server never switches builds by itself.\n\nProtein numbering depends on the isoform source (mskcc by default, or uniprot): the same variant can be BRAF V600E on one transcript and V640E on another. Report the transcript with the protein change. Short protein notation is one-letter (p.G12D), as annotate_variant's protein_change gives it.\n\nEvery result has warnings[] and provenance (build, whether it was defaulted, transcript, isoform source, data notes). Pass the warnings on to the user. GRCh38 results come from older server software and live Ensembl VEP, so they can change.",
   "tools": [
     {
       "name": "annotate_variant",
@@ -54,7 +54,7 @@
         "required": [
           "variant"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "outputSchema": {
@@ -1084,7 +1084,7 @@
           "warnings",
           "provenance"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -1092,9 +1092,6 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": true
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -1153,7 +1150,7 @@
         "required": [
           "variants"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "outputSchema": {
@@ -2311,7 +2308,7 @@
           "warnings",
           "provenance"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -2319,9 +2316,6 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": true
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -2355,7 +2349,7 @@
         "required": [
           "query"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "outputSchema": {
@@ -2547,7 +2541,7 @@
           "warnings",
           "provenance"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -2555,9 +2549,6 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": true
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -2592,7 +2583,7 @@
         "required": [
           "gene"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "outputSchema": {
@@ -2760,7 +2751,7 @@
           "warnings",
           "provenance"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -2768,9 +2759,6 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": true
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -2805,7 +2793,7 @@
         "required": [
           "gene"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "outputSchema": {
@@ -3023,7 +3011,7 @@
           "warnings",
           "provenance"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -3031,9 +3019,6 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": true
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -3070,7 +3055,7 @@
             ]
           }
         },
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "outputSchema": {
@@ -3266,7 +3251,7 @@
           "warnings",
           "provenance"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -3274,9 +3259,6 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": true
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -3295,7 +3277,7 @@
             ]
           }
         },
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "outputSchema": {
@@ -3485,7 +3467,7 @@
           "builds",
           "warnings"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -3493,9 +3475,6 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": true
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     }
   ]

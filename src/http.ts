@@ -3,8 +3,8 @@
 // request only, and the upstream client (with its /version cache) is shared.
 import { createServer as createHttpServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
+import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
+import type { JSONRPCMessage } from '@modelcontextprotocol/server';
 import type { GenomeNexusClient } from './client.js';
 import { BUILDS, ConfigError, oneOf, type Build, type Config } from './config.js';
 import { ERROR_CODES } from './errors.js';
@@ -59,17 +59,25 @@ async function readBody(req: IncomingMessage): Promise<Buffer | null> {
 
 const isBuild = (value: unknown): value is Build => BUILDS.includes(value as Build);
 
-/** H5's build and status for a tools/call response: from the result's provenance or its E4 error text. */
-export function outcome(message: JSONRPCMessage): { build: Build | null; status: string } {
+/**
+ * H5's build and status for a tools/call response: from the result's provenance or its E4 error text. A batch
+ * call that succeeded with row errors (A11) says how many, so operators see them: `ok (2 row errors)`.
+ */
+export function outcome(message: JSONRPCMessage, tool?: string): { build: Build | null; status: string } {
   if ('error' in message) return { build: null, status: `rpc error ${message.error.code}` };
   if (!('result' in message)) return { build: null, status: 'no result' };
-  const result = message.result as { isError?: boolean; structuredContent?: { provenance?: { build?: unknown } }; content?: unknown[] };
+  const result = message.result as { isError?: boolean; structuredContent?: { provenance?: { build?: unknown }; rows?: unknown }; content?: unknown[] };
   const provenance = result.structuredContent?.provenance?.build;
   const first = result.content?.[0] as { type?: string; text?: unknown } | undefined;
   const text = first?.type === 'text' && typeof first.text === 'string' ? first.text : '';
   const fromText = /^Build: (GRCh37|GRCh38) /m.exec(text)?.[1];
   const build = isBuild(provenance) ? provenance : isBuild(fromText) ? fromText : null;
-  if (result.isError !== true) return { build, status: 'ok' };
+  if (result.isError !== true) {
+    const rows = tool === 'annotate_variants_batch' ? result.structuredContent?.rows : undefined;
+    // Only a count, so the status can't carry a row's text (X5).
+    const errors = Array.isArray(rows) ? rows.filter((r) => (r as { status?: unknown } | null)?.status === 'error').length : 0;
+    return { build, status: errors === 0 ? 'ok' : `ok (${errors} row error${errors === 1 ? '' : 's'})` };
+  }
   // Only an E4 code, so the status can't carry other text from the result.
   const code = /^([A-Z_]+):/.exec(text)?.[1];
   return { build, status: ERROR_CODES.find((c) => c === code) ?? 'error' };
@@ -123,14 +131,15 @@ export function httpHandler(config: Config, client: GenomeNexusClient, http: Htt
         if (calls.has(msg.id)) reused.add(msg.id);
         calls.set(msg.id, [...(calls.get(msg.id) ?? []), typeof name === 'string' && registered.includes(name) ? name : 'unknown']);
       }
-      const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true }) // no sessionIdGenerator: stateless;
+      const transport = new NodeStreamableHTTPServerTransport({ enableJsonResponse: true }) // no sessionIdGenerator: stateless;
       const send = transport.send.bind(transport);
       transport.send = async (message, options) => {
         const id = 'id' in message ? message.id : undefined;
         const queue = id === undefined ? undefined : calls.get(id);
         const tool = queue?.shift();
         // With a reused id, responses can come back in any order, so the tool isn't known.
-        if (tool !== undefined) lines.push({ tool: reused.has(id as string | number) ? 'unknown' : tool, ...outcome(message) });
+        const known = tool !== undefined && reused.has(id as string | number) ? 'unknown' : tool;
+        if (known !== undefined) lines.push({ tool: known, ...outcome(message, known) });
         return send(message, options);
       };
       cleanUp = () => {

@@ -21,15 +21,18 @@
     "test": "GN_RECORD= vitest run --reporter=default --reporter=json --outputFile=coverage/vitest.json && node scripts/no-skipped-tests.mjs coverage/vitest.json",
     "check": "npm run typecheck && npm run lint && npm run test",
     "smoke": "node scripts/smoke.mjs",
+    "pr:size": "node scripts/pr-size.mjs",
     "snapshots:update": "GN_RECORD= vitest run test/behavior.test.ts --update",
     "fixtures:record": "node -e \"require('node:fs').rmSync('test/fixtures/upstream', { recursive: true, force: true })\" && GN_RECORD=1 vitest run --testTimeout=120000 test/upstream.test.ts test/annotate.test.ts test/genehotspots.test.ts test/genelookup.test.ts test/domains.test.ts test/findvariants.test.ts test/batch.test.ts"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/node": "^2.1.2",
+    "@modelcontextprotocol/server": "^2.5.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/node": "^22.20.7",
     "eslint": "^10.16.0",
     "globals": "^17.15.0",

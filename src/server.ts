@@ -1,7 +1,6 @@
 // The MCP server: server instructions (E3, E8, B7) and the tools (spec §5),
 // with failures returned as `isError` results carrying an E4 code.
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { McpServer, type CallToolResult } from '@modelcontextprotocol/server';
 import { annotateVariant, chosenBuild, type Annotation } from './annotate.js';
 import { callDeadline, type Deadline, type GenomeNexusClient } from './client.js';
 import type { Build, Config } from './config.js';
@@ -50,7 +49,7 @@ export function serverInstructions(config: Config): string {
     RESEARCH_USE,
     `Pass genome_build for genomic coordinates. ${WRONG_BUILD} ${
       off.length === 0
-        ? 'On a reference-allele mismatch for genomic coordinates the server checks the other build once and says whether the variant matches there; it never switches builds by itself.'
+        ? 'On a reference-allele mismatch for genomic coordinates annotate_variant checks the other build once and says whether the variant matches there (rows of annotate_variants_batch get no such check); the server never switches builds by itself.'
         : 'On a reference-allele mismatch for genomic coordinates the server cannot check the other build, which is turned off here, and it never switches builds by itself.'
     }`,
     ...GUIDANCE,
@@ -58,7 +57,7 @@ export function serverInstructions(config: Config): string {
 }
 
 const GUIDANCE = [
-  'Protein numbering depends on the isoform source (mskcc by default, or uniprot): the same variant can be BRAF V600E on one transcript and V640E on another. Report the transcript with the protein change.',
+  'Protein numbering depends on the isoform source (mskcc by default, or uniprot): the same variant can be BRAF V600E on one transcript and V640E on another. Report the transcript with the protein change. Short protein notation is one-letter (p.G12D), as annotate_variant\'s protein_change gives it.',
   'Every result has warnings[] and provenance (build, whether it was defaulted, transcript, isoform source, data notes). Pass the warnings on to the user. GRCh38 results come from older server software and live Ensembl VEP, so they can change.',
 ];
 
@@ -121,7 +120,7 @@ export function createServer(config: Config, client: GenomeNexusClient): McpServ
       // B4 for an unexpected error, which carries no build of its own: the build the call chose, if any.
       const chosen = chosenBuild(config, args);
       try {
-        const result = await annotateVariant(client, config, args, deadlineFor(config, extra.signal));
+        const result = await annotateVariant(client, config, args, deadlineFor(config, extra.mcpReq.signal));
         return success(summarize(result), annotateVariantOutput.parse(result));
       } catch (err) {
         return failure(err, chosen);
@@ -144,7 +143,7 @@ export function createServer(config: Config, client: GenomeNexusClient): McpServ
       const chosen = { build: parsed.data.genome_build ?? config.defaultBuild, buildDefaulted: parsed.data.genome_build === undefined };
       try {
         // A13: the batch's own budget, not E5b's, and ended when the client cancels the call.
-        const result = await annotateBatch(client, config, parsed.data, extra.signal);
+        const result = await annotateBatch(client, config, parsed.data, extra.mcpReq.signal);
         return success(summarizeBatch(result), annotateVariantsBatchOutput.parse(result));
       } catch (err) {
         return failure(err, chosen);
@@ -165,7 +164,7 @@ export function createServer(config: Config, client: GenomeNexusClient): McpServ
       if (!parsed.success) return failure(new GnError('INVALID_INPUT', parsed.error.issues.map((i) => i.message).join(' ')));
       const build = parsed.data.genome_build ?? config.defaultBuild;
       try {
-        const result = await findVariants(client, config, parsed.data, deadlineFor(config, extra.signal));
+        const result = await findVariants(client, config, parsed.data, deadlineFor(config, extra.mcpReq.signal));
         return success(summarizeVariants(result), findVariantsOutput.parse(result));
       } catch (err) {
         return failure(err, { build, buildDefaulted: parsed.data.genome_build === undefined });
@@ -186,7 +185,7 @@ export function createServer(config: Config, client: GenomeNexusClient): McpServ
       if (!parsed.success) return failure(new GnError('INVALID_INPUT', parsed.error.issues.map((i) => i.message).join(' ')));
       const build = parsed.data.genome_build ?? config.defaultBuild;
       try {
-        const result = await geneHotspots(client, config, parsed.data, deadlineFor(config, extra.signal));
+        const result = await geneHotspots(client, config, parsed.data, deadlineFor(config, extra.mcpReq.signal));
         return success(summarizeHotspots(result), getCancerHotspotsOutput.parse(result));
       } catch (err) {
         return failure(err, { build, buildDefaulted: parsed.data.genome_build === undefined });
@@ -207,7 +206,7 @@ export function createServer(config: Config, client: GenomeNexusClient): McpServ
       if (!parsed.success) return failure(new GnError('INVALID_INPUT', parsed.error.issues.map((i) => i.message).join(' ')));
       const build = parsed.data.genome_build ?? config.defaultBuild;
       try {
-        const result = await lookupGene(client, config, parsed.data, deadlineFor(config, extra.signal));
+        const result = await lookupGene(client, config, parsed.data, deadlineFor(config, extra.mcpReq.signal));
         return success(summarizeGene(result), lookupGeneOutput.parse(result));
       } catch (err) {
         return failure(err, { build, buildDefaulted: parsed.data.genome_build === undefined });
@@ -228,7 +227,7 @@ export function createServer(config: Config, client: GenomeNexusClient): McpServ
       if (!parsed.success) return failure(new GnError('INVALID_INPUT', parsed.error.issues.map((i) => i.message).join(' ')));
       const build = parsed.data.genome_build ?? config.defaultBuild;
       try {
-        const result = await proteinDomains(client, config, parsed.data, deadlineFor(config, extra.signal));
+        const result = await proteinDomains(client, config, parsed.data, deadlineFor(config, extra.mcpReq.signal));
         return success(summarizeDomains(result), getProteinDomainsOutput.parse(result));
       } catch (err) {
         return failure(err, { build, buildDefaulted: parsed.data.genome_build === undefined });
@@ -250,7 +249,7 @@ export function createServer(config: Config, client: GenomeNexusClient): McpServ
       const build = parsed.data.genome_build;
       const chosen = build === undefined ? null : { build, buildDefaulted: false };
       try {
-        const result = await serverInfo(client, config, parsed.data, deadlineFor(config, extra.signal));
+        const result = await serverInfo(client, config, parsed.data, deadlineFor(config, extra.mcpReq.signal));
         return success(summarizeInfo(result), getServerInfoOutput.parse(result));
       } catch (err) {
         return failure(err, chosen);
