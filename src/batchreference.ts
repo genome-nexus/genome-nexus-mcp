@@ -1,7 +1,8 @@
 // A8 for annotate_variants_batch: every row's reference annotation comes from one more `POST /annotation`, by
 // HGVS-g (or, with none, the variant the row was annotated by), sent once every unfinished row that isn't late is
 // waiting for its reference, or after a quiet period of GENOME_NEXUS_TIMEOUT_MS in which no row that isn't late has
-// asked and none of its upstream requests has finished (A5's mskcc summary comes from it too). A row that, at such a
+// asked and no attempt at one of its upstream requests has ended other than by timing out (A5's mskcc summary comes
+// from it too). A row that, at such a
 // quiet-period send, hasn't finished and has never had an ask sent is late: its asks are refused. Every item was
 // annotated on this build already, so even 200 of them answer well within the per-request timeout (#88: about 3 s on
 // GRCh37, 12 s on GRCh38).
@@ -35,7 +36,7 @@ export class BatchReferences {
     private readonly build: Build,
     rows: number,
     private readonly deadline: Deadline,
-    /** A8: the quiet period, with no ask from a row that isn't late and none of its requests finishing, after which the request stops waiting (GENOME_NEXUS_TIMEOUT_MS). */
+    /** A8: the quiet period, with no ask from a row that isn't late and no attempt at one of its requests ending, after which the request stops waiting (GENOME_NEXUS_TIMEOUT_MS). */
     private readonly quietMs: number,
   ) {
     this.open = new Set(Array.from({ length: rows }, (_, i) => i));
@@ -57,7 +58,7 @@ export class BatchReferences {
     });
   }
 
-  /** One of `rows`' upstream requests finished: while asks wait, the quiet period starts again if any of them isn't late. */
+  /** An attempt at an upstream request made for `rows` ended, not by timing out: while asks wait, the quiet period starts again if any of them isn't late. */
   progress(rows: readonly number[]): void {
     if (this.timer !== undefined && rows.some((row) => !this.late.has(row))) this.quiet();
   }
@@ -106,7 +107,7 @@ export class BatchReferences {
     try {
       // Each variant once: GRCh38 answers a repeated item once.
       const sent = [...new Set(pending.map((p) => p.variant))];
-      // Its finishing restarts no quiet period: once one request is sent, every unfinished row has an ask sent or is
+      // Its attempts restart no quiet period: once one request is sent, every unfinished row has an ask sent or is
       // late, so later quiet-period sends make no row late.
       const answer = await this.client.request(
         this.build,

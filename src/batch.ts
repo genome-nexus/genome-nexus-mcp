@@ -96,7 +96,7 @@ export async function annotateBatch(client: GenomeNexusClient, config: Config, a
   // A row's result, once final: the reference request no longer waits for it.
   const final = (row: BatchRow): BatchRow => (refs.finished(row.index), row);
   const failed = (index: number, item: string, err: unknown): Promise<BatchRow> => Promise.resolve(final(errorRow(index, item, err)));
-  // A8: each upstream request made for rows restarts the quiet period, while any of them isn't late.
+  // A8: each attempt at an upstream request made for rows, unless it times out, restarts the quiet period while any of them isn't late.
   const madeFor = (indexes: readonly number[]): Deadline => ({ ...deadline, settled: () => refs.progress(indexes) });
   const annotated = (index: number, item: string, extra: AnnotateOptions = {}): Promise<BatchRow> =>
     settle(index, item, annotateVariant(client, config, rowArgs(item), madeFor([index]), { ...options(index), ...extra }), ends).then(final);

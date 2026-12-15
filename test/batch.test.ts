@@ -674,6 +674,29 @@ describe('annotate_variants_batch protein numbering (A8)', () => {
     expect(calls.filter((c) => new URL(c.url).searchParams.get('isoformOverrideSource') === 'uniprot')).toHaveLength(1);
   });
 
+  it("counts each attempt upstream answers, so a row whose request fails with a status and then answers on E5's retry stays checked (A8, E5)", async () => {
+    // The canonical-transcript lookup answers 503 after 0.9 s, and its retry answers after another 0.9 s.
+    const events: string[] = [];
+    const inner = timed((p) => (p.startsWith('/ensembl/canonical-transcript/') ? 900 : 0), events);
+    let lookups = 0;
+    const fetch: FetchLike = async (url, init) => {
+      const res = await inner(url, init);
+      return new URL(url).pathname.startsWith('/ensembl/canonical-transcript/') && ++lookups === 1 ? new Response('', { status: 503 }) : res;
+    };
+    const r = await onFakeClock(() => batch({ variants: ['7:g.1A>T', 'BRAF V600E', '7:g.2A>T'], genome_build: 'GRCh37' }, { GENOME_NEXUS_TIMEOUT_MS: '1000' }, fetch));
+    expect(r.rows.map((row) => [row.status, row.annotation?.warnings.at(-1)])).toEqual([
+      ['annotated', NUMBERING],
+      ['annotated', NUMBERING],
+      ['annotated', NUMBERING],
+    ]);
+    expect(events).toEqual([
+      '0 chunk ["7:g.1A>T","7:g.2A>T"]',
+      '900 /ensembl/canonical-transcript/hgnc/BRAF answered',
+      '1800 /ensembl/canonical-transcript/hgnc/BRAF answered',
+      '1800 reference request ["7:g.1A>T","7:g.9A>T","7:g.2A>T"]',
+    ]);
+  });
+
   it("makes a row late when its request answers only on E5's retry, after a quiet period with no answer, and returns it unchecked (A8, E5)", async () => {
     // The canonical-transcript lookup's first attempt hangs and times out at 1 s, as the quiet period ends; its retry answers 0.1 s later.
     const events: string[] = [];

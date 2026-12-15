@@ -117,23 +117,27 @@ describe('GenomeNexusClient', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("calls the deadline's settled once per request when it finishes, answered or failed after E5's retry, and not when it's refused before it's sent (A8)", async () => {
+  it("calls the deadline's settled for each attempt that's answered or fails to connect, and not for one that times out or a request refused before it's sent (A8)", async () => {
     const counted = (): { deadline: Deadline; count: () => number } => {
       let n = 0;
       return { deadline: { ...call(), settled: () => n++ }, count: () => n };
     };
-    // Answered at once; answered on the retry; failed with a status after the retry; timed out twice (50 ms each).
-    const cases: [Step[], number][] = [
-      [[json({})], 1],
-      [[json({}, 503), json({})], 2],
-      [[json({}, 503)], 2],
-      [['hang'], 2],
+    // [steps, attempts, settled]: answered at once; answered on the retry; a status twice; a status, then a
+    // timeout (50 ms); timed out twice; failed to connect twice; rate-limited (no retry).
+    const cases: [Step[], number, number][] = [
+      [[json({})], 1, 1],
+      [[json({}, 503), json({})], 2, 2],
+      [[json({}, 503)], 2, 2],
+      [[json({}, 503), 'hang'], 2, 1],
+      [['hang'], 2, 0],
+      [[new TypeError('fetch failed')], 2, 2],
+      [[json({}, 429)], 1, 1],
     ];
-    for (const [steps, attempts] of cases) {
+    for (const [steps, attempts, settled] of cases) {
       const { fn, calls } = fakeFetch(...steps);
       const { deadline, count } = counted();
       await client(fn).request('GRCh37', { path: path`/version` }, deadline).catch(() => null);
-      expect([calls.length, count()]).toEqual([attempts, 1]);
+      expect([calls.length, count()]).toEqual([attempts, settled]);
     }
     // Refused before it's sent: a disabled build, and a slot wait cut short by a deadline already past (A12).
     const { fn, calls } = fakeFetch(json({}));
