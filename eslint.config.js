@@ -4,7 +4,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   // .claude/hooks are plain Node scripts with node:test tests, run in CI (ci.yml, guard-tests.yml).
-  // Their tests are linted only for the child-process environment rule below (#157).
+  // Their tests are linted too (with Node globals), for the child-process environment rule below (#157).
   { ignores: ['dist/', 'node_modules/', 'coverage/', '.claude/*', '!.claude/hooks/', '.claude/hooks/*', '!.claude/hooks/*.test.mjs'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,

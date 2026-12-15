@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { dropGitEnv, withoutGitEnv } from './support/git-env.mjs';
 
@@ -59,4 +60,21 @@ describe('git started with withoutGitEnv', () => {
     expect(gitDir(hook)).toBe(realpathSync(join(other, '.git')));
     expect(gitDir(withoutGitEnv({}, hook))).toBe(realpathSync(join(repo, '.git')));
   });
+});
+
+describe('stop-check.test.mjs with GIT_DIR set by a git hook', () => {
+  // Its fingerprint tests run git and fingerprint() on inherited process.env, which the lint rule
+  // can't see; before #157 they acted on the repository GIT_DIR names and failed.
+  const tmp = mkdtempSync(join(tmpdir(), 'git-env-hook-'));
+  afterAll(() => rmSync(tmp, { recursive: true, force: true }));
+  const other = join(tmp, 'other');
+  execFileSync('git', ['init', '-q', other], { env: withoutGitEnv() });
+  const file = fileURLToPath(new URL('../.claude/hooks/stop-check.test.mjs', import.meta.url));
+
+  it('passes and leaves that repository alone', () => {
+    const env = withoutGitEnv({ GIT_DIR: join(other, '.git'), GIT_WORK_TREE: other, GIT_INDEX_FILE: join(other, '.git/index') });
+    expect(() => execFileSync(process.execPath, ['--test', file], { env, encoding: 'utf8' })).not.toThrow();
+    const status = execFileSync('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: other, env: withoutGitEnv(), encoding: 'utf8' });
+    expect(status).toBe('');
+  }, 60_000);
 });
