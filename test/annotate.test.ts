@@ -233,12 +233,20 @@ describe('annotateVariant on recorded responses', () => {
     // The block comes through (no "sent no" warning); PTMs can still be unavailable by A4's version check.
     expect(a.warnings.join(' ')).not.toContain('Upstream sent no');
     expect(a.enrichments?.mutation_assessor).toEqual({ status: 'none_found' });
+    // E2 (#48): the "none found" rests on Mutation Assessor though upstream sent no block for it.
+    const sources = a.provenance.data_sources.map((d) => d.source);
+    expect(sources).toContain('Mutation Assessor');
+    // E2 (#154): dbPTM is listed only when PTMs aren't unavailable, though upstream sent the ptms block
+    // (A4's version check makes them unavailable in most of these cases).
+    expect(sources.includes('dbPTM')).toBe(a.enrichments?.ptms?.status !== 'unavailable');
   });
 
   it('says none found for PTMs at an intronic position, which has no residue (A3, A4, Q6)', async () => {
     const a = await annotate({ variant: '17:g.7579000G>A', genome_build: 'GRCh37', include: ['ptms'] });
     expect(a.transcript.protein_change).toBeNull();
     expect(a.enrichments?.ptms).toEqual({ status: 'none_found' });
+    // E2: upstream sent the ptms block and PTMs are "none found", so dbPTM is listed.
+    expect(a.provenance.data_sources.map((d) => d.source)).toContain('dbPTM');
   });
 
   it('reports Mutation Assessor as unavailable for BRAF V600E on GRCh38, which upstream scores on GRCh37 (A3, A4, Q6)', async () => {
@@ -247,6 +255,8 @@ describe('annotateVariant on recorded responses', () => {
     const grch38 = await annotate({ variant: '7:g.140753336A>T', genome_build: 'GRCh38', include: ['ptms', 'mutation_assessor'] });
     expect(grch38.transcript.protein_change).toBe('p.V600E');
     expect(grch38.enrichments?.mutation_assessor).toEqual({ status: 'unavailable' });
+    // E2: an unavailable result's source isn't listed (#48).
+    expect(grch38.provenance.data_sources.map((d) => d.source)).not.toContain('Mutation Assessor');
     // Upstream sends the ptms block on both builds; only mutation_assessor is missing.
     expect([...grch37.warnings, ...grch38.warnings].filter((w) => w.startsWith('Upstream sent no'))).toEqual([
       'Upstream sent no Mutation Assessor data for this call, so it is unavailable here; that does not mean there is no record.',
@@ -278,6 +288,10 @@ describe('annotateVariant on recorded responses', () => {
     const missing = await annotate({ variant: dnv, genome_build: build, include: ['ptms', 'mutation_assessor'] });
     expect(missing.transcript).toMatchObject({ transcript_id: 'ENST00000311936', protein_change: 'p.G12D', variant_classification: 'Missense_Mutation' });
     expect(missing.enrichments?.mutation_assessor).toEqual({ status: 'unavailable' });
+    // E2: an unavailable result's source isn't listed (#48, #154), so dbPTM is listed only with PTMs available.
+    const sources = missing.provenance.data_sources.map((d) => d.source);
+    expect(sources).not.toContain('Mutation Assessor');
+    expect(sources.includes('dbPTM')).toBe(missing.enrichments?.ptms?.status !== 'unavailable');
     // Only the mutation_assessor block is missing; upstream sends ptms.
     expect(missing.warnings.filter((w) => w.startsWith('Upstream sent no'))).toEqual([
       'Upstream sent no Mutation Assessor data for this call, so it is unavailable here; that does not mean there is no record.',
@@ -294,6 +308,10 @@ describe('annotateVariant on recorded responses', () => {
     const a = await annotate({ variant, genome_build: build, include: ['ptms', 'mutation_assessor'] });
     expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000444870', protein_change: 'p.Q4K', variant_classification: 'Missense_Mutation' });
     expect(a.enrichments?.mutation_assessor).toEqual({ status: 'unavailable' });
+    // E2: an unavailable result's source isn't listed (#48, #154), so dbPTM is listed only with PTMs available.
+    const sources = a.provenance.data_sources.map((d) => d.source);
+    expect(sources).not.toContain('Mutation Assessor');
+    expect(sources.includes('dbPTM')).toBe(a.enrichments?.ptms?.status !== 'unavailable');
     expect(a.warnings.filter((w) => w.startsWith('Upstream sent no'))).toEqual([
       'Upstream sent no Mutation Assessor data for this call, so it is unavailable here; that does not mean there is no record.',
     ]);
@@ -315,6 +333,8 @@ describe('annotateVariant on recorded responses', () => {
     expect(a.warnings.join(' ')).not.toContain('Upstream sent no');
     expect(a.enrichments?.ptms?.status).not.toBe('unavailable');
     expect(a.enrichments?.mutation_assessor).toEqual({ status: 'none_found' });
+    // E2 (#48): the "none found" rests on Mutation Assessor though upstream sent no block for it.
+    expect(a.provenance.data_sources.map((d) => d.source).slice(-2)).toEqual(['dbPTM', 'Mutation Assessor']);
   });
 
   it('says none found for hotspots, PTMs and Mutation Assessor on a GRCh38 intergenic variant, whose blocks upstream leaves out (A3, A4, Q6)', async () => {
@@ -322,6 +342,8 @@ describe('annotateVariant on recorded responses', () => {
     expect(a.transcript.transcript_id).toBeNull();
     expect(a.enrichments).toEqual({ hotspots: { status: 'none_found' }, ptms: { status: 'none_found' }, mutation_assessor: { status: 'none_found' } });
     expect(a.warnings.join(' ')).not.toContain('Upstream sent no');
+    // E2 (#48): each "none found" rests on its source though upstream sent no block for it.
+    expect(a.provenance.data_sources.map((d) => d.source)).toEqual(['Ensembl VEP', 'Cancer Hotspots', 'dbPTM', 'Mutation Assessor', '3D Hotspots']);
   });
 
   it('says none found for PTMs and Mutation Assessor on an intergenic variant, whose blocks upstream leaves out (A3, A4)', async () => {
@@ -329,6 +351,8 @@ describe('annotateVariant on recorded responses', () => {
     expect(a.enrichments?.ptms).toEqual({ status: 'none_found' });
     expect(a.enrichments?.mutation_assessor).toEqual({ status: 'none_found' });
     expect(a.enrichments?.population_frequency?.status).not.toBe('unavailable');
+    // E2 (#48): each "none found" rests on its source though upstream sent no block for it.
+    expect(a.provenance.data_sources.map((d) => d.source).slice(-3)).toEqual(['gnomAD, through MyVariant.info', 'dbPTM', 'Mutation Assessor']);
   });
 
   it('gives gnomAD exome and genome frequencies (A3)', async () => {
@@ -336,11 +360,11 @@ describe('annotateVariant on recorded responses', () => {
     expect(a.enrichments?.population_frequency).toMatchObject({ status: 'found', gnomad_exome: { allele_count: expect.any(Number) } });
   });
 
-  it('gives no record of ClinVar or hotspots for an intergenic variant, and lists only ClinVar beside VEP (A3, E2)', async () => {
+  it('gives no record of ClinVar or hotspots for an intergenic variant, and lists their sources (A3, E2)', async () => {
     const a = await annotate({ variant: '13:g.55000000G>A', genome_build: 'GRCh37', include: ['clinvar', 'hotspots'] });
     expect(a.enrichments).toEqual({ clinvar: { status: 'none_found' }, hotspots: { status: 'none_found' } });
-    // Upstream sends no hotspots block for it, so Cancer Hotspots isn't a source of this response.
-    expect(a.provenance.data_sources.map((d) => d.source)).toEqual(['Ensembl VEP', 'ClinVar']);
+    // Upstream sends no hotspots block for it, but "none found" rests on both hotspot datasets (#48).
+    expect(a.provenance.data_sources.map((d) => d.source)).toEqual(['Ensembl VEP', 'ClinVar', 'Cancer Hotspots', '3D Hotspots']);
   });
 
   it('adds no enrichment unless asked (A1)', async () => {

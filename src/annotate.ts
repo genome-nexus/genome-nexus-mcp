@@ -7,7 +7,7 @@ import { path, type Deadline, type GenomeNexusClient, type UpstreamPath } from '
 import type { Build, Config, IsoformSource } from './config.js';
 import { GnError } from './errors.js';
 import { isCoordinateInput, parseVariant, upstreamEntrezId, type VariantInput } from './input.js';
-import { INCLUDES, dataSources, enrichments, sentBlocks, upstreamFields, type DataSource, type Enrichments, type Include } from './enrich.js';
+import { INCLUDES, dataSources, enrichments, upstreamFields, type DataSource, type Enrichments, type Include } from './enrich.js';
 import { mayCrossCheck, mskccSummary, startCrossCheck, withCrossCheck } from './hotspots.js';
 import { num, record, text } from './fields.js';
 import { geneTranscript, threeLetter, type GeneTranscript } from './resolve.js';
@@ -281,7 +281,6 @@ async function annotate(
   const variantBody = genomic?.body ?? body;
   const mapped = includes.length > 0 ? enrichments(variantBody, build, includes, transcriptId, warnings) : null;
   let enriched: Enrichments | null = mapped !== null && clinvarUnsure ? { ...mapped, clinvar: { status: 'unavailable' } } : mapped;
-  const sent = sentBlocks(variantBody, includes).filter((i) => !(clinvarUnsure && i === 'clinvar'));
   // A5 starts before A8's reference request is awaited, so a late reference request doesn't hold it up.
   const facts = { variantType: text(summary['variantType']), ref: text(location['referenceAllele']), alt: text(location['variantAllele']) };
   const crossChecking = enriched === null ? null : startCrossCheck(client, build, enriched, { gene, selected, facts }, mskccForA5, deadline);
@@ -340,9 +339,8 @@ async function annotate(
           polyphen: num(selected['polyphenScore']) !== null || text(selected['polyphenPrediction']) !== null,
           alphamissense: num(alphaMissense['score']) !== null || text(alphaMissense['pathogenicity']) !== null,
         },
+        // E2: a source whose data this row doesn't report (an unavailable enrichment) isn't listed.
         enriched,
-        // E2: a source whose data this row doesn't report isn't listed.
-        enriched?.hotspots?.status === 'unavailable' ? sent.filter((i) => i !== 'hotspots') : sent,
         versionBody,
       ),
     },
