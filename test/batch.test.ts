@@ -903,7 +903,7 @@ describe('BatchReferences (A8)', () => {
     }
   });
 
-  it("restarts the quiet period when an attempt of a row that isn't late ends other than by timing out, while asks wait, and for no late row (A8)", async () => {
+  it("restarts the quiet period when progress reports an attempt for rows of which one isn't late, while asks wait, and for no late row alone (A8)", async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       const { refs, bodies } = answering(3, 100);
