@@ -263,6 +263,60 @@ describe('annotateVariant on recorded responses', () => {
     expect(a.enrichments?.mutation_assessor).toMatchObject({ status: 'found', protein_change: 'p.R273H', score: expect.any(Number) });
   });
 
+  // #48: upstream leaves out the mutation_assessor block for a missense change it scores. KRAS p.G12D is
+  // numbered alike on the mskcc (ENST00000311936) and uniprot (ENST00000256078) transcripts on both builds
+  // (A8's recorded reference request); as an SNV it is scored, as a two-base change giving the same p.G12D
+  // it gets no block.
+  it.each([
+    ['GRCh37', '12:g.25398284C>T', '12:g.25398283_25398284delinsGT'],
+    ['GRCh38', '12:g.25245350C>T', '12:g.25245349_25245350delinsGT'],
+  ] as const)('reports Mutation Assessor as unavailable for KRAS p.G12D from a two-base change on %s, which upstream scores from an SNV (A3, A4, Q6)', async (build, snv, dnv) => {
+    const scored = await annotate({ variant: snv, genome_build: build, include: ['ptms', 'mutation_assessor'] });
+    expect(scored.transcript.protein_change).toBe('p.G12D');
+    expect(scored.enrichments?.mutation_assessor).toMatchObject({ status: 'found', protein_change: 'p.G12D', score: expect.any(Number) });
+    expect(scored.warnings.join(' ')).not.toContain('Upstream sent no');
+    const missing = await annotate({ variant: dnv, genome_build: build, include: ['ptms', 'mutation_assessor'] });
+    expect(missing.transcript).toMatchObject({ transcript_id: 'ENST00000311936', protein_change: 'p.G12D', variant_classification: 'Missense_Mutation' });
+    expect(missing.enrichments?.mutation_assessor).toEqual({ status: 'unavailable' });
+    // Only the mutation_assessor block is missing; upstream sends ptms.
+    expect(missing.warnings.filter((w) => w.startsWith('Upstream sent no'))).toEqual([
+      'Upstream sent no Mutation Assessor data for this call, so it is unavailable here; that does not mean there is no record.',
+    ]);
+  });
+
+  // #48: a missense SNV on a transcript both isoform sources select (SMIM1, ENST00000444870, recorded on
+  // both builds) gets no mutation_assessor block. Whether Mutation Assessor itself has a score for it
+  // wasn't checked, so the missing block is unavailable, not "no score" (A4).
+  it.each([
+    ['GRCh37', '1:g.3691947C>A'],
+    ['GRCh38', '1:g.3775383C>A'],
+  ] as const)('reports Mutation Assessor as unavailable for SMIM1 p.Q4K on %s, whose block upstream leaves out (A3, A4, Q6)', async (build, variant) => {
+    const a = await annotate({ variant, genome_build: build, include: ['ptms', 'mutation_assessor'] });
+    expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000444870', protein_change: 'p.Q4K', variant_classification: 'Missense_Mutation' });
+    expect(a.enrichments?.mutation_assessor).toEqual({ status: 'unavailable' });
+    expect(a.warnings.filter((w) => w.startsWith('Upstream sent no'))).toEqual([
+      'Upstream sent no Mutation Assessor data for this call, so it is unavailable here; that does not mean there is no record.',
+    ]);
+  });
+
+  // #48: changes Mutation Assessor doesn't score, beyond the TP53 ones above: upstream sends ptms and no
+  // mutation_assessor block for a 3'UTR change and an in-frame insertion in KRAS. In a live probe GRCh38
+  // took about 31 s to answer the 3'UTR change with ptms requested, past the default 30 s per request
+  // (E5), so these calls allow each request longer (the call's 60 s budget is this file's).
+  it.each([
+    ["3'UTR", 'GRCh37', '12:g.25362679A>C', "3'UTR"],
+    ["3'UTR", 'GRCh38', '12:g.25209745A>C', "3'UTR"],
+    ['in-frame insertion (p.G13dup)', 'GRCh37', '12:g.25398282_25398283insACC', 'In_Frame_Ins'],
+    ['in-frame insertion (p.G13dup)', 'GRCh38', '12:g.25245348_25245349insACC', 'In_Frame_Ins'],
+  ] as const)('gets a ptms block and no Mutation Assessor score for a KRAS %s change on %s (A3, A4, Q6)', async (_kind, build, variant, classification) => {
+    const slow = { GENOME_NEXUS_TIMEOUT_MS: '55000' };
+    const a = await annotate({ variant, genome_build: build, include: ['ptms', 'mutation_assessor'] }, slow);
+    expect(a.transcript).toMatchObject({ transcript_id: 'ENST00000311936', variant_classification: classification });
+    expect(a.warnings.join(' ')).not.toContain('Upstream sent no');
+    expect(a.enrichments?.ptms?.status).not.toBe('unavailable');
+    expect(a.enrichments?.mutation_assessor).toEqual({ status: 'none_found' });
+  });
+
   it('says none found for hotspots, PTMs and Mutation Assessor on a GRCh38 intergenic variant, whose blocks upstream leaves out (A3, A4, Q6)', async () => {
     const a = await annotate({ variant: '13:g.55000000G>A', genome_build: 'GRCh38', include: ['hotspots', 'ptms', 'mutation_assessor'] });
     expect(a.transcript.transcript_id).toBeNull();
