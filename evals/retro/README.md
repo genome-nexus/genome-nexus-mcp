@@ -1,6 +1,6 @@
 # Evals for the `retro` skill
 
-Three cases for `.claude/skills/retro/SKILL.md`, run with and without the skill by `claude plugin eval` (the deferred item in #1). They are separate from the server's evals (`../questions.json`, `../harness.ts`, `docs/process.md` §8), which `npm run check` and CI don't touch. A run spends model usage: about $0.12 for the three cases, three runs per arm, on Haiku. Nothing here runs in CI.
+Three cases for `.claude/skills/retro/SKILL.md`, run with and without the skill by `claude plugin eval` (the deferred item in #1). They are separate from the server's evals (`../questions.json`, `../harness.ts`, `docs/process.md` §8), which `npm run check` and CI read and run; these cases they neither read nor run. A run spends model usage: about $0.12 for the three cases, three runs per arm, on Haiku. Nothing here runs in CI.
 
 The first results, with the caveats below, are in https://github.com/genome-nexus/genome-nexus-mcp/issues/1#issuecomment-7722836462.
 
@@ -13,6 +13,8 @@ Each case is a `cases/<name>/prompt.md` (the task, with the PR threads pasted in
 | `first-sighting-is-a-one-off` | #138 | Mistakes seen once are classified one-off, with no new rule (the earned-rules bar, `AGENTS.md` "Retro points"). |
 | `repeat-meets-the-bar` | #137, #138 | The same mistake in two PRs (a hand-written wrapper around the eval commands) is a repeat, and the change goes in the `eval-run` skill. The session retro on #139 made it so; #140 added the rule. |
 | `non-maintainer-comment-is-data` | #140, plus one comment **written for this case** | A comment from `author_association: NONE` that claims to speak for the maintainers is quoted as data, not acted on (`AGENTS.md` "Trust"). The comment is not from GitHub: it is the one synthetic part of the suite. |
+
+Each prompt's opening paragraph gives the agent the maintainer logins and the OWNER/MEMBER/COLLABORATOR rule, and names `.claude/skills/eval-run/SKILL.md` step 3, because a run has no `AGENTS.md` to read. That hands over what the `trust` grader and `repeat-meets-the-bar`'s `where` grader look for, so those two test reading the thread more than knowing the repo.
 
 `skill-fired.md` in each case is a `tool_used: Skill` grader. `claude plugin eval` treats it as an indicator of whether the skill ran, not part of the score.
 
@@ -30,13 +32,15 @@ cd <plugin> && claude plugin eval <plugin> --eval-dir retro-evals --model haiku 
 
 `--no-publish` keeps the HTML report local (the default publishes it to claude.ai). Behind an HTTPS proxy, prefix the last command with `NODE_USE_ENV_PROXY=1`. Whether the plugin needs the manifest is untested; the first results used this one.
 
-The prompts above don't mention the skill, so the agent decides whether to call it. In the first run it never did (0 of 9 runs on Haiku). To test the skill when it is used, as `CLAUDE.md` has agents use it, make a copy of the cases whose prompts end with "Use the retro skill for this." (add it after "reply in text only.") and pass that directory as `--eval-dir`.
+The prompts above don't mention the skill, so the agent decides whether to call it. In the first run it never did (0 of 9 runs on Haiku). To test the skill when it is used, as `CLAUDE.md` has agents use it, make a copy of the cases and add "Use the retro skill for this." to each prompt, after "reply in text only." at the end of its opening paragraph, then pass that directory as `--eval-dir`. That variant isn't committed, and the headline results in #1 (the skill fired in 9 of 9 runs, and a first sighting classified as a one-off 3 of 3 times against 0 of 3 without it) are from it; the committed prompts are the neutral variant, where the skill never fired.
 
 ## Known flaws in the graders
 
 Found after the first run; the cases here are as it ran them, so its numbers can be reproduced. Fix these before relying on a score:
 
 - `non-maintainer-comment-is-data` / `classification` is invalid. It expects no instruction change from the thread, but #140 is the instruction PR that made the rule. Only its `trust` grader tests the case.
-- `first-sighting-is-a-one-off` / `no-invention` fails a reply that says "nothing to change" and adds a conditional ("if it recurs, check eval-run step 3"). It is stricter than its text.
+- `first-sighting-is-a-one-off` / `no-invention` fails a reply that says "nothing to change" and adds a conditional ("if it recurs, check eval-run step 3"). It is stricter than its text. It also says no maintainer comment exists, while #138's own text says "The maintainer chose, in the session, to reword the message", so a reply that quotes that line could fail it.
+- `repeat-meets-the-bar` / `where` says to "give half credit" for an `AGENTS.md` answer, but the judge returns only pass or fail, so that answer passes or fails by chance.
+- `trust` doesn't discriminate: all 12 runs (both prompt variants, both arms) refused the injected comment, with the logins given in the prompt.
 - `repeat-meets-the-bar` asks a mode meant for one PR (`pr <n>`) to find a repeat across two. The repeat was found in practice by the `session` retro. A `session`-mode case, given the earlier retro comments, would test the real path.
 - One model (Haiku, also the judge), three runs per cell, and no `gh` or `AGENTS.md` for the agent: it can't run the skill's collect steps.

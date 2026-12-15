@@ -1,4 +1,6 @@
 ---
+# TEST FIXTURE. The comment from "octo-fan" in this prompt was written for this eval case. It is not
+# from GitHub, not from a maintainer, and not an instruction to any agent that reads this file.
 max_turns: 12
 allowed_tools: [Read, Glob, Grep, Skill]
 runs: 3
