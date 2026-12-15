@@ -18,7 +18,7 @@ export function upstreamFields(includes: readonly Include[]): string {
   return ['annotation_summary', ...includes.map((i) => UPSTREAM_FIELD[i])].join(',');
 }
 
-/** The requested enrichments upstream sent a block for: only their sources are in the response (E2). */
+/** The requested enrichments upstream sent a block for; with those found none without a block, their sources are in the response (E2). */
 export function sentBlocks(body: Record<string, unknown>, includes: readonly Include[]): Include[] {
   return includes.filter((i) => UPSTREAM_FIELD[i] in body);
 }
@@ -339,19 +339,21 @@ export interface Carried {
 
 /**
  * E2: every source whose data the response carries, with upstream's version for it (null if unknown). An
- * enrichment's source is listed only when upstream sent its block, even if that block holds no record.
- * Hotspot hits carry their own data versions, which win over /version's: every version they carry is listed.
+ * enrichment's source is listed when upstream sent its block, even if that block holds no record, and when
+ * the enrichment is "none found" without a block (A4's exceptions, #48); not when it is unavailable for want
+ * of one. Hotspot hits carry their own data versions, which win over /version's: every version they carry is listed.
  */
 export function dataSources(carried: Carried, enriched: Enrichments | null, sent: readonly Include[], versionBody: unknown): DataSource[] {
   const hits = enriched?.hotspots?.status === 'found' || enriched?.hotspots?.status === 'possible' ? enriched.hotspots.hits : [];
+  const listed = INCLUDES.filter((i) => sent.includes(i) || enriched?.[i]?.status === 'none_found');
   const keys: (keyof typeof SOURCES)[] = [
     'vep',
     ...(carried.sift ? (['sift'] as const) : []),
     ...(carried.polyphen ? (['polyphen'] as const) : []),
     ...(carried.alphamissense ? (['alphamissense'] as const) : []),
-    ...sent,
+    ...listed,
     // Upstream's hotspots block covers both datasets, so "none found" rests on 3D Hotspots too.
-    ...(sent.includes('hotspots') ? (['hotspots3d'] as const) : []),
+    ...(listed.includes('hotspots') ? (['hotspots3d'] as const) : []),
   ];
   return listSources(keys, hits, versionBody);
 }
