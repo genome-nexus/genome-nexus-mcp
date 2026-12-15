@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { classify, format, parseArgs, parseNumstat, prSize, tally } from '../scripts/pr-size.mjs';
+import { withoutGitEnv } from './support/git-env.mjs';
 
 describe('classify', () => {
   it.each([
@@ -155,15 +156,14 @@ describe('prSize on a git repository', () => {
   afterAll(() => rmSync(repo, { recursive: true, force: true }));
   // Isolated from the user's git config (signing, identity) and from any GIT_DIR or GIT_WORK_TREE
   // in the environment (a git hook sets them), so every git call, prSize's too, stays in this repo.
-  const env = {
-    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))),
+  const env = withoutGitEnv({
     GIT_CONFIG_GLOBAL: '/dev/null',
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_AUTHOR_NAME: 'test',
     GIT_AUTHOR_EMAIL: 'test@example.invalid',
     GIT_COMMITTER_NAME: 'test',
     GIT_COMMITTER_EMAIL: 'test@example.invalid',
-  };
+  });
   const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, env, encoding: 'utf8' });
   const write = (path: string, content: string | Buffer) => {
     mkdirSync(dirname(join(repo, path)), { recursive: true });
