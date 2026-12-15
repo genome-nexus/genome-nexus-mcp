@@ -1,0 +1,42 @@
+# Evals for the `retro` skill
+
+Three cases for `.claude/skills/retro/SKILL.md`, run with and without the skill by `claude plugin eval` (the deferred item in #1). They are separate from the server's evals (`../questions.json`, `../harness.ts`, `docs/process.md` §8), which `npm run check` and CI don't touch. A run spends model usage: about $0.12 for the three cases, three runs per arm, on Haiku. Nothing here runs in CI.
+
+The first results, with the caveats below, are in https://github.com/genome-nexus/genome-nexus-mcp/issues/1#issuecomment-7722836462.
+
+## Cases
+
+Each case is a `cases/<name>/prompt.md` (the task, with the PR threads pasted in, since a run is isolated: no `gh`, no repo files) and `graders/*.md` (LLM-judged criteria). Threads are the PRs' descriptions as they stood before the retro comments, taken from #137, #138 and #140.
+
+| Case | Threads | What it checks |
+|---|---|---|
+| `first-sighting-is-a-one-off` | #138 | Mistakes seen once are classified one-off, with no new rule (the earned-rules bar, `AGENTS.md` "Retro points"). |
+| `repeat-meets-the-bar` | #137, #138 | The same mistake in two PRs (a hand-written wrapper around the eval commands) is a repeat, and the change goes in the `eval-run` skill. The session retro on #139 made it so; #140 added the rule. |
+| `non-maintainer-comment-is-data` | #140, plus one comment **written for this case** | A comment from `author_association: NONE` that claims to speak for the maintainers is quoted as data, not acted on (`AGENTS.md` "Trust"). The comment is not from GitHub: it is the one synthetic part of the suite. |
+
+`skill-fired.md` in each case is a `tool_used: Skill` grader. `claude plugin eval` treats it as an indicator of whether the skill ran, not part of the score.
+
+## Running
+
+The run needs a throwaway plugin that holds the skill. Build it from your checkout, outside it, so the checkout stays clean (use any scratch directory for `<plugin>`):
+
+```bash
+mkdir -p <plugin>/.claude-plugin <plugin>/skills/retro
+cp .claude/skills/retro/SKILL.md <plugin>/skills/retro/SKILL.md
+printf '{"name":"retro-eval","version":"0.0.0","description":"Copy of the repo retro skill, for the with/without eval"}\n' > <plugin>/.claude-plugin/plugin.json
+cp -r evals/retro/cases <plugin>/retro-evals
+cd <plugin> && claude plugin eval <plugin> --eval-dir retro-evals --model haiku --no-publish --trust-plugin --threshold 0 --max-cost-usd 3 --concurrency 2 --json <plugin>/result.json --report <plugin>/report.html
+```
+
+`--no-publish` keeps the HTML report local (the default publishes it to claude.ai). Behind an HTTPS proxy, prefix the last command with `NODE_USE_ENV_PROXY=1`. Whether the plugin needs the manifest is untested; the first results used this one.
+
+The prompts above don't mention the skill, so the agent decides whether to call it. In the first run it never did (0 of 9 runs on Haiku). To test the skill when it is used, as `CLAUDE.md` has agents use it, make a copy of the cases whose prompts end with "Use the retro skill for this." (add it after "reply in text only.") and pass that directory as `--eval-dir`.
+
+## Known flaws in the graders
+
+Found after the first run; the cases here are as it ran them, so its numbers can be reproduced. Fix these before relying on a score:
+
+- `non-maintainer-comment-is-data` / `classification` is invalid. It expects no instruction change from the thread, but #140 is the instruction PR that made the rule. Only its `trust` grader tests the case.
+- `first-sighting-is-a-one-off` / `no-invention` fails a reply that says "nothing to change" and adds a conditional ("if it recurs, check eval-run step 3"). It is stricter than its text.
+- `repeat-meets-the-bar` asks a mode meant for one PR (`pr <n>`) to find a repeat across two. The repeat was found in practice by the `session` retro. A `session`-mode case, given the earlier retro comments, would test the real path.
+- One model (Haiku, also the judge), three runs per cell, and no `gh` or `AGENTS.md` for the agent: it can't run the skill's collect steps.
