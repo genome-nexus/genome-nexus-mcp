@@ -3,6 +3,17 @@ import type { IsoformSource } from './config.js';
 import { GnError } from './errors.js';
 import { record, text } from './fields.js';
 
+/** Why a late batch row's reference isn't checked (A8), or A5's mskcc summary isn't there. */
+export const LATE = "the batch stopped waiting for this variant's reference before it finished";
+
+/** A8: a late batch row's ask: no reference request is sent for it. */
+export class LateReference extends Error {
+  constructor() {
+    super(LATE);
+    this.name = 'LateReference';
+  }
+}
+
 /** Starts A8's warning when only the position differs; other warnings key off it. */
 const NUMBERING_DIFFERS = 'Protein numbering differs between isoforms';
 
@@ -27,13 +38,16 @@ export async function numberingWarning(
   fetchReference: (source: IsoformSource) => Promise<unknown>,
   isoform: IsoformSource,
   selected: ReferenceIds,
-): Promise<{ readonly note: string | null; readonly other: Reference | null }> {
+): Promise<{ readonly note: string | null; readonly other: Reference | null; readonly late?: boolean }> {
   const reference: IsoformSource = isoform === 'uniprot' ? 'mskcc' : 'uniprot';
   const named = reference === 'uniprot' ? "the uniprot transcript (upstream's default)" : 'the mskcc transcript';
   let body: Record<string, unknown>;
   try {
     body = record(await fetchReference(reference));
   } catch (e) {
+    if (e instanceof LateReference) {
+      return { note: selected.proteinChange === null ? null : `Protein numbering wasn't checked against ${named}: ${LATE}.`, other: null, late: true };
+    }
     if (!(e instanceof GnError)) throw e;
     const why = e.code === 'UPSTREAM_TIMEOUT' ? "that request didn't finish in time" : 'that request failed';
     return { note: selected.proteinChange === null ? null : `Protein numbering wasn't checked against ${named}: ${why}.`, other: null };
@@ -62,7 +76,7 @@ export function batchReference(
   selected: ReferenceIds | null,
   variant: string | null,
   isoform: IsoformSource,
-): Promise<{ readonly note: string | null; readonly other: Reference | null }> | null {
+): Promise<{ readonly note: string | null; readonly other: Reference | null; readonly late?: boolean }> | null {
   if (selected === null) return null;
   if (variant === null) {
     const named = isoform === 'uniprot' ? 'the mskcc transcript' : "the uniprot transcript (upstream's default)";

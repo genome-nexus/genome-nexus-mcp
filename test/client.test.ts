@@ -117,6 +117,37 @@ describe('GenomeNexusClient', () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("calls the deadline's settled for each attempt that's answered or fails to connect, and not for one that times out or a request refused before it's sent (A8)", async () => {
+    const counted = (): { deadline: Deadline; count: () => number } => {
+      let n = 0;
+      return { deadline: { ...call(), settled: () => n++ }, count: () => n };
+    };
+    // [steps, attempts, settled]: answered at once; answered on the retry; a status twice; a status, then a
+    // timeout (50 ms); timed out twice; failed to connect twice; rate-limited (no retry).
+    const cases: [Step[], number, number][] = [
+      [[json({})], 1, 1],
+      [[json({}, 503), json({})], 2, 2],
+      [[json({}, 503)], 2, 2],
+      [[json({}, 503), 'hang'], 2, 1],
+      [['hang'], 2, 0],
+      [[new TypeError('fetch failed')], 2, 2],
+      [[json({}, 429)], 1, 1],
+    ];
+    for (const [steps, attempts, settled] of cases) {
+      const { fn, calls } = fakeFetch(...steps);
+      const { deadline, count } = counted();
+      await client(fn).request('GRCh37', { path: path`/version` }, deadline).catch(() => null);
+      expect([calls.length, count()]).toEqual([attempts, settled]);
+    }
+    // Refused before it's sent: a disabled build, and a slot wait cut short by a deadline already past (A12).
+    const { fn, calls } = fakeFetch(json({}));
+    const disabled = counted();
+    await client(fn, { GENOME_NEXUS_BASE_URL_GRCH38: 'disabled' }).request('GRCh38', { path: path`/version` }, disabled.deadline).catch(() => null);
+    const past = counted();
+    await client(fn).request('GRCh37', { path: path`/version` }, { ...past.deadline, signal: AbortSignal.abort(), limit: new Limiter(1) }).catch(() => null);
+    expect([calls.length, disabled.count(), past.count()]).toEqual([0, 0, 0]);
+  });
+
   it('asks for JSON, which spec I7 relies on (F24)', async () => {
     const { fn, calls } = fakeFetch(json({}));
     await client(fn).request('GRCh37', { path: path`/version` }, call());
