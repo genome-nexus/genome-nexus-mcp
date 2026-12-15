@@ -574,7 +574,10 @@ describe('annotate_variants_batch protein numbering (A8)', () => {
       return Promise.resolve(json([]));
     });
     const r = await batch({ variants: ['7:g.1A>T', '7:g.2A>T'], genome_build: 'GRCh37', isoform_source: 'uniprot', include: ['hotspots'] }, {}, fetch);
-    expect(r.rows.map((row) => row.status)).toEqual(['annotated', 'annotated']);
+    expect(r.rows.map((row) => [row.status, row.error])).toEqual([
+      ['annotated', null],
+      ['annotated', null],
+    ]);
     // Annotation requests only: A5 also posts each row's selected transcript for its hotspots.
     expect(calls.filter((c) => c.method === 'POST' && new URL(c.url).pathname.startsWith('/annotation')).map((c) => [new URL(c.url).searchParams.get('isoformOverrideSource'), c.body])).toEqual([
       ['uniprot', ['7:g.1A>T', '7:g.2A>T']],
@@ -631,6 +634,35 @@ describe('annotate_variants_batch protein numbering (A8)', () => {
       // One reference request either way: none for the late row.
       expect(calls.filter((c) => new URL(c.url).searchParams.get('isoformOverrideSource') === 'uniprot')).toHaveLength(1);
     }
+  });
+  it("gives A5 no mskcc summary for a late row, and says why (A5, A8)", async () => {
+    // uniprot selected, with hotspots: the reference request is mskcc's, and A5 compares on its summary too. The
+    // gene row's two requests take 600 ms each, past the 1 s wait; the cross-check's own requests find nothing.
+    const none = (v: string) => ({ ...annotated(v), hotspots: { annotation: [] } });
+    const fetch: FetchLike = async (url, init) => {
+      const u = new URL(url);
+      const p = decodeURIComponent(u.pathname);
+      if (p.startsWith('/ensembl/canonical-transcript/') || p.startsWith('/annotation/ENSP1:')) await new Promise((resolve) => setTimeout(resolve, 600));
+      if (p.startsWith('/ensembl/canonical-transcript/')) return json({ transcriptId: 'ENST1', proteinId: 'ENSP1', hugoSymbols: ['BRAF'] });
+      if (p.startsWith('/annotation/ENSP1:')) return json({ ...none('x'), hgvsg: null, annotation_summary: { ...annotated('x').annotation_summary, genomicLocation: { chromosome: '7', start: 9, end: 9, referenceAllele: 'A', variantAllele: 'T' } } });
+      if (init.method === 'POST' && p === '/annotation') return json((JSON.parse(String(init.body)) as string[]).map((v) => none(v)));
+      if (p === '/version') return json({});
+      // I5 verifies the HGVS-g it built for the gene row.
+      if (p.startsWith('/annotation/7:g.')) return json(none(p.replace('/annotation/', '')));
+      return json([]);
+    };
+    const r = await batch({ variants: ['7:g.1A>T', 'BRAF V600E'], genome_build: 'GRCh37', isoform_source: 'uniprot', include: ['hotspots'] }, { GENOME_NEXUS_TIMEOUT_MS: '1000' }, fetch);
+    const late = "this variant finished after the batch's reference request was sent";
+    expect(r.rows.map((row) => [row.status, row.error])).toEqual([
+      ['annotated', null],
+      ['annotated', null],
+    ]);
+    expect(r.rows[0]?.annotation?.warnings.filter((w) => w.includes(late))).toEqual([]);
+    expect(r.rows[1]?.annotation?.warnings).toEqual([
+      `Protein numbering wasn't checked against the mskcc transcript: ${late}.`,
+      `Upstream's hotspot annotation found none, and the cross-check could compare this variant only on the mskcc transcript, which wasn't available (it wasn't requested: ${late}), so hotspots are unavailable for this call.`,
+    ]);
+    expect(r.rows[1]?.annotation?.enrichments?.hotspots).toEqual({ status: 'unavailable' });
   });
 });
 

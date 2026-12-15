@@ -288,7 +288,7 @@ async function annotate(
   const reference = await (options.reference === undefined ? single : batchReference(options.reference, referenceFor(body), (genomic !== null ? genomic.hgvsg : text(body['hgvsg'])) ?? annotationQuery(input, resolved), isoform));
   if (reference?.note != null) warnings.push(reference.note);
   if (enriched !== null) {
-    enriched = await withCrossCheck(build, enriched, { gene, selected, facts, mskcc: mskccForA5 ? mskccSummary(reference?.other ?? null, gene) : null }, crossChecking, warnings);
+    enriched = await withCrossCheck(build, enriched, { gene, selected, facts, mskcc: mskccForA5 ? mskccSummary(reference?.other ?? null, gene, reference?.late === true) : null }, crossChecking, warnings);
   }
 
   return {

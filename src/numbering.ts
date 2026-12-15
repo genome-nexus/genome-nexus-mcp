@@ -3,6 +3,9 @@ import type { IsoformSource } from './config.js';
 import { GnError } from './errors.js';
 import { record, text } from './fields.js';
 
+/** Why a late batch row's reference isn't checked (A8), or A5's mskcc summary isn't there. */
+export const LATE = "this variant finished after the batch's reference request was sent";
+
 /** A8: a batch row that finished after the batch's reference request was sent, so none is sent for it. */
 export class LateReference extends Error {
   constructor() {
@@ -35,7 +38,7 @@ export async function numberingWarning(
   fetchReference: (source: IsoformSource) => Promise<unknown>,
   isoform: IsoformSource,
   selected: ReferenceIds,
-): Promise<{ readonly note: string | null; readonly other: Reference | null }> {
+): Promise<{ readonly note: string | null; readonly other: Reference | null; readonly late?: boolean }> {
   const reference: IsoformSource = isoform === 'uniprot' ? 'mskcc' : 'uniprot';
   const named = reference === 'uniprot' ? "the uniprot transcript (upstream's default)" : 'the mskcc transcript';
   let body: Record<string, unknown>;
@@ -43,7 +46,7 @@ export async function numberingWarning(
     body = record(await fetchReference(reference));
   } catch (e) {
     if (e instanceof LateReference) {
-      return { note: selected.proteinChange === null ? null : `Protein numbering wasn't checked against ${named}: this variant finished after the batch's reference request was sent.`, other: null };
+      return { note: selected.proteinChange === null ? null : `Protein numbering wasn't checked against ${named}: ${LATE}.`, other: null, late: true };
     }
     if (!(e instanceof GnError)) throw e;
     const why = e.code === 'UPSTREAM_TIMEOUT' ? "that request didn't finish in time" : 'that request failed';
@@ -73,7 +76,7 @@ export function batchReference(
   selected: ReferenceIds | null,
   variant: string | null,
   isoform: IsoformSource,
-): Promise<{ readonly note: string | null; readonly other: Reference | null }> | null {
+): Promise<{ readonly note: string | null; readonly other: Reference | null; readonly late?: boolean }> | null {
   if (selected === null) return null;
   if (variant === null) {
     const named = isoform === 'uniprot' ? 'the mskcc transcript' : "the uniprot transcript (upstream's default)";

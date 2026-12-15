@@ -8,6 +8,7 @@ import { GRCH38_HOTSPOTS_MISSED, hotspots, type Enrichments, type HotspotHit, ty
 import { GnError } from './errors.js';
 import { num, record, text } from './fields.js';
 import { UPSTREAM_SYMBOL, UPSTREAM_TRANSCRIPT_ID } from './input.js';
+import { LATE } from './numbering.js';
 
 type Kind = 'missense' | 'splice' | 'inframe';
 
@@ -240,8 +241,9 @@ export const mayCrossCheck = (body: Record<string, unknown>, gene: string | null
 /** The `mskcc` transcript's summary for A5: given, not needed (null), or missing, with why. */
 export type MskccSummary = Record<string, unknown> | null | { readonly missing: string };
 
-/** The `mskcc` summary A5 compares, from A8's reference request (`other`), when uniprot is selected. */
-export function mskccSummary(other: { readonly gene: string | null; readonly summary: Record<string, unknown> } | null, gene: string | null): MskccSummary {
+/** The `mskcc` summary A5 compares, from A8's reference request (`other`), when uniprot is selected; none was sent for a late batch row (A8). */
+export function mskccSummary(other: { readonly gene: string | null; readonly summary: Record<string, unknown> } | null, gene: string | null, late = false): MskccSummary {
+  if (late) return { missing: `it wasn't requested: ${LATE}` };
   if (other === null) return { missing: "its annotation request failed or didn't finish in time" };
   if (other.gene !== gene) return { missing: `upstream annotates the variant on it in another gene, ${other.gene ?? 'unnamed'}` };
   return other.summary;
