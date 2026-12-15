@@ -168,8 +168,9 @@ function parseQuery(query: string): GeneInput {
 }
 
 /**
- * I3's last filter: search's candidate, annotated as genomic HGVS, as a candidate when upstream gives `change` on
- * the selected transcript; else why it is left out. A candidate upstream can't annotate fails the call.
+ * I3's HGVS p. filter, checked again on upstream's own annotation: search's candidate, annotated as genomic
+ * HGVS, as a candidate when upstream gives `change` on the selected transcript; else why it is left out. A
+ * candidate upstream can't annotate fails the call.
  */
 async function checkCandidate(
   client: GenomeNexusClient,

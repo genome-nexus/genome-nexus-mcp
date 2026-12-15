@@ -27,14 +27,18 @@ const noUpstream: FetchLike = () => Promise.reject(new Error('called upstream'))
 
 /**
  * A fake upstream for gene G, whose mskcc transcript ENST1 (protein ENSP1) can't resolve p.Q61H, and whose search
- * gives `hits`; each genomic annotation answers from `genomic`, keyed by HGVS-g.
+ * gives `hits` (an HGVS-g, with ENSP1:p.Gln61His, or an HGVS-g and its HGVS p. list); each genomic annotation
+ * answers from `genomic`, keyed by HGVS-g.
  */
-function searchFake(hits: readonly string[], genomic: Readonly<Record<string, Record<string, unknown> | 'fail'>>): FetchLike {
+function searchFake(hits: readonly (string | readonly [string, readonly string[]])[], genomic: Readonly<Record<string, Record<string, unknown> | 'fail'>>): FetchLike {
   return (url) => {
     const u = new URL(url);
     if (u.pathname === '/version') return Promise.resolve(json({}));
     if (u.pathname.startsWith('/ensembl/canonical-transcript/')) return Promise.resolve(json({ transcriptId: 'ENST1', proteinId: 'ENSP1', hugoSymbols: ['G'] }));
-    if (u.pathname === '/search') return Promise.resolve(json([{ results: hits.map((variant) => ({ variant, hgvsp: ['ENSP1:p.Gln61His'] })) }]));
+    if (u.pathname === '/search') {
+      const results = hits.map((h) => (typeof h === 'string' ? { variant: h, hgvsp: ['ENSP1:p.Gln61His'] } : { variant: h[0], hgvsp: h[1] }));
+      return Promise.resolve(json([{ results }]));
+    }
     const id = decodeURIComponent(u.pathname.replace('/annotation/', ''));
     if (id.startsWith('ENSP1:')) return Promise.resolve(json({ successfully_annotated: false, errorMessage: 'Could not uniquely determine nucleotide change' }));
     const g = genomic[id];
@@ -184,6 +188,30 @@ describe('find_variants on answers no recording shows', () => {
       'Search also gave 1:g.100C>G, which upstream annotates as p.Q61D on ENST1, so it is left out.',
       'Genome Nexus\'s answer for ENSP1:p.Gln61His was: "Could not uniquely determine nucleotide change"',
     ]);
+  });
+
+  // #143: I3 keeps the candidates that cause the change before it prefers SNVs. Faked: no live keyword was found
+  // whose search gives an SNV causing another change beside a longer change causing the queried one (30 "GENE p.X123Y"
+  // keywords probed live on each build, stops and multi-nucleotide changes among them, on 2026-12-15).
+  const stop = { hgvspShort: 'p.Q61*', hgvsp: 'p.Gln61Ter' };
+  it('gives a deletion that causes the change when the only SNV search gives causes another (I3, A15, #143)', async () => {
+    const fetch = searchFake([['1:g.100C>A', ['ENSP1:p.Gln61Lys']], ['1:g.99_100del', ['ENSP1:p.Gln61Ter']]], { '1:g.99_100del': stop });
+    const r = await find({ query: 'G Q61*', genome_build: 'GRCh37' }, {}, fetch);
+    expect([r.found_by, r.candidates.map((c) => c.hgvsg), r.note]).toEqual(['search', ['1:g.99_100del'], null]);
+  });
+
+  it('gives every deletion that causes the change, sorted, when the only SNV search gives causes another (I3, A15, #143)', async () => {
+    const hits = [['1:g.99_100del', ['ENSP1:p.Gln61Ter']], ['1:g.100C>A', ['ENSP1:p.Gln61Lys']], ['1:g.97_98del', ['ENSP1:p.Gln61Ter']]] as const;
+    const r = await find({ query: 'G Q61*', genome_build: 'GRCh37' }, {}, searchFake(hits, { '1:g.97_98del': stop, '1:g.99_100del': stop }));
+    expect([r.found_by, r.candidates.map((c) => c.hgvsg)]).toEqual(['search', ['1:g.97_98del', '1:g.99_100del']]);
+  });
+
+  it('gives only the SNV when an SNV and a deletion both cause the change, and an empty list when neither does (I3, E9, #143)', async () => {
+    const both = await find({ query: 'G Q61*', genome_build: 'GRCh37' }, {}, searchFake([['1:g.100C>T', ['ENSP1:p.Gln61Ter']], ['1:g.99_100del', ['ENSP1:p.Gln61Ter']]], { '1:g.100C>T': stop, '1:g.99_100del': stop }));
+    expect(both.candidates.map((c) => c.hgvsg)).toEqual(['1:g.100C>T']);
+    const neither = await find({ query: 'G Q61*', genome_build: 'GRCh37' }, {}, searchFake([['1:g.100C>A', ['ENSP1:p.Gln61Lys']], ['1:g.99_100del', ['ENSP2:p.Gln61Ter']]], {}));
+    expect(neither).toMatchObject({ candidates: [], found_by: null });
+    expect(neither.note).toContain('and search gave none.');
   });
 
   it("fails with UPSTREAM_ERROR when upstream can't annotate a search candidate, rather than leaving it out", async () => {
