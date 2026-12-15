@@ -91,7 +91,7 @@ export async function annotateBatch(client: GenomeNexusClient, config: Config, a
   let versionBody: Promise<unknown> | undefined;
   const versionOnce = (): Promise<unknown> => (versionBody ??= version(client, build, deadline));
   // A8: every row's reference comes from the batch's one reference request.
-  const refs = new BatchReferences(client, build, args.variants.length, deadline);
+  const refs = new BatchReferences(client, build, args.variants.length, deadline, config.timeoutMs);
   const options = (index: number): AnnotateOptions => ({ diagnose: false, version: versionOnce(), reference: (variant, source) => refs.request(index, variant, source) });
   // A row's result, once final: the reference request no longer waits for it.
   const final = (row: BatchRow): BatchRow => (refs.finished(row.index), row);

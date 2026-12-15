@@ -582,6 +582,56 @@ describe('annotate_variants_batch protein numbering (A8)', () => {
     ]);
     expect(calls.filter((c) => c.method === 'GET' && decodeURIComponent(new URL(c.url).pathname).startsWith('/annotation/7:g.'))).toEqual([]);
   });
+  // The gene row (BRAF V600E) takes two requests, each answering after `ms`; the genomic rows ask for their
+  // reference at once. GENOME_NEXUS_TIMEOUT_MS is 1 s, so the reference request waits at most 1 s for the gene row.
+  const slowGene = (ms: number | 'hang', events: string[]): FetchLike => {
+    const inner = a8Fake();
+    return async (url, init) => {
+      const u = decodeURIComponent(new URL(url).pathname);
+      const gene = u.startsWith('/ensembl/canonical-transcript/') || u.startsWith('/annotation/ENSP1:');
+      if (gene) {
+        if (ms === 'hang') return new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(new Error('aborted'))));
+        await new Promise((resolve) => setTimeout(resolve, ms));
+      }
+      if (new URL(url).searchParams.get('isoformOverrideSource') === 'uniprot') events.push(`reference request ${String(init.body)}`);
+      const res = await inner(url, init);
+      if (u.startsWith('/annotation/ENSP1:')) events.push('gene row annotated');
+      return res;
+    };
+  };
+  const LATE = "Protein numbering wasn't checked against the uniprot transcript (upstream's default): this variant finished after the batch's reference request was sent.";
+
+  it('sends the reference request for the ready rows once GENOME_NEXUS_TIMEOUT_MS has passed, so a hung row leaves the others checked (A8, A13)', async () => {
+    const events: string[] = [];
+    const r = await batch({ variants: ['7:g.1A>T', 'BRAF V600E', '7:g.2A>T'], genome_build: 'GRCh37' }, { GENOME_NEXUS_TIMEOUT_MS: '1000', GENOME_NEXUS_BATCH_TIMEOUT_MS: '1500' }, slowGene('hang', events));
+    expect(r.rows.map((row) => [row.status, row.error?.code ?? null, row.annotation?.warnings.at(-1) ?? null])).toEqual([
+      ['annotated', null, NUMBERING],
+      ['error', 'UPSTREAM_TIMEOUT', null],
+      ['annotated', null, NUMBERING],
+    ]);
+    expect(events).toEqual(['reference request ["7:g.1A>T","7:g.2A>T"]']);
+  });
+
+  it('returns a row that finishes after the reference request went out with its numbering unchecked, and one that finishes within GENOME_NEXUS_TIMEOUT_MS checked (A8)', async () => {
+    for (const [ms, expected] of [
+      // 2 x 400 ms: the gene row asks before the bound, and goes in the one request.
+      [400, { warning: NUMBERING, events: ['gene row annotated', 'reference request ["7:g.1A>T","7:g.9A>T","7:g.2A>T"]'] }],
+      // 2 x 600 ms: the bound passes first; the request carries the genomic rows only, and the gene row is late.
+      [600, { warning: LATE, events: ['reference request ["7:g.1A>T","7:g.2A>T"]', 'gene row annotated'] }],
+    ] as const) {
+      const events: string[] = [];
+      const { fetch, calls } = logged(slowGene(ms, events));
+      const r = await batch({ variants: ['7:g.1A>T', 'BRAF V600E', '7:g.2A>T'], genome_build: 'GRCh37' }, { GENOME_NEXUS_TIMEOUT_MS: '1000' }, fetch);
+      expect(r.rows.map((row) => [row.status, row.annotation?.warnings.at(-1)])).toEqual([
+        ['annotated', NUMBERING],
+        ['annotated', expected.warning],
+        ['annotated', NUMBERING],
+      ]);
+      expect(events).toEqual(expected.events);
+      // One reference request either way: none for the late row.
+      expect(calls.filter((c) => new URL(c.url).searchParams.get('isoformOverrideSource') === 'uniprot')).toHaveLength(1);
+    }
+  });
 });
 
 // Last in the file: logUnexpectedAsJson sends every later unexpected error to its writer.

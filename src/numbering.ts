@@ -3,6 +3,14 @@ import type { IsoformSource } from './config.js';
 import { GnError } from './errors.js';
 import { record, text } from './fields.js';
 
+/** A8: a batch row that finished after the batch's reference request was sent, so none is sent for it. */
+export class LateReference extends Error {
+  constructor() {
+    super("the batch's reference request was sent before this row finished");
+    this.name = 'LateReference';
+  }
+}
+
 /** Starts A8's warning when only the position differs; other warnings key off it. */
 const NUMBERING_DIFFERS = 'Protein numbering differs between isoforms';
 
@@ -34,6 +42,9 @@ export async function numberingWarning(
   try {
     body = record(await fetchReference(reference));
   } catch (e) {
+    if (e instanceof LateReference) {
+      return { note: selected.proteinChange === null ? null : `Protein numbering wasn't checked against ${named}: this variant finished after the batch's reference request was sent.`, other: null };
+    }
     if (!(e instanceof GnError)) throw e;
     const why = e.code === 'UPSTREAM_TIMEOUT' ? "that request didn't finish in time" : 'that request failed';
     return { note: selected.proteinChange === null ? null : `Protein numbering wasn't checked against ${named}: ${why}.`, other: null };
