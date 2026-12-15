@@ -180,6 +180,7 @@ export async function annotateBatch(client: GenomeNexusClient, config: Config, a
 
   const warnings: string[] = [];
   const done = await Promise.all(rows);
+  refs.close();
   const mismatched = single.done.filter(([b]) => done[b.index]?.error?.code === 'REF_MISMATCH').length;
   if (mismatched >= MISMATCH_LIMIT) {
     warnings.push(

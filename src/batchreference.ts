@@ -1,8 +1,8 @@
 // A8 for annotate_variants_batch: every row's reference annotation comes from one more `POST /annotation`, by
 // HGVS-g (or, with none, the variant the row was annotated by), sent once every unfinished row that isn't late is
-// waiting for its reference, or once GENOME_NEXUS_TIMEOUT_MS has passed since the earliest ask not yet sent (A5's
-// mskcc summary comes from it too). A row unfinished and not in a request sent on that bound is late: its asks are
-// refused. Every item was annotated on this build already, so even 200 of them answer well within the per-request
+// waiting for its reference, or once no row that isn't late has asked for GENOME_NEXUS_TIMEOUT_MS (A5's mskcc
+// summary comes from it too). A row that, at such a quiet-period send, hasn't finished and has never had an ask
+// sent is late: its asks are refused. Every item was annotated on this build already, so even 200 of them answer well within the per-request
 // timeout (#88: about 3 s on GRCh37, 12 s on GRCh38).
 import { path, type Deadline, type GenomeNexusClient } from './client.js';
 import type { Build, IsoformSource } from './config.js';
@@ -21,8 +21,10 @@ export class BatchReferences {
   private readonly open: Set<number>;
   private readonly waiting = new Map<number, Pending[]>();
   private readonly askers = new Map<number, () => void>();
-  /** A8: rows that hadn't finished, and had no ask in a request sent when the wait ran out. */
+  /** A8: rows that hadn't finished, and had no ask in a request sent when the quiet period ran out, or an earlier one. */
   private readonly late = new Set<number>();
+  /** Rows with an ask in a request already sent. */
+  private readonly sent = new Set<number>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** The reference requests sent, for tests: one unless a row asked again after a send (I4's candidates). */
   sends = 0;
@@ -32,8 +34,8 @@ export class BatchReferences {
     private readonly build: Build,
     rows: number,
     private readonly deadline: Deadline,
-    /** A8: the longest the request waits for unfinished rows after the earliest ask not yet sent (GENOME_NEXUS_TIMEOUT_MS). */
-    private readonly waitMs: number,
+    /** A8: the quiet period, with no ask from a row that isn't late, after which the request stops waiting (GENOME_NEXUS_TIMEOUT_MS). */
+    private readonly quietMs: number,
   ) {
     this.open = new Set(Array.from({ length: rows }, (_, i) => i));
   }
@@ -48,6 +50,9 @@ export class BatchReferences {
       }
       this.waiting.set(row, [...(this.waiting.get(row) ?? []), { variant, source, resolve, reject }]);
       this.askers.get(row)?.();
+      // Every ask from a row that isn't late starts the quiet period again.
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => this.send(true), this.quietMs);
       this.sendWhenReady();
     });
   }
@@ -63,21 +68,22 @@ export class BatchReferences {
     this.sendWhenReady();
   }
 
+  /** The call is over: no timer is left behind. */
+  close(): void {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+
   private sendWhenReady(): void {
-    if (this.waiting.size === 0) return;
-    if ([...this.open].some((row) => !this.waiting.has(row) && !this.late.has(row))) {
-      // The wait runs from the earliest ask not yet sent.
-      this.timer ??= setTimeout(() => this.send(true), this.waitMs);
-      return;
-    }
+    if (this.waiting.size === 0 || [...this.open].some((row) => !this.waiting.has(row) && !this.late.has(row))) return;
     this.send(false);
   }
 
-  private send(waitRanOut: boolean): void {
-    clearTimeout(this.timer);
-    this.timer = undefined;
+  private send(quiet: boolean): void {
+    this.close();
     if (this.waiting.size === 0) return;
-    if (waitRanOut) for (const row of this.open) if (!this.waiting.has(row)) this.late.add(row);
+    if (quiet) for (const row of this.open) if (!this.waiting.has(row) && !this.sent.has(row)) this.late.add(row);
+    for (const row of this.waiting.keys()) this.sent.add(row);
     // In row order, so the request doesn't depend on which row asked first.
     const pending = [...this.waiting.entries()].sort(([a], [b]) => a - b).flatMap(([, p]) => p);
     this.waiting.clear();
