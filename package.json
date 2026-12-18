@@ -1,8 +1,20 @@
 {
   "name": "@genome-nexus/mcp",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "MCP server for the Genome Nexus variant-annotation API (GRCh37 and GRCh38)",
+  "keywords": [
+    "mcp",
+    "genome-nexus",
+    "variant-annotation",
+    "hgvs",
+    "genomics"
+  ],
+  "homepage": "https://github.com/genome-nexus/genome-nexus-mcp#readme",
+  "bugs": "https://github.com/genome-nexus/genome-nexus-mcp/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/genome-nexus/genome-nexus-mcp.git"
+  },
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -14,6 +26,9 @@
   "files": [
     "dist"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
@@ -22,6 +37,7 @@
     "check": "npm run typecheck && npm run lint && npm run test",
     "smoke": "node scripts/smoke.mjs",
     "pr:size": "node scripts/pr-size.mjs",
+    "pack:check": "node scripts/pack-check.mjs",
     "snapshots:update": "GN_RECORD= vitest run test/behavior.test.ts --update",
     "fixtures:record": "node -e \"require('node:fs').rmSync('test/fixtures/upstream', { recursive: true, force: true })\" && GN_RECORD=1 vitest run --testTimeout=120000 test/upstream.test.ts test/annotate.test.ts test/genehotspots.test.ts test/genelookup.test.ts test/domains.test.ts test/findvariants.test.ts test/batch.test.ts"
   },
