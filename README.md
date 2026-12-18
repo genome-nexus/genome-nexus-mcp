@@ -10,7 +10,7 @@ This is an alpha (a 0.x version): its tools, their inputs and their output may s
 
 Node 22.13 or later, but not 23 or 25 (`engines` in `package.json` has the exact range).
 
-Not yet published: until `@genome-nexus/mcp` is on npm, [run from source](#run-from-source). The package is `@genome-nexus/mcp`. Configure your MCP client to start `npx -y @genome-nexus/mcp` over stdio. Settings are environment variables, listed under [Settings](#settings); an invalid value stops the server with a message on stderr naming it.
+The package is `@genome-nexus/mcp`; if `npx` can't find it, it hasn't been published yet, so [run from source](#run-from-source). Configure your MCP client to start `npx -y @genome-nexus/mcp` over stdio. Settings are environment variables, listed under [Settings](#settings); an invalid value stops the server with a message on stderr naming it.
 
 For example, in a client that reads an `mcpServers` JSON configuration (as Claude Desktop and Claude Code do):
 

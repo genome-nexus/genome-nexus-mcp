@@ -20,5 +20,4 @@ How a version of `@genome-nexus/mcp` reaches npm (spec R1, plan T5.3). Publishin
 
    `publishConfig.access` is `public`, so the scoped package is published public, under the `latest` tag.
 5. **Check the published package** from an empty directory: `npx -y @genome-nexus/mcp@<version>` starts and lists seven tools, for example with the MCP Inspector CLI, pinned as in `scripts/smoke.mjs` and given time for the first install: `npx -y @modelcontextprotocol/inspector@2.18.0 --cli --connect-timeout 120000 npx -y @genome-nexus/mcp@<version> --method tools/list`.
-   After the first release, remove the README's "Not yet published" sentence under Install.
 6. **Tag** the merge commit `v<version>` and write a GitHub release listing what changed since the last one.
