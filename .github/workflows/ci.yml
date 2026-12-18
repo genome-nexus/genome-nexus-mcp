@@ -11,17 +11,24 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The major lines package.json's engines names: ^22.13.0 || ^24.0.0 || >=26.0.0 (26 stands for the open range).
+        node-version: [22, 24, 26]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: ${{ matrix.node-version }}
           cache: npm
       - run: npm ci
       - run: npm run check
       - run: npm run build
       - name: MCP Inspector smoke test (tools/list --strict, tools/call on fixtures)
         run: npm run smoke
+      - name: Package check (R1) - npm pack holds only dist/ and docs, installs, and runs with npx
+        run: npm run pack:check
       - name: Hook tests (fail on any failed, skipped or todo test, or a file with no tests)
         shell: bash
         run: |
