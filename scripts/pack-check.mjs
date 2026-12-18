@@ -3,7 +3,8 @@
 //    package.json's, and it isn't marked private, which would stop `npm publish`.
 // 2. The tarball installs into an empty project with production dependencies only, as `npx` installs it.
 // 3. `npx --no @genome-nexus/mcp` there starts the server over stdio, reports the package's name and version,
-//    and lists the same tools as the build in this checkout. No tool is called, so nothing goes upstream.
+//    and serves the same instructions, tools and resources as the build in this checkout. No tool is called, so
+//    nothing goes upstream.
 // Installing fetches the dependencies from the npm registry.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -34,7 +35,7 @@ function npm(args, cwd) {
   return execFileSync('npm', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
 }
 
-/** Name, version and tool list the server reports, started with the given command. */
+/** Name, version, instructions, tools and resources the server reports, started with the given command. */
 async function serve(command, args, cwd) {
   // The child gets the environment without npm's own run-script variables, as a user's MCP client would start it.
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('npm_')));
@@ -43,7 +44,8 @@ async function serve(command, args, cwd) {
   try {
     const info = client.getServerVersion();
     const { tools } = await client.listTools();
-    return { name: info?.name, version: info?.version, tools };
+    const { resources } = await client.listResources();
+    return { name: info?.name, version: info?.version, instructions: client.getInstructions(), tools, resources };
   } finally {
     await client.close();
   }
@@ -72,6 +74,8 @@ try {
   const fromBuild = await serve(process.execPath, [join(ROOT, 'dist/index.js')], ROOT);
   check(fromPackage.version === PKG.version, `npx --no ${PKG.name} reports version ${PKG.version} (got ${fromPackage.version})`);
   check(fromPackage.name === fromBuild.name, `npx --no ${PKG.name} reports name ${fromBuild.name} (got ${fromPackage.name})`);
+  check(typeof fromPackage.instructions === 'string' && fromPackage.instructions === fromBuild.instructions, `npx --no ${PKG.name} serves the build's server instructions`);
+  check(fromPackage.resources.length > 0 && isDeepStrictEqual(fromPackage.resources, fromBuild.resources), `npx --no ${PKG.name} lists the build's resources (got ${fromPackage.resources.map((r) => r.uri).join(', ')})`);
   check(fromPackage.tools.length > 0 && isDeepStrictEqual(fromPackage.tools, fromBuild.tools), `npx --no ${PKG.name} lists the build's ${fromBuild.tools.length} tools (got ${fromPackage.tools.map((t) => t.name).join(', ')})`);
 } finally {
   rmSync(work, { recursive: true, force: true });
