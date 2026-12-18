@@ -4,13 +4,13 @@ An MCP server for the [Genome Nexus](https://www.genomenexus.org) variant-annota
 
 By default it sends every query, including the variants you ask about, to the public Genome Nexus instances (www.genomenexus.org and grch38.genomenexus.org). For sensitive data, point it at a self-hosted Genome Nexus instance instead: see [Privacy](#privacy) and [Self-hosting](#self-hosting) below.
 
-This is an alpha (0.1.0): its tools, their inputs and their output may still change between versions. It has seven tools. `annotate_variant` annotates one variant, given as genomic HGVS, chromosome,start,end,ref,alt, a dbSNP rsID, a gene with a protein or cDNA change, or a change on a transcript. `annotate_variants_batch` annotates a list of such variants (up to 200 by default), one row each. `lookup_gene` gives a gene's IDs and its isoform's transcript. `get_protein_domains` lists a transcript's Pfam domains. `find_variants` gives the genomic variants that cause a gene's protein or cDNA change. `get_cancer_hotspots` lists a gene's cancer hotspots. `get_server_info` reports each build's versions and data sources. It also serves one workflow skill, `annotating-variants`, on using the tools well (confirming the build, choosing `include` values, handling `needs_disambiguation`, isoform numbering), through the MCP skills extension (`io.modelcontextprotocol/skills`) to clients that support it; the tools' descriptions and warnings say everything they said before, so a client that doesn't load it misses none of that. What the finished server does is in [`docs/spec.md`](docs/spec.md).
+This is an alpha (a 0.x version): its tools, their inputs and their output may still change between versions. It has seven tools. `annotate_variant` annotates one variant, given as genomic HGVS, chromosome,start,end,ref,alt, a dbSNP rsID, a gene with a protein or cDNA change, or a change on a transcript. `annotate_variants_batch` annotates a list of such variants (up to 200 by default), one row each. `lookup_gene` gives a gene's IDs and its isoform's transcript. `get_protein_domains` lists a transcript's Pfam domains. `find_variants` gives the genomic variants that cause a gene's protein or cDNA change. `get_cancer_hotspots` lists a gene's cancer hotspots. `get_server_info` reports each build's versions and data sources. It also serves one workflow skill, `annotating-variants`, on using the tools well (confirming the build, choosing `include` values, handling `needs_disambiguation`, isoform numbering), through the MCP skills extension (`io.modelcontextprotocol/skills`) to clients that support it; the tools' descriptions and warnings say everything they said before, so a client that doesn't load it misses none of that. What the finished server does is in [`docs/spec.md`](docs/spec.md).
 
 ## Install
 
 Node 22.13 or later, but not 23 or 25 (`engines` in `package.json` has the exact range).
 
-The package is `@genome-nexus/mcp` on npm. Configure your MCP client to start `npx -y @genome-nexus/mcp` over stdio. Settings are environment variables, listed under [Settings](#settings); an invalid value stops the server with a message on stderr naming it.
+Not yet published: until `@genome-nexus/mcp` is on npm, [run from source](#run-from-source). The package is `@genome-nexus/mcp`. Configure your MCP client to start `npx -y @genome-nexus/mcp` over stdio. Settings are environment variables, listed under [Settings](#settings); an invalid value stops the server with a message on stderr naming it.
 
 For example, in a client that reads an `mcpServers` JSON configuration (as Claude Desktop and Claude Code do):
 
@@ -26,7 +26,7 @@ For example, in a client that reads an `mcpServers` JSON configuration (as Claud
 }
 ```
 
-`-y` lets `npx` install the package without asking. To stay on one version, name it: `@genome-nexus/mcp@0.1.0`.
+`-y` lets `npx` install the package without asking. To stay on one version, name it: `@genome-nexus/mcp@<version>`.
 
 ## Run from source
 
@@ -38,7 +38,7 @@ Then configure your client as above, with `"command": "node"` and `"args": ["/pa
 
 ## Run over HTTP or in a container
 
-The server can also serve MCP over streamable HTTP, from source or in a container built from the [`Dockerfile`](Dockerfile). Both are available from source only: no image is published, and the hosted release waits on open questions Q2 to Q4 in [`docs/spec.md` §11](docs/spec.md#11-open-questions) (who hosts it, rate limits). Rate limits and a health endpoint (spec H2 and H4) aren't built yet.
+The server can also serve MCP over streamable HTTP (`GENOME_NEXUS_TRANSPORT=http`), or in a container built from the [`Dockerfile`](Dockerfile). No image is published and no hosted instance runs: the hosted release waits on open questions Q2 to Q4 in [`docs/spec.md` §11](docs/spec.md#11-open-questions) (who hosts it, rate limits). Rate limits and a health endpoint (spec H2 and H4) aren't built yet.
 
 From source, after `npm ci && npm run build`:
 

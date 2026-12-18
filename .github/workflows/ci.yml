@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Each major line package.json's engines allows: ^22.13.0 || ^24.0.0 || >=26.0.0.
+        # The major lines package.json's engines names: ^22.13.0 || ^24.0.0 || >=26.0.0 (26 stands for the open range).
         node-version: [22, 24, 26]
     steps:
       - uses: actions/checkout@v4

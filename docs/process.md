@@ -75,7 +75,7 @@ The ruleset stops direct pushes but not merges: the agent acts as a maintainer's
 - **Where hooks load:** repo hooks load only in a cloud session with **one** repository that is not a thread inside a Claude project. Development sessions therefore attach only this repo. If the sentinel is missing at session start, hooks are off: the agent follows the `AGENTS.md` rules, runs the checks by hand, and says so in the PR.
 
 **CI on every PR**
-- Everything in `npm run check` (typecheck, lint, unit tests on recorded fixtures) plus the build, on each Node major line `engines` allows (22, 24 and 26). Evals run in the agent's session, not CI (§10).
+- Everything in `npm run check` (typecheck, lint, unit tests on recorded fixtures) plus the build, on Node 22, 24 and 26, the major lines `engines` names. Evals run in the agent's session, not CI (§10).
 - **Package check:** `npm run pack:check` packs the package as `npm publish` would and runs it with `npx` from an install of the tarball (spec R1).
 - **Workflow security:** triggers use `pull_request`, never `pull_request_target`; default `permissions: contents: read`, widened per job only where needed (the weekly check needs `issues: write`).
 - **No silent skips:** lint forbids `.skip` and `.only` in tests, and CI fails if the test runner reports any skipped test.
